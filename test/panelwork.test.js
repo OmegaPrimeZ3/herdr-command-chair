@@ -9,6 +9,7 @@ import { join } from "node:path";
 const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
 register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
+const { post, runOutbox } = await import("../mods/command-chair/outbox.js");
 const { app, setShared, shared } = await import("./app-stub.js");
 const { byId, textOf } = await import("./gpui-stub.js");
 const mod = "../mods/command-chair/";
@@ -33,6 +34,7 @@ function context() {
     spawn(work) { tasks.push(work(cx)); },
     timer: { every: (_ms, work) => cx.timers.push(work) },
     async settle() {
+      runOutbox(cx);
       while (tasks.length) await Promise.all(tasks.splice(0));
     },
   };
@@ -968,4 +970,106 @@ test("forecast recovers when a pane drops its task without running finally", asy
   now += 60000;
   await tick(next);
   assert.equal(next.forTree(topic, trunk).length, 1);
+});
+
+test("closing Message immediately leaves delivery, draft cleanup and notices to the map", async t => {
+  folder(t);
+  app.agents = [{ address: "t1", status: "idle" }];
+  app.props = { terminal: "t1", overlay: "o" };
+  app.sent = [];
+  const press = text => {
+    const box = new MessageRole();
+    const cx = context();
+    box.init(cx);
+    box.text.type(text, cx);
+    byId(box.render(), "message-send").press({ ...cx, spawn() {} });
+    box.close();
+  };
+  const map = context();
+  press("First");
+  await map.settle();
+  assert.deepEqual(app.sent, [["t1", "First"]]);
+  assert.equal(shared("command-chair.draft"), null);
+  press("Second");
+  setShared("command-chair.draft", "Newer");
+  await map.settle();
+  assert.equal(shared("command-chair.draft"), "Newer");
+  press("Third");
+  app.sendFails = "Needs an answer";
+  await map.settle();
+  app.sendFails = null;
+  assert.equal(shared("command-chair.draft"), "Third");
+  assert.deepEqual(app.notices.map(n => n.body), ["Needs an answer"]);
+});
+
+test("the map sends once in order per agent, while other agents can receive immediately", async () => {
+  const map = context();
+  const wait = gate();
+  const seen = [];
+  const submit = (to, key) => post({ to, key, owner: {}, work: async () => {
+    seen.push(key);
+    if (key === "first") await wait.opened;
+  } });
+  const first = submit("t1", "first");
+  const second = submit("t1", "second");
+  const other = submit("t2", "other");
+  runOutbox(map);
+  runOutbox(map);
+  await other;
+  assert.deepEqual(seen, ["first", "other"]);
+  const duplicate = submit("t1", "first");
+  wait.open();
+  await first;
+  runOutbox(map);
+  await second;
+  runOutbox(map);
+  assert.match(await duplicate, /already/i);
+  assert.deepEqual(seen, ["first", "other", "second"]);
+});
+
+test("a send queued on either side of a simulation switch does no work on the other", async t => {
+  t.after(() => setShared("command-chair.demo", null));
+  const map = context();
+  let calls = 0;
+  for (const demo of [true, false]) {
+    setShared("command-chair.demo", demo ? 0 : null);
+    const done = post({ to: "t1", owner: {}, work: () => calls++ });
+    setShared("command-chair.demo", demo ? null : 0);
+    runOutbox(map);
+    assert.match(await done, /simulation/);
+    assert.equal(calls, 0);
+  }
+});
+
+test("a message retry goes only to the agent that missed it, even if closed during the retry", async t => {
+  folder(t);
+  app.agents = ["t1", "t2"].map(address => ({ address, status: "idle" }));
+  app.props = { terminal: "t1", overlay: "o" };
+  const box = new MessageRole();
+  const cx = context();
+  box.init(cx);
+  box.toggle("t2", cx);
+  box.text.type("Check", cx);
+  const wait = gate();
+  const attempts = [];
+  app.launch = { hc: async args => {
+    attempts.push(args[2]);
+    if (attempts.length === 2) return { code: 1, stderr: "Busy" };
+    if (attempts.length === 3) await wait.opened;
+    return { code: 0 };
+  } };
+  t.after(() => { app.launch = null; });
+  byId(box.render(), "message-send").press(cx);
+  await cx.settle();
+  assert.deepEqual([...box.ticked], ["t2"]);
+  assert.equal(shared("command-chair.draft"), "Check");
+  assert.deepEqual(app.notices, []);
+  const map = context();
+  byId(box.render(), "message-send").press({ ...cx, spawn() {} });
+  runOutbox(map);
+  assert.deepEqual(attempts, ["t1", "t2", "t2"]);
+  box.close();
+  wait.open();
+  await map.settle();
+  assert.equal(shared("command-chair.draft"), null);
 });

@@ -22,18 +22,37 @@ export function hcError(stderr) {
   }
 }
 
-/** Sends to all at once with `send(id)`. Resolves with [{ body, error }], where null means it got it. */
-export function deliver(bodies, send) {
-  return Promise.all(bodies.map(async (body) => {
-    try {
+/** First in line for all its possible recipients, unless already running. */
+export function nextSends(queue) {
+  const ready = [];
+  const busy = new Set();
+  for (const job of queue) {
+    // A branch can have several candidates until Git rules out nested checkouts.
+    const addresses = Array.isArray(job.to) ? job.to : [job.to];
+    const wait = addresses.some(id => busy.has(id));
+    for (const id of addresses) busy.add(id);
+    if (!wait && !job.running) ready.push(job);
+  }
+  return ready;
+}
+
+/** Each recipient gets a job. The last one keeps the result for the whole message. */
+export function deliver(bodies, send, post, keep) {
+  const results = [];
+  let left = bodies.length;
+  const jobs = bodies.map((body, i) => post({
+    to: body.id,
+    work() {
       const refused = whyNot(body);
       if (refused) throw new Error(refused);
-      await send(body.id);
-      return { body, error: null };
-    } catch (e) {
-      return { body, error: String(e?.message ?? e) };
-    }
+      return send(body.id);
+    },
+    onDone(error) {
+      results[i] = { body, error };
+      if (--left === 0) keep(results);
+    },
   }));
+  return Promise.all(jobs).then(() => results);
 }
 
 export const missed = (results) => results.filter((r) => r.error !== null);

@@ -4,6 +4,7 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, run, spaces, theme } from "herdr";
+import { post } from "./outbox.js";
 import { isDemo } from "./demoswitch.js";
 import { elapsed } from "./fleet.js";
 import { agentOn } from "./handoff.js";
@@ -57,6 +58,7 @@ export class ReviewRole {
   }
 
   close() {
+    this.closed = true;
     if (this.job) this.job.closed = true;
   }
 
@@ -119,18 +121,20 @@ export class ReviewRole {
   }
 
   send(review, picked, to, cx) {
+    if (this.sending) return;
     this.sending = true;
     this.said = null;
     this.error = null;
     const shown = this.read.now; // Before a reload can change it.
     cx.notify();
+    const { repo } = this;
+    const done = post({ owner: this, to, demo: review.demo, key: review.id,
+      work: () => sendFindings(repo, review, picked, shown, to) });
     cx.spawn(async (cx) => {
-      try {
-        await sendFindings(this.repo, review, picked, shown, to);
-        this.said = "Sent.";
-      } catch (e) {
-        this.error = message(e);
-      }
+      const error = await done;
+      if (this.closed) return;
+      this.error = error;
+      if (!error) this.said = "Sent.";
       this.sending = false;
       this.load(cx);
       cx.notify();

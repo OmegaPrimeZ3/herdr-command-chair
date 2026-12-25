@@ -4,6 +4,7 @@ import { InstructionPicker } from "./instructionpicker.js";
 import { div } from "gpui-kit";
 import { Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, props, setShared, shared, theme } from "herdr";
+import { post } from "./outbox.js";
 import { isDemo } from "./demoswitch.js";
 import { findRepo } from "./repo.js";
 import { send } from "./handoff.js";
@@ -48,6 +49,7 @@ export class MessageRole {
 
   /** Keeps the last characters typed. */
   close() {
+    this.closed = true;
     this.save();
   }
 
@@ -57,19 +59,26 @@ export class MessageRole {
   }
 
   send(to, cx) {
+    if (this.sendingTo) return;
     this.save();
     const text = this.text.value();
     this.sendingTo = new Set(to.map((b) => b.id));
     this.results = [];
     cx.notify();
+    const done = deliver(to, id => send(id, text), job => post({
+      ...job, owner: this, demo: this.picker.demo, key: JSON.stringify([job.to, text]),
+    }), results => {
+      if (!missed(results).length && shared(DRAFT) === text) setShared(DRAFT, null);
+    });
     cx.spawn(async (cx) => {
-      this.results = await deliver(to, (id) => send(id, text));
+      const results = await done;
+      if (this.closed) return;
+      this.results = results;
       this.sendingTo = null;
       for (const { body, error } of this.results) if (error === null) this.ticked.delete(body.id);
       // Anything typed since hasn't been sent to anyone.
       if (!missed(this.results).length && this.text.value() === text) {
         this.saved = text; // So closing doesn't save it again.
-        if (!this.picker.demo && !isDemo()) setShared(DRAFT, null);
         closeOverlay(this.overlay);
       }
       cx.notify();

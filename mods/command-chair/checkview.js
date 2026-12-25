@@ -110,7 +110,7 @@ export function checkRows(t, panel, s) {
   const askRow = (go, options) => h_flex().flex_none().pl(14).pb(6).child(small("checks-ask", "Ask its agent to fix", go, options));
   if (isDemo()) return [row(output, run), askRow(() => requestCheck(repo, s.branch, false, true))];
   const agent = agentOn(repo, s.branch);
-  const ask = (_e, cx) => panel.act(cx, "Asking", async () => {
+  const ask = (_e, cx) => panel.send(cx, "Asking", agent.address, async () => {
     const now = await snapshot(repo);
     if (isDemo() || old(r, now) || now.branch !== s.branch || checkFor(repo)?.name !== r.name)
       throw new Error("The checkout changed. Run checks again.");

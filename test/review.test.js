@@ -10,6 +10,7 @@ import { join } from "node:path";
 const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
 register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
+const { runOutbox } = await import("../mods/command-chair/outbox.js");
 const { app, setShared, shared } = await import("./app-stub.js");
 const mod = "../mods/command-chair/";
 const { byId, textOf } = await import("./gpui-stub.js");
@@ -279,6 +280,7 @@ test("the dialog starts a review, shows what was found with blockers ticked, and
   assert.equal(byId(drawn, "review-place-1"), undefined);
   assert.match(textOf(drawn), /\.\.\/outside/);
   byId(drawn, "review-send").press(cx);
+  runOutbox(cx);
   await settle();
   assert.equal(app.started.at(-1)[1].name, "review findings");
   assert.match(textOf(view.render()), /Sent\./);
@@ -359,6 +361,7 @@ test("the findings go to the agent the button named, or nowhere", async (t) => {
     const tasks = [];
     const cx = { notify() {}, spawn: (work) => tasks.push(work(cx)) };
     byId(drawn, "review-send").press(cx);
+    runOutbox(cx);
     while (tasks.length) await Promise.all(tasks.splice(0));
     assert.match(view.error, /Nothing was sent/);
   }
@@ -368,6 +371,7 @@ test("the findings go to the agent the button named, or nowhere", async (t) => {
   const tasks = [];
   const cx = { notify() {}, spawn: (work) => tasks.push(work(cx)) };
   byId(drawn, "review-send").press(cx);
+  runOutbox(cx);
   while (tasks.length) await Promise.all(tasks.splice(0));
   assert.match(view.error, /Nothing was sent/);
   assert.deepEqual([app.sent, app.started.length], [[], 1]);
@@ -393,4 +397,30 @@ test("two started at the same moment don't overwrite each other's launch", async
   await (first.value ?? second.value).done;
   r.made.push(reviewFor(r.repo).folder);
   assert.equal(app.started.length, 1);
+});
+
+test("closing the review immediately still records the sent findings", async t => {
+  const r = await repository(t);
+  const { view } = await dialog(t, r, [finding]);
+  byId(view.render(), "review-send").press({ notify() {}, spawn() {} });
+  view.close();
+  const tasks = [];
+  runOutbox({ spawn: work => tasks.push(work()) });
+  await Promise.all(tasks);
+  assert.equal(app.started.at(-1)[1].name, "review findings");
+  assert.equal(reviewFor(r.repo).sentFindings.length, 1);
+});
+
+test("a pipeline and the dialog cannot both send the same review while delivery waits", async t => {
+  const r = await repository(t);
+  const { view } = await dialog(t, r, [finding]);
+  const review = reviewFor(r.repo);
+  const shown = view.read.now;
+  byId(view.render(), "review-send").press({ notify() {}, spawn() {} });
+  view.close();
+  const tasks = [];
+  runOutbox({ spawn: work => tasks.push(work()) });
+  await assert.rejects(sendFindings(r.repo, review, review.findings, shown, null, { ifIdle: true }), /sending/i);
+  await Promise.all(tasks);
+  assert.equal(app.started.filter(([, args]) => args.name === "review findings").length, 1);
 });

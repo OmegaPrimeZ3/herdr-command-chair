@@ -200,6 +200,9 @@ export const tabOf = (review) => reviewerAt(review.tab).tab;
 
 // ---- its findings
 
+// The pipeline can ask for the same findings while a manual send waits in hc.
+const sending = new Set();
+
 /**
  * Gives `picked` to the agent on the branch. `shown` is readNow() as the button was
  * drawn over, and `to` the address it named, or null for a new agent. `more`
@@ -214,8 +217,16 @@ export async function sendFindings(repo, review, picked, shown, to, more = {}) {
     if (now.tip !== shown.tip || now.print !== shown.print) throw new Error("The work has changed since you read this, so nothing was sent. Look again, then send.");
     await more.check?.();
   };
-  await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { ...more, to, check });
-  update(review.id, { sent: Date.now(), sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
+  const latest = reviewFor(repo);
+  if (sending.has(review.id)) throw Object.assign(new Error("Already sending these findings."), { later: true });
+  if (latest?.id !== review.id || latest.sent !== review.sent) throw new Error("The review changed. Look again before sending.");
+  sending.add(review.id);
+  try {
+    await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { ...more, to, check });
+    update(review.id, { sent: Date.now(), sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
+  } finally {
+    sending.delete(review.id);
+  }
 }
 
 // ---- the simulation

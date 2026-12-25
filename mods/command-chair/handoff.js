@@ -128,6 +128,7 @@ export function startedOn(repo) {
 }
 
 export async function sendToAgent(agent, source, repo, issue) {
+  checkMayStart(repo);
   await send(agent.address, await taskOf(source, repo, issue));
 }
 
@@ -163,11 +164,12 @@ export async function worksIn(repo, { address }, cwd = panes().find((p) => p.ter
 
 /**
  * Gives a job to that agent, or to a new one in a tab named `name`. With `to`, an
- * address or null for a new one, only if that's still who would get it. `check` throws
+ * address or null for a new one, only if that's still who would get it. A branch
+ * reserves several `candidates` until Git rules out nested checkouts. `check` throws
  * if anything else has changed, and is asked after looking. `last` is the same with
  * nothing awaited between it and the typing. `ifIdle` is send()'s.
  */
-export async function assign(repo, branch, name, task, { to, check, last, ifIdle } = {}) {
+export async function assign(repo, branch, name, task, { to, candidates, check, last, ifIdle } = {}) {
   const first = agentOn(repo, branch);
   let agent = null;
   for (const a of first ? new Set([first, ...writersOn(repo, branch)]) : []) {
@@ -180,9 +182,11 @@ export async function assign(repo, branch, name, task, { to, check, last, ifIdle
   // Looking took a moment, in which another branch can have been checked out.
   await check?.();
   await mustBeOn(repo, branch, "Nothing was sent.");
-  if (to !== undefined && [agent, agentOn(repo, branch)].some((a) => (a?.address ?? null) !== to)) {
+  if ((candidates && agent && !candidates.includes(agent.address)) ||
+      (to !== undefined && [agent, agentOn(repo, branch)].some((a) => (a?.address ?? null) !== to))) {
     throw new Error("The agent on this branch isn't the one the button named. Nothing was sent. Look again, then send.");
   }
+  checkMayStart(repo);
   last?.();
   if (agent) await send(agent.address, task, { ifIdle });
   else run("tab.new", { name, folder: repo.root, argv, task });

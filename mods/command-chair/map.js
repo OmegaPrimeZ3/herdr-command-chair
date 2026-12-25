@@ -12,6 +12,7 @@ import { runCommand } from "./commands.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
+import { runOutbox } from "./outbox.js";
 import { runPending } from "./launcher.js";
 import { currentLook, tint } from "./looks.js";
 import { MapKeys } from "./mapkeys.js";
@@ -101,6 +102,7 @@ export class MapRole {
 
   watch(cx) {
     runPending(cx);
+    runOutbox(cx);
     const fleet = currentFleet();
     this.fit(fleet);
     timelineLog.watch(cx, fleet, Date.now());
