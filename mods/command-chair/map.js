@@ -247,10 +247,12 @@ export class MapRole {
     const to = places.get(c.b);
     if (!from || !to) return [];
     const width = 130;
+    const left = clashLeft(from, to, width, w);
+    const middle = (from.x + to.x) / 2;
     const all = c.files ? c.files.slice(0, 12).join("\n") + (c.files.length > 12 ? `\nand ${c.files.length - 12} more` : "") : "Both are working in this checkout";
     return [
       this.line(from, to, w, h, 2, t.blocked, 0.7),
-      h_flex().absolute().left(clashLeft(from, to, width, w)).top((from.y + to.y) / 2 - 11).w(width).justify_center()
+      h_flex().absolute().left(left).top((from.y + to.y) / 2 - 11).w(width)[left > middle ? "justify_start" : left + width < middle ? "justify_end" : "justify_center"]()
         .child(div().id(`collision-${c.a}-${c.b}`).max_w(width).truncate().px(8).py(3).rounded(5).bg(t.popover).border(1).border_color(t.blocked)
           .text_size(11).text_color(t.blocked).tooltip(all).child(collisionLabel(c))),
     ];
