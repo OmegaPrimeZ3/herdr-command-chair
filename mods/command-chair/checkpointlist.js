@@ -51,7 +51,7 @@ export class CheckpointList {
 
   diff(row) {
     if (isDemo() !== this.demo) return;
-    const what = this.demo ? { sampleCheckpoint: row.count ? SAMPLE : "" } : { checkpoint: row.tree, now: this.view.tree };
+    const what = this.demo ? { sampleCheckpoint: row.count ? SAMPLE : "" } : { checkpoint: row.tree };
     openOverlay({ mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8,
       props: { role: "diff", title: when(row.at) + " to now", repo: this.asked.repo, what } });
   }
@@ -68,8 +68,8 @@ export class CheckpointList {
     if (this.error) return box.child(notice(t, this.error, "blocked"));
     if (this.restored) box.child(notice(t, this.demo ? "Restored in the simulation." : "Restored. Choose Before restore to undo.", "done"));
     const { rows, skipped, operation } = this.view;
-    if (skipped.length) box.child(notice(t, "Over 20 MB, left out: " + skipped.join(", "), "blocked"));
-    if (!rows.length) return box.child(emptyNote("No checkpoints yet. They start when an agent works here."));
+    if (skipped.length) box.child(notice(t, "Left out, private or over 20 MB: " + skipped.join(", "), "blocked"));
+    if (!rows.length) return box.child(emptyNote("No checkpoints yet. Turn them on in Settings, Checkpoints."));
     const agents = this.agents();
     return box.child(v_flex().id("checkpoint-list").flex_1().min_h(0).overflow_y_scrollbar()
       .children(rows.map((row, i) => {

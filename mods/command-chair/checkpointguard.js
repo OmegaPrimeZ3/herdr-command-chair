@@ -26,7 +26,7 @@ inside() {
 }
 
 plan() {
-  local target=$1 record path new is status then now
+  local target=$1 record path new is status then now above
   local head_then tree_then branch_then during
   read -r head_then tree_then branch_then _ _ _ during _ <<< "$(g log -1 --format=%s "$target")"
   [ "$head_then" = "$base" ] || fail "The commit changed. You can still read the diff."
@@ -35,6 +35,7 @@ plan() {
   g cat-file blob "$target:ignored" | lines > "$tmp/then-ignored"
   g cat-file blob "$target:big" > "$tmp/then-big"
   g cat-file blob "$target:modes" > "$tmp/then-modes"
+  g cat-file blob "$target:folders" > "$tmp/then-folders"
 
   g diff-tree -r -z --no-renames "$files" "$tree_then" | lines > "$tmp/diff-lines"
   : > "$tmp/delete-all"; : > "$tmp/write-all"; : > "$tmp/about"; : > "$tmp/submodule"
@@ -86,14 +87,32 @@ plan() {
   while IFS= read -r -d '' path; do inside "$path"; done < "$tmp/delete"
 
   # Nothing that isn't saved or leaving may be in the way of a write.
-  local above clear
+  local clear
   exec 4> "$tmp/write" 5> "$tmp/entries" 6> "$tmp/unsaved"
-  exec 3< "$tmp/about"
+  : > "$tmp/ignored-writes"
+  # Git refuses to be asked about a name behind a symlink: nothing there is a file of its own.
   while IFS= read -r -d '' path; do
-    read -r new is status <&3
+    above=$path
+    while [[ "$above" == */* ]]; do
+      above=\${above%/*}
+      if [ -L "$above" ]; then continue 2; fi
+    done
+    printf '%s\\0' "$path"
+  done < "$tmp/write-first" > "$tmp/askable"
+  if git check-ignore --no-index -z --stdin < "$tmp/askable" > "$tmp/matched"; then
+    lines < "$tmp/matched" > "$tmp/ignored-writes"
+  elif [ "$?" != 1 ]; then fail "Cannot check ignore rules. Check the files first."; fi
+  awk 'FILENAME == ARGV[1] { set[$0]=1; next } { print ($0 in set) ? 1 : 0 }' "$tmp/ignored-writes" "$tmp/write-all" |
+    paste -d ' ' "$tmp/about" - > "$tmp/flagged"
+  exec 3< "$tmp/flagged"
+  local ignored_now
+  while IFS= read -r -d '' path; do
+    read -r new is status ignored_now <&3
     for other in "\${kept[@]}"; do
       if [ "$other" = "$path" ]; then continue 2; fi
     done
+    # Ignored now and not saved: left as it is, unread.
+    if [ "$status" = A ] && [ "$ignored_now" = 1 ] && [ ! -d "$path" ] && { [ -e "$path" ] || [ -L "$path" ]; } && ! leaving "$path"; then continue; fi
     inside "$path"
     above=$path clear=
     while [[ "$above" == */* ]]; do
@@ -126,50 +145,23 @@ plan() {
     [ -z "$path" ] || fail "Move $path aside first. It is not saved."
   fi
 
-  # Permissions to set: on everything written, and where only they differ.
-  lines < "$tmp/modes" > "$tmp/now-lines"
-  lines < "$tmp/then-modes" > "$tmp/then-lines"
-  lines < "$tmp/write" > "$tmp/write-lines"
-  awk 'FILENAME == ARGV[1] { write[$0]=1; next }
-    { perm=$0; sub(/ .*/, "", perm); name=substr($0, length(perm) + 2) }
-    FILENAME == ARGV[2] { now[name]=perm; next }
-    (name in write) || ((name in now) && now[name] != perm)' \\
-    "$tmp/write-lines" "$tmp/now-lines" "$tmp/then-lines" > "$tmp/chmod"
+  g ls-tree -r -z "$tree_then" > "$tmp/then-tree"
+  g ls-tree -r -z "$files" > "$tmp/now-tree"
+  perl "$tmp/files.pl" modes "$tmp"
+  cat "$tmp/more" >> "$tmp/entries"
 }
 
 apply() {
-  local target=$1 objects format perm then_stamp
+  local target=$1 then_stamp
   [ "$base" = "$(g rev-parse --verify -q HEAD || echo unborn)" ] &&
     [ "$refname" = "$(g symbolic-ref -q HEAD || echo detached)" ] || fail "The checkout changed. Open Checkpoints again."
-  objects=$(g rev-parse --path-format=absolute --git-path objects)
-  format=$(g rev-parse --show-object-format)
   # Git's own lock: nothing else stages while files change.
   (set -C; : > "$dir/index.lock") 2>/dev/null || fail "Finish the Git operation first."
   locked=1
 
-  if [ -s "$tmp/delete" ]; then
-    xargs -0 rm -f -- < "$tmp/delete"
-    folders < "$tmp/delete-lines" | sort -r | nuls | xargs -0 rmdir -- 2>/dev/null || :
-  fi
-  if [ -s "$tmp/write" ]; then
-    folders < "$tmp/write-lines" | nuls > "$tmp/parents"
-    if [ -s "$tmp/parents" ]; then xargs -0 mkdir -p -- < "$tmp/parents"; fi
-    # A second Git directory whose attributes switch off every conversion and filter,
-    # whatever the repository's own files say.
-    git init -q --bare --template= --object-format="$format" "$tmp/raw"
-    mkdir -p "$tmp/raw/info"
-    echo '* -text !eol -filter -ident !working-tree-encoding' > "$tmp/raw/info/attributes"
-    (
-      umask 077
-      export GIT_DIR="$tmp/raw" GIT_WORK_TREE="$PWD" GIT_INDEX_FILE="$tmp/writing" GIT_OBJECT_DIRECTORY="$objects"
-      export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1
-      g -c core.autocrlf=false -c core.attributesFile=/dev/null update-index -z --index-info < "$tmp/entries"
-      g -c core.autocrlf=false -c core.attributesFile=/dev/null checkout-index -f -a
-    )
-  fi
-  for perm in $(sed 's/ .*//' "$tmp/chmod" | sort -u); do
-    sed -n "s|^$perm |./|p" "$tmp/chmod" | nuls | xargs -0 chmod "$perm"
-  done
+  # The bytes as stored: no filter or line ending setting has a say.
+  lines < "$tmp/entries" | awk '{ print $2 }' | g cat-file --batch > "$tmp/blobs"
+  perl "$tmp/files.pl" write "$tmp"
 
   if g cat-file -e "$target:index" 2>/dev/null; then
     g cat-file blob "$target:index" > "$dir/index.lock"

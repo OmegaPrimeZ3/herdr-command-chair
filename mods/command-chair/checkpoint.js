@@ -1,5 +1,6 @@
 // Checkpoints are private Git commits of a checkout's exact bytes. Only a restore writes the checkout.
 
+import { PERL } from "./checkpointfiles.js";
 import { RESTORE } from "./checkpointguard.js";
 import { expired, refusal, when } from "./checkpointmodel.js";
 import { must } from "./repo.js";
@@ -53,7 +54,7 @@ nuls() { tr '\\001\\n' '\\n\\0'; }
 # Each folder above the listed names, once.
 folders() { awk '{ while (sub(/\\/[^\\/]*$/, "")) if (!seen[$0]++) print }'; }
 if stat -f %m . >/dev/null 2>&1; then BSD=1; else BSD=; fi
-sizes() { if [ -n "$BSD" ]; then xargs -0 stat -f '%Lp %z' --; else xargs -0 stat -c '%a %s' --; fi; }
+command -v perl >/dev/null || fail "Checkpoints need Perl."
 # Names a line each, with newlines as \\001, the way Git reads them back.
 quoted() {
   awk '{ if ($0 !~ /[\\001\\r]/ && substr($0, 1, 1) != "\\"") { print; next }
@@ -76,8 +77,11 @@ snapshot() {
   g ls-files --others --exclude-standard -z > "$tmp/others" & local b=$!
   g ls-files --others --ignored --exclude-standard -z > "$tmp/ignored" & local c=$!
   wait $a; wait $b; wait $c
+  # What others can't read is left out, and like an ignored file never touched.
+  perl "$tmp/files.pl" private "$tmp"
+  cat "$tmp/private" >> "$tmp/ignored"
 
-  : > "$tmp/info"; : > "$tmp/big"; : > "$tmp/skipped"
+  : > "$tmp/info"; : > "$tmp/big"; cp "$tmp/private" "$tmp/skipped"
   local record path last= hash size perm mode
   # Each output is opened once: reopening it for every name is what takes the time.
   exec 4> "$tmp/regular" 5> "$tmp/links"
@@ -89,7 +93,7 @@ snapshot() {
     elif [ -f "$path" ]; then printf '%s\\0' "$path" >&4
     elif [[ "$record" == 160000* ]] && [ -d "$path" ]; then
       hash=\${record#* }; hash=\${hash%% *}
-      if [ -e "$path/.git" ]; then hash=$(git -C "$path" rev-parse --verify -q HEAD || echo "$hash"); fi
+      if [ -e "$path/.git" ]; then hash=$(env -u GIT_OBJECT_DIRECTORY git -C "$path" rev-parse --verify -q HEAD || echo "$hash"); fi
       printf '160000 %s\\t%s\\0' "$hash" "$path" >> "$tmp/info"
     fi
   done < "$tmp/staged"
@@ -100,7 +104,7 @@ snapshot() {
     elif [ -L "$path" ]; then printf '%s\\0' "$path" >&5
     elif [ -f "$path" ]; then printf '%s\\0' "$path" >&4
     fi
-  done < "$tmp/others"
+  done < "$tmp/open"
   exec 4>&- 5>&- 6>&-
 
   # A name reached through a symlinked folder is not a file of this checkout.
@@ -120,8 +124,7 @@ snapshot() {
     done
   fi
 
-  : > "$tmp/sizes"
-  if [ -s "$tmp/regular" ]; then sizes < "$tmp/regular" > "$tmp/sizes"; fi
+  perl "$tmp/files.pl" look "$tmp"
   : > "$tmp/plain"; : > "$tmp/stored"; : > "$tmp/large-lines"
   lines < "$tmp/regular" > "$tmp/regular-lines"
   # Sorts each file into the large ones and those to store, with its mode and permissions.
@@ -140,6 +143,7 @@ snapshot() {
       print mode " " hash "\\t" substr(rest, index(rest, " ") + 1) }' | nuls >> "$tmp/info"
   touch "$tmp/mode-lines"
   nuls < "$tmp/mode-lines" > "$tmp/modes"
+  cat "$tmp/link-modes" >> "$tmp/modes"
   # A large file is only held when HEAD already has these bytes.
   while IFS= read -r -d '' record; do
     mode=\${record%% *}; record=\${record#* }; path=\${record#* }
@@ -170,32 +174,49 @@ snapshot() {
   ignored=$(g hash-object -w --no-filters "$tmp/ignored")
   big=$(g hash-object -w --no-filters "$tmp/big")
   modes=$(g hash-object -w --no-filters "$tmp/modes")
+  dirs_saved=$(g hash-object -w --no-filters "$tmp/folders")
   # The saved index only names what is staged. This tree keeps those objects from being cleaned up.
   g hash-object -w --stdin < /dev/null > /dev/null
   rm -f "$tmp/held-index"
   lines < "$tmp/staged" | awk '{ tab = index($0, "\\t"); split(substr($0, 1, tab - 1), at, " ")
     print at[1] " " at[2] "\\t" at[3] "/" substr($0, tab + 1) }' | nuls | GIT_INDEX_FILE="$tmp/held-index" g update-index -z --index-info
   held=$(GIT_INDEX_FILE="$tmp/held-index" g write-tree)
-  key=$(echo "$base $refname $files $staged $big $modes" | g hash-object --stdin)
+  key=$(echo "$base $refname $files $staged $big $modes $dirs_saved" | g hash-object --stdin)
 }
 whole() {
   {
     printf '040000 tree %s\\tfiles\\n040000 tree %s\\tstaged\\n' "$files" "$held"
     printf '100644 blob %s\\tignored\\n' "$ignored"
     printf '100644 blob %s\\tbig\\n100644 blob %s\\tmodes\\n' "$big" "$modes"
+    printf '100644 blob %s\\tfolders\\n' "$dirs_saved"
     if [ -n "$saved_index" ]; then printf '100644 blob %s\\tindex\\n' "$saved_index"; fi
   } | g mktree
 }
 `;
 
-// $1: list, save, check or apply. $2: the checkpoint to go back to. $3: the present as it was shown.
-const READ = SNAPSHOT + RESTORE + `
+// $1: list, save, check, apply or diff. $2: the checkpoint. $3: the present as it was shown, or lines of context.
+const READ = SNAPSHOT + PERL + RESTORE + `
+# Only saving stores anything. The rest makes its objects in a folder that goes away.
+real=$(g rev-parse --path-format=absolute --git-path objects)
+if [ "$1" != save ]; then
+  mkdir -p "$tmp/objects/info"
+  printf '%s\\n' "$real" > "$tmp/objects/info/alternates"
+  export GIT_OBJECT_DIRECTORY="$tmp/objects"
+fi
 snapshot
+if [ "$1" = diff ]; then
+  g -c core.quotePath=false diff --stat --patch --no-color --no-ext-diff --no-textconv --src-prefix=a/ --dst-prefix=b/ "--unified=$3" "$2" "$files" --
+  exit 0
+fi
 if [ "$1" = check ] || [ "$1" = apply ]; then
   [ "$key" = "$3" ] || fail "The checkout changed. Open Checkpoints again."
   [ -z "$(operation)" ] || fail "Finish the Git operation first."
   plan "$2"
   if [ "$1" = apply ]; then apply "$2"; exit 0; fi
+  # It can be done: now keep the present.
+  unset GIT_OBJECT_DIRECTORY
+  snapshot
+  [ "$key" = "$3" ] || fail "The checkout changed. Open Checkpoints again."
 fi
 cat "$tmp/skipped"
 printf '\\0%s\\t' "$id"
@@ -254,6 +275,9 @@ async function read(repo, args, deadline) {
 }
 
 export const inspect = (repo) => read(repo, ["list"], Date.now() + LIMIT);
+
+/** A checkpoint's files against the present ones. */
+export const compare = (repo, tree, context = 3) => run(repo, READ, ["diff", tree, String(context)]);
 
 async function save(repo, view, agent, deadline) {
   const { id, head, tree, branch, key, ignored, stamp, whole, operation } = view;

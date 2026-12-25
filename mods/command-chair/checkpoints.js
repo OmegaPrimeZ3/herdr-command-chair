@@ -8,9 +8,9 @@ import { checkoutKey, findRepo } from "./repo.js";
 import { readSetting, saveSetting } from "./reposettings.js";
 import { record } from "./state.js";
 
-const OFF = "command-chair.checkpoints.off";
-export const enabled = (repo) => !readSetting(OFF, repo);
-export const toggle = (repo) => saveSetting(OFF, repo, enabled(repo) || null);
+const ON = "command-chair.checkpoints.on";
+export const enabled = (repo) => !!readSetting(ON, repo);
+export const toggle = (repo) => saveSetting(ON, repo, !enabled(repo) || null);
 
 const busy = new Set();
 const warned = new Set();
@@ -60,7 +60,7 @@ export function watchStarts(cx, events) {
       let message;
       try {
         const { skipped } = await exclusive(repo, () => checkpoint(repo, body.name));
-        if (skipped.length) message = "Over 20 MB, left out: " + skipped.join(", ");
+        if (skipped.length) message = "Left out, private or over 20 MB: " + skipped.join(", ");
       } catch (e) {
         if (warned.has(key)) return;
         warned.add(key);

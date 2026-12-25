@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -121,9 +121,10 @@ test("linked worktrees, ordinary pushes, stale views, operations and ignored col
   rmSync(path(".git/MERGE_HEAD"));
   put(".gitignore", "b\n");
   put("b", "private");
-  await assert.rejects(go(repo), /Move b aside/);
+  await go(repo);
   assert.equal(readFileSync(path("b"), "utf8"), "private");
-  rmSync(path(".gitignore"));
+  rmSync(path(".gitignore"), { force: true });
+  put("a", "next");
   git("commit", "-qam", "next");
   await assert.rejects(restore(repo, await inspect(repo), row, idle), /commit/);
 });
@@ -180,7 +181,7 @@ test("submodules record a commit only and cannot be switched by restore", async 
   git("-C", "module", "checkout", "-q", first);
   put("module/a", "private");
   const view = await inspect(repo);
-  assert.match(git("ls-tree", view.tree), new RegExp("160000 commit " + first));
+  assert.match(git("ls-tree", view.rows[0].tree), /160000 commit /);
   await assert.rejects(restore(repo, view, view.rows[0], idle), /submodule/);
   assert.equal(readFileSync(path("module/a"), "utf8"), "private");
 });
@@ -317,8 +318,8 @@ test("a same-second same-size edit survives undo with its staged version", async
   put("a", "0.09");
   await wait(1500);
   const view = await inspect(repo);
-  assert.equal(git("show", view.tree + ":a"), "0.09");
   await restore(repo, view, view.rows[0], idle);
+  assert.equal(git("show", (await inspect(repo)).rows[0].tree + ":a"), "0.09");
   await go(repo);
   assert.equal(readFileSync(path("a"), "utf8"), "0.09");
   assert.equal(git("show", ":a"), "0.08");
@@ -466,17 +467,16 @@ for (const rules of [".gitignore", "sub/.gitignore"]) {
   });
 }
 
-test("an ignored file that would be written over blocks, and is named", async (t) => {
+test("a file ignored now is left as it is, unread", async (t) => {
   const { repo, put, path } = committed(t);
   put("b", "saved");
   await checkpoint(repo, "First");
   put(".gitignore", "b\n");
   put("b", "private");
-  await assert.rejects(go(repo), /Move b aside/);
-  assert.equal(readFileSync(path("b"), "utf8"), "private");
-  put("b", "saved");
+  chmodSync(path("b"), 0o000);
   await go(repo);
-  assert.equal(readFileSync(path("b"), "utf8"), "saved");
+  chmodSync(path("b"), 0o600);
+  assert.equal(readFileSync(path("b"), "utf8"), "private");
 });
 
 test("a folder swapped for a symlink comes back, and undoes", async (t) => {
@@ -549,9 +549,10 @@ test("text=auto never converts a symlink", async (t) => {
   assert.equal(readlinkSync(path("link")), "a");
 });
 
-test("permissions come back exactly", async (t) => {
-  const { repo, put, path } = committed(t);
+test("permissions of tracked files come back exactly", async (t) => {
+  const { repo, put, path, git } = committed(t);
   put("private", "mine");
+  git("add", "private");
   chmodSync(path("private"), 0o600);
   chmodSync(path("a"), 0o640);
   await checkpoint(repo, "First");
@@ -645,4 +646,89 @@ test("staged content outlives a clean-up of Git's objects", async (t) => {
   git("gc", "-q", "--prune=now");
   await go(repo);
   assert.equal(git("show", ":a"), "only staged");
+});
+
+test("a file written while going back stops it, and is kept", async (t) => {
+  const { repo, put, path, git } = committed(t);
+  put("b", "base");
+  git("add", ".");
+  git("commit", "-qm", "b");
+  await checkpoint(repo, "First");
+  put("a", "agent");
+  put("b", "agent");
+  const view = await inspect(repo);
+  const bin = mkdtempSync(join(tmpdir(), "chair-bin-"));
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  // Runs between the last look and the first write.
+  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in *"cat-file --batch") printf other > '${path("b")}';; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
+  const before = process.env.PATH;
+  process.env.PATH = bin + ":" + before;
+  t.after(() => { process.env.PATH = before; rmSync(bin, { recursive: true }); });
+  await assert.rejects(restore(repo, view, view.rows[0], idle), /b changed while going back/);
+  assert.equal(readFileSync(path("b"), "utf8"), "other");
+  assert.equal(readFileSync(path("a"), "utf8"), "base");
+  assert.throws(() => statSync(path(".git/index.lock")));
+  assert.deepEqual(readdirSync(repo.root).sort(), [".git", "a", "b"]);
+});
+
+for (const hidden of ["the file", "its folder"]) {
+  test(`a new file is never stored when ${hidden} shuts others out`, async (t) => {
+    const { repo, put, path, git } = committed(t);
+    mkdirSync(path("d"));
+    put("d/secret", "keep out " + hidden);
+    chmodSync(path(hidden === "the file" ? "d/secret" : "d"), hidden === "the file" ? 0o600 : 0o700);
+    const blob = git("hash-object", "d/secret");
+    assert.deepEqual((await checkpoint(repo, "First")).skipped, ["d/secret"]);
+    put("a", "later");
+    const view = await inspect(repo);
+    assert.doesNotMatch(await readDiff(repo, { checkpoint: view.rows[0].tree }), /keep out/);
+    assert.throws(() => git("cat-file", "-e", blob));
+    chmodSync(path("d"), 0o755);
+    chmodSync(path("d/secret"), 0o644);
+    await go(repo);
+    assert.equal(readFileSync(path("d/secret"), "utf8"), "keep out " + hidden);
+  });
+}
+
+test("listing and comparing store nothing", async (t) => {
+  const { repo, put, git } = committed(t);
+  await checkpoint(repo, "First");
+  put("new", "only looked at");
+  const count = () => git("count-objects", "-v");
+  const before = count();
+  const view = await inspect(repo);
+  assert.match(await readDiff(repo, { checkpoint: view.rows[0].tree }), /only looked at/);
+  assert.equal(count(), before);
+});
+
+test("folders and links made again get their modes", async (t) => {
+  const { repo, put, path } = committed(t);
+  mkdirSync(path("d"));
+  chmodSync(path("d"), 0o750);
+  put("d/f", "one");
+  const mask = process.umask(0o077);
+  symlinkSync("a", path("link"));
+  process.umask(mask);
+  const mode = lstatSync(path("link")).mode;
+  await checkpoint(repo, "First");
+  rmSync(path("d"), { recursive: true });
+  rmSync(path("link"));
+  await go(repo);
+  assert.equal(statSync(path("d")).mode & 0o777, 0o750);
+  assert.equal(lstatSync(path("link")).mode, mode);
+});
+
+test("other hard links keep their content, and a mode is never changed through one", async (t) => {
+  const { repo, put, path } = committed(t);
+  await checkpoint(repo, "First");
+  put("a", "agent");
+  linkSync(path("a"), path(".git/twin"));
+  await go(repo);
+  assert.equal(readFileSync(path("a"), "utf8"), "base");
+  assert.equal(readFileSync(path(".git/twin"), "utf8"), "agent");
+  await checkpoint(repo, "Again");
+  linkSync(path("a"), path(".git/other"));
+  chmodSync(path("a"), 0o600);
+  await assert.rejects(go(repo), /a has other hard links/);
+  assert.equal(statSync(path(".git/other")).mode & 0o777, 0o600);
 });

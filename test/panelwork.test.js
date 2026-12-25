@@ -546,9 +546,12 @@ test("turns in subfolders respect the checkpoint switch and restore asks twice",
   const cx = context();
   const event = { kind: "start", body: { id: "t1", status: "working", name: "Test", hasPane: true } };
   const turn = async () => { watchStarts(cx, [event]); await cx.settle(); };
-  await turn();
   const setup = new CheckpointSetup();
   setup.show(repo);
+  await turn();
+  assert.equal(git("for-each-ref", "refs/command-chair"), "");
+  byId(setup.render({}), "setup-checkpoints").press(cx);
+  await turn();
   byId(setup.render({}), "setup-checkpoints").press(cx);
   writeFileSync(join(root, "a.txt"), "later");
   await turn();
@@ -573,6 +576,9 @@ test("a timeout is logged once, and simulated turns and restores start no progra
   const { root, found } = makeRepo(folder(t), "timeout");
   app.props = { repo: await found() };
   app.panes = [{ terminal: "t2", cwd: root }];
+  const { enabled, toggle } = await import(`${mod}checkpoints.js`);
+  const on = await (await import(`${mod}repo.js`)).findRepo({ tries: [root], on: null });
+  if (!enabled(on)) toggle(on);
   const cx = context();
   const event = { kind: "start", body: { id: "t2", status: "working", name: "Test", hasPane: true } };
   app.before = (line) => { if (line.startsWith("bash ")) throw new Error("timed out"); };
@@ -606,6 +612,9 @@ test("a live helper starts a checkpoint and blocks restore even without a known 
   const helper = { address: "child", parent: "lead", status: "working", state: "live", cwd: root };
   app.terminals = [helper];
   t.after(() => { app.terminals = []; });
+  const { enabled, toggle } = await import(`${mod}checkpoints.js`);
+  const on = await (await import(`${mod}repo.js`)).findRepo({ tries: [root], on: null });
+  if (!enabled(on)) toggle(on);
   const cx = context();
   const fleet = buildFleet(app.agents, app.terminals, app.panes);
   watchStarts(cx, diffFleet([], fleet));
@@ -628,6 +637,9 @@ test("answering a question stays within the original turn", async (t) => {
   const { diffFleet } = await import(`${mod}fleet.js`);
   const { root, git } = makeRepo(folder(t), "answers");
   app.panes = [{ terminal: "t1", cwd: root }];
+  const { enabled, toggle } = await import(`${mod}checkpoints.js`);
+  const on = await (await import(`${mod}repo.js`)).findRepo({ tries: [root], on: null });
+  if (!enabled(on)) toggle(on);
   const cx = context();
   const body = { id: "t1", status: "working", name: "Test", hasPane: true };
   watchStarts(cx, diffFleet([], [body]));

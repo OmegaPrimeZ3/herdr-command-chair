@@ -13,7 +13,7 @@ export class CheckpointSetup {
   render(t) {
     return v_flex().px(12).gap(8)
       .child(div().whitespace_normal().text_size(12).text_color(t.dim)
-        .child("The files as they were before each agent's turn, kept on this computer for up to 7 days. Go back to one from … in Git."))
+        .child("Off unless you tick it. Keeps copies of your files, new ones too, as they were before each agent's turn, in this repository for up to 7 days. Ignored and private files are left out. Go back from … in Git."))
       .child(checkbox(t, "setup-checkpoints", "Keep a checkpoint when an agent starts working", enabled(this.repo), (_e, cx) => {
         toggle(this.repo);
         cx.notify();

@@ -1,0 +1,140 @@
+// The part of checkpoints that looks at and replaces real files, in Perl: one process can then
+// check each file the moment before touching it.
+
+export const PERL = String.raw`
+cat > "$tmp/files.pl" <<'PL'
+use strict; use warnings;
+use Time::HiRes ();
+use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
+my ($what, $tmp) = @ARGV;
+$/ = "\0";
+sub records { open my $in, "<:raw", "$tmp/$_[0]" or return (); my @all = <$in>; chomp @all; @all }
+sub out { open my $to, ">:raw", "$tmp/$_[0]" or die "Cannot write a list.\n"; $to }
+sub named { my %m; for (records($_[0])) { my ($perm, $name) = split / /, $_, 2; $m{$name} = $perm } %m }
+sub parents { my $p = shift; my @all; unshift @all, $p while $p =~ s{/[^/]*$}{}; @all }
+sub sig { my @s = Time::HiRes::lstat($_[0]) or return; sprintf "%d %d %.9f %.9f %o %d", @s[1, 7, 9, 10, 2, 3] }
+sub unchanged { my ($a, $b) = @_; s/ \d+$// for $a, $b; $a eq $b }
+
+# Untracked files that others can't read are not for a checkpoint.
+if ($what eq "private") {
+  my ($open, $shut) = (out("open"), out("private"));
+  my %closed;
+  for my $path (records("others")) {
+    my $hidden = 0;
+    if ($path !~ m{/$}) {
+      $hidden = 1 if !-l $path && -f _ && !((lstat $path)[2] & 044);
+      for my $folder (parents($path)) {
+        $closed{$folder} //= ((lstat $folder)[2] & 011) ? 0 : 1;
+        $hidden ||= $closed{$folder};
+      }
+    }
+    print {$hidden ? $shut : $open} "$path\0";
+  }
+  exit;
+}
+
+# Taken before anything is read, so a later write shows.
+if ($what eq "look") {
+  my ($seen, $sizes, $links, $folders) = (out("seen"), out("sizes"), out("link-modes"), out("folders"));
+  my %done;
+  for my $list ("regular", "links") {
+    for my $path (records($list)) {
+      my @s = Time::HiRes::lstat($path) or die "$path changed while it was being saved.\n";
+      print $seen "$path\0", sig($path), "\0";
+      my $perm = sprintf "%o", $s[2] & 07777;
+      if ($list eq "regular") { print $sizes "$perm $s[7]\n" } else { print $links "$perm $path\0" }
+      for my $folder (parents($path)) {
+        print $folders sprintf("%o", (lstat $folder)[2] & 07777), " $folder\0" unless $done{$folder}++;
+      }
+    }
+  }
+  exit;
+}
+
+my %seen = records("seen");
+
+# A change of mode alone is a new file too: never a chmod of one that may have other names.
+if ($what eq "modes") {
+  my (%then, %now);
+  for (["then-tree", \%then], ["now-tree", \%now]) {
+    my ($list, $into) = @$_;
+    for (records($list)) { my ($about, $path) = split /\t/, $_, 2; my ($mode, undef, $sha) = split / /, $about; $into->{$path} = "$mode $sha" }
+  }
+  my %was = named("then-modes");
+  my %is = named("modes");
+  my %writing = map { my ($about, $path) = split /\t/, $_, 2; ($path => $about) } records("entries");
+  my $add = out("more");
+  for my $path (sort keys %then) {
+    next unless exists $now{$path};
+    next unless $writing{$path} || (defined $was{$path} && defined $is{$path} && $was{$path} ne $is{$path});
+    next unless (split / /, $then{$path})[1] eq (split / /, $now{$path})[1];
+    die "$path has other hard links and only its mode differs. Move it aside first.\n"
+      if ((lstat $path)[3] // 1) > 1;
+    print $add "$then{$path}\t$path\0" unless $writing{$path};
+  }
+  exit;
+}
+
+sub stop { die "$_[0] changed while going back. Nothing more was touched.\n" }
+my %perms = named("then-modes");
+my %folder = named("then-folders");
+my %made;
+for my $path (records("delete")) {
+  my $is = sig($path);
+  stop($path) unless defined $is && defined $seen{$path} && unchanged($is, $seen{$path});
+  unlink $path or die "Cannot remove $path.\n";
+  delete $seen{$path};
+}
+my %emptied = map { $_ => 1 } map { parents($_) } records("delete");
+rmdir $_ for sort { $b cmp $a } keys %emptied;
+
+sub clear { my $at = shift; opendir my $d, $at or return; my @in = grep { $_ ne "." && $_ ne ".." } readdir $d; closedir $d;
+  clear("$at/$_") for grep { -d "$at/$_" && !-l "$at/$_" } @in; rmdir $at }
+
+open my $blobs, "<:raw", "$tmp/blobs" or die "Cannot read the checkpoint.\n";
+my $count = 0;
+for my $entry (records("entries")) {
+  my ($about, $path) = split /\t/, $entry, 2;
+  my ($mode) = split / /, $about;
+  my $size;
+  { local $/ = "\n"; my $header = <$blobs>; ($size) = $header =~ / blob (\d+)$/ or die "The checkpoint lacks $path.\n"; }
+  for my $above (parents($path)) {
+    next if -d $above && !-l $above;
+    mkdir $above or die "Cannot make the folder $above.\n";
+    $made{$above} = 1;
+  }
+  clear($path) if -d $path && !-l $path;
+  my $data = "";
+  while (length($data) < $size) { read($blobs, $data, $size - length($data), length($data)) or die "Cannot read the checkpoint.\n" }
+  read $blobs, my $newline, 1;
+  my ($beside) = $path =~ m{^(.*/)?};
+  my $new = ($beside // "") . ".command-chair-new.$$." . $count++;
+  my $expected = $seen{$path};
+  if ($mode eq "120000") {
+    # A link takes its mode from the mask, where the system keeps one.
+    my $mask = umask;
+    umask(0777 & ~oct($perms{$path})) if defined $perms{$path};
+    my $ok = symlink $data, defined $expected ? $new : $path;
+    umask $mask;
+    stop($path) unless $ok;
+  } else {
+    sysopen my $file, $new, O_WRONLY | O_CREAT | O_EXCL, 0600 or die "Cannot write beside $path.\n";
+    binmode $file;
+    unless ((print $file $data) && chmod(defined $perms{$path} ? oct($perms{$path}) : 0666 & ~umask, $file) && close $file) {
+      unlink $new; die "Cannot write $path.\n";
+    }
+  }
+  if (defined $expected) {
+    my $is = sig($path);
+    unless (defined $is && unchanged($is, $expected)) { unlink $new; stop($path) }
+    rename $new, $path or do { unlink $new; die "Cannot replace $path.\n" };
+  } elsif ($mode ne "120000") {
+    # Linking fails rather than writing over a newcomer.
+    if (link $new, $path) { unlink $new }
+    elsif (lstat $path) { unlink $new; stop($path) }
+    else { rename $new, $path or die "Cannot write $path.\n" }
+  }
+}
+for (sort { $b cmp $a } keys %made) { chmod oct($folder{$_}), $_ if defined $folder{$_} }
+PL
+`;
