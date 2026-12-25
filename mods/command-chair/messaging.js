@@ -5,6 +5,7 @@ const ASKING = "Needs an answer first";
 
 /** Why this one can't be sent anything, or null. Text typed at a question would answer it. */
 export function whyNot(body) {
+  if (body.inside) return "Runs inside its agent: message that one";
   if (body.status === "blocked") return ASKING;
   // A helper that reports nothing may be asking something, and hc couldn't tell.
   if (!body.hasPane && body.status === "unknown") return "Doesn't say whether it's waiting for an answer";
@@ -42,7 +43,8 @@ export function summary(results) {
 }
 
 /** Who to list: the one the box was opened for first, and any that exited since it was sent to. */
-export function listed(fleet, first, results) {
+export function listed(everyone, first, results) {
+  const fleet = everyone.filter((b) => !b.inside);
   const here = new Set(fleet.map((b) => b.id));
   const gone = results.map((r) => r.body).filter((b) => !here.has(b.id));
   return [...fleet.filter((b) => b.id === first), ...fleet.filter((b) => b.id !== first), ...gone];

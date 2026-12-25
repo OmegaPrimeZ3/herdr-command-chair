@@ -236,7 +236,7 @@ export class MapRole {
       })
       .on_mouse_down("right", (_e, cx) => {
         cx.stop_propagation();
-        openMessage(b.id);
+        openMessage(b.terminal);
       })
       .child(programIcon(b.program, r * 0.95, color));
 

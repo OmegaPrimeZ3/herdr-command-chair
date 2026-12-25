@@ -10,7 +10,7 @@ The map expanded, with `command-chair.expand`:
 ![The map expanded](docs/expanded.png)
 
 - **Every space is a sector** and every agent a body in it. Helpers started with
-  `hc run` are linked to the agent that launched them.
+  `hc run`, and sub-agents an agent runs inside itself, are linked to the agent that launched them.
 - **Status is color and motion.** Working is cyan and turning, needs you is red and
   pulsing, finished is green, idle is grey.
 - **Light means something happened.** A pulse travels out when an agent launches a

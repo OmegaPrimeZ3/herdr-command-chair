@@ -78,3 +78,18 @@ test("agents collide over the same files, or by working in one checkout", () => 
   assert.deepEqual(collide([at("b", "/w1", []), at("c", "/w1", [], { live: false })]), [], "an idle agent is in nobody's way");
   assert.deepEqual([null, ["lib/y.js"], ["a", "b"]].map((files) => collisionLabel({ files })), ["Same folder", "y.js", "2 files"]);
 });
+
+test("sub-agents an agent runs inside itself orbit it, and lead to its terminal", () => {
+  const records = { x1: { app: "claude-code", state: "working", title: "Review the diff" }, x2: { state: "blocked", msg: "Asking" } };
+  const fleet = buildFleet([agent("t1")], [term("t1", { records }), term("t2", { parent: "t1", records: { y: { state: "odd" } } })]);
+  assert.deepEqual(fleet.map((b) => [b.id, b.name, b.status, b.terminal, b.root, b.depth]), [
+    ["t1", "t1", "working", "t1", "t1", 0],
+    ["t2", "t2", "working", "t2", "t1", 1],
+    ["t2#y", "y", "unknown", "t2", "t1", 2],
+    ["t1#x1", "Review the diff", "working", "t1", "t1", 1],
+    ["t1#x2", "x2", "blocked", "t1", "t1", 1],
+  ]);
+  const gone = diffFleet(fleet, buildFleet([agent("t1")], [term("t1")]));
+  assert.deepEqual(kinds(gone), ["leave:t2", "leave:t2#y", "leave:t1#x1", "leave:t1#x2"]);
+  assert.deepEqual(tripFor(gone[2]), { from: "t1#x1", to: "t1" });
+});
