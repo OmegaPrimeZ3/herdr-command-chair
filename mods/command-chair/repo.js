@@ -119,15 +119,19 @@ export async function pull(repo) {
 export const push = (repo, upstream) =>
   git(repo, upstream ? ["push"] : ["push", "-u", "origin", "HEAD"], HOOKS_MS);
 
+// Whatever the person's own diff settings are, `git apply` must be able to read these.
+const DIFF = [...READ, "-c", "core.quotePath=false"];
+const PLAIN = ["--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"];
+
 /** The diff of a file, a commit, a stash, or all of a branch's commits `since` a ref, as text. */
 export async function readDiff(repo, { file, staged, hash, stash, since }) {
-  const plain = ["--no-color", "--no-ext-diff"];
-  if (since) return git(repo, [...READ, "diff", "--stat", "--patch", ...plain, `${since}...HEAD`]);
-  if (stash) return git(repo, [...READ, "stash", "show", "--include-untracked", "--stat", "--patch", ...plain, stash]);
-  if (hash) return git(repo, [...READ, "show", "--stat", "--patch", ...plain, hash]);
-  if (!file.fresh) return git(repo, [...READ, "diff", ...plain, ...(staged ? ["--cached"] : []), "--", file.path]);
+  if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...PLAIN, `${since}...HEAD`]);
+  if (stash) return git(repo, [...DIFF, "stash", "show", "--include-untracked", "--stat", "--patch", ...PLAIN, stash]);
+  if (hash) return git(repo, [...DIFF, "show", "--stat", "--patch", ...PLAIN, hash]);
+  const exact = [...PLAIN, "--no-textconv", "--unified=3", "--submodule=short"];
+  if (!file.fresh) return git(repo, [...DIFF, "diff", ...exact, ...(staged ? ["--cached"] : []), "--", file.path]);
   // An untracked file is compared with nothing; git exits 1 when they differ.
-  const r = await exec("git", ["diff", "--no-index", ...plain, "--", "/dev/null", file.path], { cwd: repo.root, on: repo.on });
+  const r = await exec("git", [...DIFF, "diff", "--no-index", ...PLAIN, "--", "/dev/null", file.path], { cwd: repo.root, on: repo.on });
   if (r.code > 1) throw new Error(r.stderr.trim());
   return r.stdout;
 }

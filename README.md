@@ -89,6 +89,11 @@ to both and is kept for the space. Click its name to pick another.
   review, pull request and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
+- A diff of several files lists them on the left, with lines added and removed. Click one to
+  jump to it.
+- In the diff of a changed file, click a hunk's `@@` line to **Stage** or **Unstage** just that
+  hunk. If the file has changed since, nothing is staged and the new diff is shown. New files Git
+  doesn't track yet, conflicted files, binary files and changed permissions only go as a whole.
 - Authors' pictures come from GitHub, for repositories there, by asking which account wrote
   each commit. No email is sent anywhere. Everyone else gets a plain icon.
 - Click the branch to switch, find one or create one. Picking a remote's branch makes a local
@@ -204,7 +209,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
 | `logbook.js`, `issuesearch.js` | What the log keeps; narrowing issues. Pure |
-| `diff.js` | The diff dialog |
+| `diff.js`, `stagehunk.js` | The diff dialog; staging one hunk |
+| `difftext.js` | Reads a diff, writes a patch of one hunk. Pure |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |
 | `handoff.js`, `handofftext.js` | Giving an agent an issue or a job |
