@@ -3,6 +3,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
+import { CLEAR } from "./looks.js";
 
 export const art = (name) => `mods/command-chair/art/${name}.svg`;
 export const MONO = "JetBrains Mono";
@@ -31,6 +32,11 @@ export function programIcon(program, size, fallback) {
 
 export function dot(color, size = 7) {
   return div().flex_none().w(size).h(size).rounded_full().bg(color);
+}
+
+/** An agent's state where a list would show a dot: a shape for each, so color isn't all that says it. */
+export function stateMark(t, status, { size = 7, color = statusColor(t, status) } = {}) {
+  return svg(art(`state-${status in STATUS_LABEL ? status : "unknown"}`)).size(size).flex_none().text_color(color);
 }
 
 /** A titled panel: the frame around every status pane. `fold` is { folded, toggle } for one that folds. */
@@ -103,8 +109,8 @@ export function field(t, id, input, height = 28) {
 /** `quiet` has no frame, for rows and filters; `primary` is the one to press. */
 export function textButton(t, id, label, onClick, { primary, quiet, active, disabled } = {}) {
   const button = div().id(id).flex_none().h(28).px(10).flex().items_center().rounded(6).text_size(12).truncate()
-    .border(1).border_color(quiet || primary ? "#00000000" : t.input)
-    .bg(primary && !disabled ? t.solid ?? t.accent : active ? t.selected : "#00000000")
+    .border(1).border_color(quiet || primary ? CLEAR : t.input)
+    .bg(primary && !disabled ? t.solid ?? t.accent : active ? t.selected : CLEAR)
     .text_color(disabled ? t.dim : primary ? t.solid_foreground ?? t.background : quiet && !active ? t.muted : t.foreground)
     .child(label);
   return disabled ? button : button.cursor_pointer().hover((s) => (primary ? s.opacity(0.88) : s.bg(t.hover))).on_click(onClick);

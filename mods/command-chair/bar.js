@@ -4,7 +4,8 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, openOverlay, run, spaces, theme, window as win } from "herdr";
 import { countByStatus, waiting } from "./fleet.js";
-import { art, dot, iconButton, own, statusColor } from "./kit.js";
+import { art, iconButton, own, stateMark } from "./kit.js";
+import { CLEAR } from "./looks.js";
 import { boardShown, toggleBoard, wakeMap } from "./stage.js";
 import { currentFleet, panelShows, isExpanded, motionOn, openKeys, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
 
@@ -59,13 +60,13 @@ export class BarRole {
       .rounded(6)
       .cursor_pointer()
       .text_size(13)
-      .bg(tab.active ? t.selected : "#00000000")
+      .bg(tab.active ? t.selected : CLEAR)
       .text_color(tab.active ? t.foreground : t.muted)
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("tab.select", { id: tab.id }))
       .on_mouse_down("right", () =>
         openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } }))
-      .children(tab.status ? [dot(statusColor(t, tab.status))] : [])
+      .children(tab.status ? [stateMark(t, tab.status)] : [])
       .child(div().truncate().child(tab.name));
   }
 
@@ -89,7 +90,7 @@ export class BarRole {
       .text_color(t.blocked)
       .hover((s) => s.bg(t.hover))
       .on_click(() => openReply(asking[0]))
-      .child(dot(t.blocked))
+      .child(stateMark(t, "blocked"))
       .child(asking.length === 1 ? "1 agent needs you" : `${asking.length} agents need you`);
     return [button];
   }
@@ -99,7 +100,7 @@ export class BarRole {
     return h_flex().flex_none().gap(12).items_center().children(
       ["working", "done", "idle"].map((status) =>
         h_flex().gap(6).items_center().text_size(12).text_color(t.muted)
-          .child(dot(statusColor(t, status)))
+          .child(stateMark(t, status))
           .child(`${counts[status]} ${status}`)),
     );
   }

@@ -12,6 +12,7 @@ import { GitPanel } from "./gitpanel.js";
 import { IssuesPanel } from "./issuespanel.js";
 import { KeysRole } from "./keyslist.js";
 import { LogRole } from "./log.js";
+import { LooksRole } from "./looksmenu.js";
 import { MapRole } from "./map.js";
 import { LaunchRole } from "./launch.js";
 import { MessageRole } from "./message.js";
@@ -31,6 +32,7 @@ const ROLES = {
   issues: () => new PanelFrame("issues", "Issues", new IssuesPanel()),
   keys: () => new KeysRole(),
   log: () => new LogRole(),
+  looks: () => new LooksRole(),
   map: () => new MapRole(),
   launch: () => new LaunchRole(),
   message: () => new MessageRole(),

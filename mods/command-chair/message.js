@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, props, setShared, shared, theme } from "herdr";
 import { send } from "./handoff.js";
-import { MONO, STATUS_LABEL, checkbox, dot, emptyNote, field, iconButton, statusColor, textButton } from "./kit.js";
+import { MONO, STATUS_LABEL, checkbox, emptyNote, field, iconButton, stateMark, statusColor, textButton } from "./kit.js";
 import { deliver, listed, missed, summary, whyNot } from "./messaging.js";
 import { currentFleet } from "./state.js";
 
@@ -97,7 +97,7 @@ export class MessageRole {
     const { text, color } = this.note(t, b);
     const label = v_flex().flex_1().min_w(0)
       .child(h_flex().gap(7).items_center()
-        .child(dot(statusColor(t, b.status)))
+        .child(stateMark(t, b.status))
         .children(b.issue ? [div().flex_none().text_size(12).font_family(MONO).text_color(t.accent).child(b.issue)] : [])
         .child(div().min_w(0).truncate().text_color(t.foreground).child(b.name)))
       .child(div().text_size(11).text_color(color).child(text));

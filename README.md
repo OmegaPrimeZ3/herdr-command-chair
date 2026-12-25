@@ -11,8 +11,9 @@ The map expanded, with `command-chair.expand`:
 
 - **Every space is a sector** and every agent a body in it. Helpers started with
   `hc run`, and sub-agents an agent runs inside itself, are linked to the agent that launched them.
-- **Status is color and motion.** Working is cyan and turning, needs you is a red
-  beacon, hit an error is red without the beacon, finished is green, idle is grey.
+- **Status is color, motion and shape.** Working turns, needs you is a red beacon with a "!",
+  hit an error has a cross, finished a check, idle an open ring. Lists show the same shapes.
+- **Four looks** to choose from: Deep space, Ember, Daylight and High contrast.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
@@ -78,6 +79,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.git` | Shows or hides Git, including the local checks under the branch |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
+| `command-chair.looks` | Opens **Looks**, also behind **Looks** in **Commands and keys** |
 | `command-chair.help` | Opens **Commands and keys**, also behind the **?** in the title bar |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
 
@@ -88,6 +90,17 @@ welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 ```json
 "layout:command-chair": { "cmd-shift-m": "command-chair.expand", "cmd-shift-k": "command-chair.keys" }
 ```
+
+### Looks
+
+**Looks** shows a small map in each, and clicking one changes the whole layout at once:
+
+- **Deep space**, the one it ships with, **Ember**, a warm dark one, **Daylight**, a light one,
+  and **High contrast**, black with white text and wider borders.
+- The choice is written into this layout only, by Herdr, so your other layouts and your own
+  theme stay as they are. It survives restarts. Running `tools/install.sh` again puts Deep space back.
+- Text keeps a contrast of at least 4.5:1 in all four, and the states differ in lightness as well as
+  hue, for red-green color blindness.
 
 ### On the map with the keyboard
 
@@ -433,6 +446,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
+| `looks.js` | The four looks' colors, and putting one on the layout. Pure |
+| `looksmenu.js` | The **Looks** dialog |
 | `kit.js` | Shared drawing pieces |
 | `demo.js`, `demorepo.js`, `demoswitch.js` | The simulation's agents, its repository, and whether it's on |
 | `forges/` | One module per place pull requests live. `index.js` says what one must have |

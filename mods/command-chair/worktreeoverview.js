@@ -6,7 +6,7 @@ import { isDemo } from "./demoswitch.js";
 import { elapsed } from "./fleet.js";
 import { agentOn } from "./handoff.js";
 import { issueKeyOf } from "./issuebranch.js";
-import { MONO, dot, emptyNote, heading, notice, statusColor, textButton } from "./kit.js";
+import { MONO, emptyNote, heading, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { PrLookup } from "./prlookup.js";
 import { goToSpace } from "./state.js";
@@ -82,7 +82,7 @@ export class WorktreeOverview extends RepoPanel {
         .children(tags.map(([text, color]) => div().flex_none().text_color(t[color]).child(text)))
         .child(div().flex_none().text_color(t.dim).child(elapsed(at, Date.now()))))
       .children(agent ? [h_flex().pr(6).pt(2).gap(6).items_center().text_size(11).text_color(t.muted)
-        .child(dot(statusColor(t, agent.status), 6))
+        .child(stateMark(t, agent.status, { size: 6 }))
         .child(div().flex_1().min_w(0).truncate().child(agent.pane_name || agent.title || agent.program.name))] : [])
       .child(h_flex().gap(4).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim)

@@ -7,7 +7,8 @@ import { setAgentOrder, theme } from "herdr";
 import { checkMark } from "./checkview.js";
 import { isDemo } from "./demoswitch.js";
 import { byUrgency, elapsed } from "./fleet.js";
-import { MONO, STATUS_LABEL, art, dot, emptyNote, iconButton, panel, statusColor } from "./kit.js";
+import { MONO, STATUS_LABEL, art, emptyNote, iconButton, panel, stateMark } from "./kit.js";
+import { CLEAR } from "./looks.js";
 import { currentFleet, currentSpaces, focusedId, motionOn, openBody, openMessage, openSpace } from "./state.js";
 import { EVERY_MS, refreshUsage, usageOf } from "./usage.js";
 import { usageMark } from "./usageview.js";
@@ -64,10 +65,10 @@ export class RosterRole {
       .gap(9)
       .items_center()
       .cursor_pointer()
-      .bg(isHere ? t.selected : "#00000000")
+      .bg(isHere ? t.selected : CLEAR)
       .hover((s) => s.bg(t.hover))
       .on_click(() => openBody(b))
-      .child(dot(statusColor(t, b.status), 8))
+      .child(stateMark(t, b.status, { size: 8 }))
       .child(
         v_flex().flex_1().min_w(0)
           .child(div().truncate().text_size(13).text_color(t.foreground).child(b.name))

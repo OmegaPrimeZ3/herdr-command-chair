@@ -13,8 +13,9 @@ import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { runPending } from "./launcher.js";
+import { currentLook, tint } from "./looks.js";
 import { MapKeys } from "./mapkeys.js";
-import { MONO, art, programIcon, statusColor } from "./kit.js";
+import { MONO, art, programIcon, stateMark, statusColor } from "./kit.js";
 import { boardShown, takeAsked } from "./stage.js";
 import {
   currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
@@ -145,6 +146,7 @@ export class MapRole {
 
   render() {
     const t = theme();
+    this.look = currentLook(t);
     const root = div()
       .id("command-chair-map")
       .relative()
@@ -168,7 +170,7 @@ export class MapRole {
     return root
       .track_focus(this.keys.handle)
       .on_key_down((e, cx) => this.keys.press(e, cx, currentFleet(), places))
-      .child(image(art("sky")).absolute().left((w - SKY.w) / 2).top((h - SKY.h) / 2).w(SKY.w).h(SKY.h))
+      .child(image(art(this.look.sky.art)).absolute().left((w - SKY.w) / 2).top((h - SKY.h) / 2).w(SKY.w).h(SKY.h))
       // Sectors have nothing in them then, and would cross the welcome's words.
       .children(greeting ? [this.welcome.render(t, h)] : sectors.map((s) => this.sector(t, s, fleet)))
       .children(fleet.filter((b) => b.parent).map((b) => this.link(t, b, places, w, h)))
@@ -181,7 +183,7 @@ export class MapRole {
 
   keyHint(t, body) {
     const keys = ["↑↓←→ move", "↵ open", ...(body?.status === "blocked" ? ["R answer"] : []), "M message", isExpanded() ? "esc show terminals" : "esc back to the terminal"];
-    return div().absolute().left(12).bottom(10).px(9).py(4).rounded(5).bg("#050914cc").text_size(11).text_color(t.muted).child(keys.join("    "));
+    return div().absolute().left(12).bottom(10).px(9).py(4).rounded(5).bg(tint(t.canvas, "cc")).text_size(11).text_color(t.muted).child(keys.join("    "));
   }
 
   sector(t, { space, box }, fleet) {
@@ -194,10 +196,10 @@ export class MapRole {
       .w(box.w)
       .h(box.h)
       .rounded(8)
-      .border(1)
-      .border_color(space.active ? `${t.accent.slice(0, 7)}55` : "#9cc3ff14")
+      .border(this.look.border)
+      .border_color(space.active ? tint(t.accent, "55") : this.look.map.sector)
       .cursor_pointer()
-      .hover((s) => s.bg("#9cc3ff08"))
+      .hover((s) => s.bg(this.look.map.sectorHover))
       .on_click(() => openSpace(space))
       .child(
         div().absolute().left(10).top(7).max_w(Math.max(0, box.w - 20)).truncate().text_size(12).font_semibold()
@@ -213,7 +215,7 @@ export class MapRole {
     const to = places.get(body.id);
     if (!from || !to) return div();
     const live = body.status === "working" || body.status === "blocked";
-    return this.line(from, to, w, h, live ? 1.5 : 1, statusColor(t, body.status), live ? 0.55 : 0.22);
+    return this.line(from, to, w, h, live ? 1.5 : 1, statusColor(t, body.status), this.look.map.link[live ? "live" : "quiet"]);
   }
 
   line(from, to, w, h, width, color, opacity) {
@@ -242,29 +244,30 @@ export class MapRole {
     if (!place) return null;
     const { x, y, r, label } = place;
     const color = statusColor(t, b.status);
+    const { map } = this.look;
     const motion = motionOn();
     const live = b.status === "working" || b.status === "blocked";
     const box = r * 5;
     const centered = (el, size) => el.absolute().left((box - size) / 2).top((box - size) / 2).w(size).h(size);
 
-    const glow = centered(svg(art("glow")), box).text_color(color).opacity(live ? 0.8 : 0.35);
+    const glow = centered(svg(art("glow")), box).text_color(color).opacity(map.glow[live ? "live" : "quiet"]);
     // It turns because spin() costs Herdr next to nothing; a pulse with loop() took
     // a third of all its work.
-    const beam = motion && live ? [centered(svg(art("beam")), box).text_color(color).spin(b.status === "blocked" ? 1300 : 5200)] : [];
-    let ring = centered(svg(art("ring")), r * 2.7).text_color(color).opacity(live ? 1 : 0.4);
+    const beam = motion && live ? [centered(svg(art("beam")), box).text_color(color).spin(b.status === "blocked" ? 1300 : 5200).opacity(map.beam)] : [];
+    let ring = centered(svg(art("ring")), r * 2.7).text_color(color).opacity(map.ring[live ? "live" : "quiet"]);
     if (motion && b.status === "working") ring = ring.spin(b.depth ? 3600 : 6000);
 
     const orb = centered(div(), r * 2)
       .id(`body-${b.id}`)
       .rounded_full()
-      .bg("#070d1cf2")
-      .border(b.depth ? 1 : 2)
+      .bg(map.orb)
+      .border(b.depth ? this.look.border : 2)
       .border_color(color)
       .flex()
       .items_center()
       .justify_center()
       .cursor_pointer()
-      .hover((s) => s.bg("#14213df2"))
+      .hover((s) => s.bg(map.orbHover))
       .on_click((_e, cx) => {
         cx.stop_propagation();
         if (b.status === "blocked") openReply(b);
@@ -282,10 +285,21 @@ export class MapRole {
       .child(glow)
       .children(beam)
       .child(ring)
-      .children(isSelected ? [centered(div(), r * 2.9).rounded_full().border(2).border_color(t.foreground).bg("#e6eeff14")] : [])
+      .children(isSelected ? [centered(div(), r * 2.9).rounded_full().border(2).border_color(t.foreground).bg(tint(t.foreground, "14"))] : [])
       .children(isHere ? [centered(svg(art("reticle")), r * 3.3).text_color(t.foreground)] : [])
       .child(orb)
+      // With motion on, turning says "working". Every other state has a mark.
+      .children(motion && b.status === "working" ? [] : [this.mark(t, b.status, box, r, color)])
       .child(this.label(t, b, box, r, label));
+  }
+
+  /** A small badge on the body's upper right that says its state by shape. */
+  mark(t, status, box, r, color) {
+    const size = Math.max(11, r * 0.75);
+    const at = box / 2 + r * 0.72;
+    return div().absolute().left(at - size / 2).top(box - at - size / 2).w(size).h(size).rounded_full()
+      .bg(this.look.map.orb).flex().items_center().justify_center()
+      .child(stateMark(t, status, { size: size * 0.7, color }));
   }
 
   /** Under a lead, over a helper: the link leaves a helper from below. */
