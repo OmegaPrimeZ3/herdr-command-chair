@@ -115,7 +115,7 @@ export function buildFleet(agents, terminals, panes = []) {
   return ordered;
 }
 
-const URGENCY = ["blocked", "error", "done", "working", "idle", "unknown"];
+export const URGENCY = ["blocked", "error", "done", "working", "idle", "unknown"];
 
 /**
  * [{ space, crew }], who needs the person first: blocked, hit an error, finished, working, idle.
@@ -185,6 +185,13 @@ export function collisionLabel({ files }) {
 /** Agents that need an answer, the longest wait first. */
 export function waiting(fleet) {
   return fleet.filter((b) => b.status === "blocked").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
+}
+
+/** The others waiting: the next after `id` first, in the order of waiting(), going round. */
+export function waitingAfter(fleet, id) {
+  const all = waiting(fleet);
+  const at = all.findIndex((b) => b.id === id);
+  return [...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))];
 }
 
 /** How many have each status. One that hit an error has stopped too, so it counts as done. */

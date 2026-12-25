@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFleet, byUrgency, collide, collisionLabel, countByStatus, diffFleet, elapsed, tripFor, waiting } from "../mods/command-chair/fleet.js";
+import { buildFleet, byUrgency, collide, collisionLabel, countByStatus, diffFleet, elapsed, tripFor, waiting, waitingAfter } from "../mods/command-chair/fleet.js";
 
 const agent = (address, extra = {}) => ({ address, title: address, status: "working", space: "s1", since: 0, ...extra });
 const term = (address, extra = {}) => ({ address, parent: null, state: "live", status: "working", ...extra });
@@ -120,4 +120,13 @@ test("sub-agents an agent runs inside itself orbit it, and lead to its terminal"
   const gone = diffFleet(fleet, buildFleet([agent("t1")], [term("t1")]));
   assert.deepEqual(kinds(gone), ["leave:t2", "leave:t2#y", "leave:t1#x1", "leave:t1#x2"]);
   assert.deepEqual(tripFor(gone[2]), { from: "t1#x1", to: "t1" });
+});
+
+test("the ones waiting after the shown one come in order of waiting, going round", () => {
+  const fleet = [["c", 3], ["a", 1], ["b", 2]].map(([id, since]) => ({ id, since, status: "blocked" }));
+  const after = (id) => waitingAfter(fleet, id).map((b) => b.id);
+  assert.deepEqual(after("a"), ["b", "c"]);
+  assert.deepEqual(after("b"), ["c", "a"]);
+  assert.deepEqual(after("c"), ["a", "b"]);
+  assert.deepEqual(after("answered"), ["a", "b", "c"], "one that no longer waits: the longest wait first");
 });

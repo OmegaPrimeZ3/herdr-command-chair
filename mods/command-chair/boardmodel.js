@@ -3,8 +3,9 @@
 
 import { issueKeyOf } from "./issuebranch.js";
 import { prState } from "./prmodel.js";
+import { plural } from "./words.js";
 
-export const COLUMNS = [
+const COLUMNS = [
   { id: "todo", title: "To do" },
   { id: "working", title: "Working" },
   { id: "needs", title: "Needs you" },
@@ -22,8 +23,7 @@ const hasWork = (tree) => tree.changed > 0 || tree.commits > 0;
 
 /** "+2 files, 1 commit", or "" for a worktree with nothing of its own. */
 export function factsText(tree) {
-  const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  return [tree?.changed > 0 && `+${many(tree.changed, "file")}`, tree?.commits > 0 && many(tree.commits, "commit")].filter(Boolean).join(", ");
+  return [tree?.changed > 0 && `+${plural(tree.changed, "file")}`, tree?.commits > 0 && plural(tree.commits, "commit")].filter(Boolean).join(", ");
 }
 
 /** "Fix the cart" from issue/9/fix-the-cart; any other branch, or folder, as it is. */
@@ -103,4 +103,28 @@ export function cards(issues, worktrees, agents, pullRequests, started = new Set
   ];
   if (queued.length) all.sort((a, b) => (a.position ?? queued.length + 1) - (b.position ?? queued.length + 1));
   return COLUMNS.map((column) => ({ ...column, cards: all.filter((card) => card.column === column.id) }));
+}
+
+const needsPerson = ({ agent }) => ["blocked", "error"].includes(agent?.status);
+
+/** Keep the original queue positions and count hidden cards that need an answer. */
+export function narrow(columns, { words = "", active = false }) {
+  const terms = words.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = ({ key, title, labels, tree, agent, queued, column }) => {
+    if (active && column === "todo" && !agent && !tree && !queued) return false;
+    if (!terms.length) return true;
+    const text = [key, title, ...labels, tree?.branch, agent?.name].join(" ").toLowerCase();
+    return terms.every(word => text.includes(word));
+  };
+  const filtered = active || terms.length > 0;
+  let hidden = 0;
+  const shown = columns.map(column => {
+    const all = column.cards;
+    const cards = filtered ? all.filter(matches) : all;
+    // Wherever it stands: one with a pull request is in another column than Needs you.
+    hidden += all.filter((card) => needsPerson(card) && !cards.includes(card)).length;
+    const count = filtered ? `${cards.length} of ${all.length}` : String(all.length);
+    return { ...column, cards, count };
+  });
+  return { columns: shown, hidden };
 }

@@ -3,12 +3,13 @@
 
 import { oneLine, whenFixed } from "./diffnotes.js";
 import { elapsed } from "./fleet.js";
+import { plural } from "./words.js";
 
 export const REVIEWS = "command-chair.reviews"; // Where they're kept.
-export const MAX_BYTES = 200 * 1024;
+const MAX_BYTES = 200 * 1024;
 export const MAX_FINDINGS = 50;
 export const MAX_KEPT = 20;
-export const SEVERITIES = ["blocker", "should-fix", "nit"];
+const SEVERITIES = ["blocker", "should-fix", "nit"];
 
 const short = (hash) => hash.slice(0, 7);
 
@@ -109,7 +110,7 @@ export function findingsTask({ what, tip, name }, findings, old) {
 /** What tells a finding from another, across reviews. */
 export const findingName = (f) => `${f.path}: ${f.title}`;
 
-export const findingCount = (n) => `${n} finding${n === 1 ? "" : "s"}`;
+export const findingCount = (n) => plural(n, "finding");
 
 /** The line about a review. `head` is the commit checked out now. */
 export function reviewLine(review, head, now) {

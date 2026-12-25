@@ -3,7 +3,8 @@
 import { InstructionPicker } from "./instructionpicker.js";
 import { div } from "gpui-kit";
 import { Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, props, setShared, shared, theme } from "herdr";
+import { closeOverlay, notify, props, setShared, shared, theme } from "herdr";
+import { post } from "./outbox.js";
 import { isDemo } from "./demoswitch.js";
 import { findRepo } from "./repo.js";
 import { send } from "./handoff.js";
@@ -12,8 +13,20 @@ import { MONO, STATUS_LABEL, checkbox, emptyNote, field, iconButton, stateMark, 
 import { deliver, listed, missed, summary, whyNot } from "./messaging.js";
 import { currentFleet } from "./state.js";
 
+const pending = new Set(); // The messages on their way, each { text, to }.
+/** The one with this text that `id` is getting. */
+const underWay = (text, id) => [...pending].find((batch) => batch.text === text && batch.to.some((b) => b.id === id));
+let draftOwner; // Only the latest send can clear the shared draft.
 const DRAFT = "command-chair.draft";
 const SAVE_MS = 1000; // Saving redraws every pane, so not on each key.
+
+function sendNow(id, text) {
+  const body = currentFleet().find(b => b.id === id);
+  if (!body) throw new Error("This agent is no longer running.");
+  const reason = whyNot(body);
+  if (reason) throw new Error(reason);
+  return send(id, text);
+}
 
 export class MessageRole {
   init(cx) {
@@ -35,19 +48,23 @@ export class MessageRole {
       this.empty = empty; // Only the Send button depends on it.
       cx.notify();
     });
-    this.text.focus();
+    const batch = !this.picker.demo && underWay(text, terminal);
+    if (batch) this.follow(batch, cx, true);
+    else this.text.focus();
     cx.timer.every(SAVE_MS, () => this.save());
   }
 
   save() {
     const text = this.text.value();
-    if (this.picker.demo || isDemo() || text === this.saved) return;
+    if (this.locked || this.picker.demo || isDemo() || text === this.saved) return;
     this.saved = text;
     setShared(DRAFT, text);
   }
 
   /** Keeps the last characters typed. */
   close() {
+    this.closed = true;
+    if (this.batch) this.batch.closed = true;
     this.save();
   }
 
@@ -56,20 +73,66 @@ export class MessageRole {
     cx.notify();
   }
 
-  send(to, cx) {
+  send(chosen, cx) {
+    if (this.sendingTo) return;
     this.save();
     const text = this.text.value();
-    this.sendingTo = new Set(to.map((b) => b.id));
-    this.results = [];
+    const demo = this.picker.demo || isDemo();
+    // Nobody gets it twice: those it's on its way to are left out.
+    const to = demo ? chosen : chosen.filter((b) => !underWay(text, b.id));
+    if (!to.length) {
+      this.follow(underWay(text, chosen[0].id), cx, true);
+      return cx.notify();
+    }
+    const batch = { text, to };
+    if (!demo) {
+      pending.add(batch);
+      draftOwner = batch;
+      if (shared(DRAFT) == null) setShared(DRAFT, text);
+    }
+    batch.done = deliver(to, id => sendNow(id, text), job => post({
+      ...job, demo, key: JSON.stringify([job.to, text]),
+    }), results => {
+      if (demo) return;
+      pending.delete(batch);
+      const failed = missed(results);
+      // Someone who closed the box can't see who didn't get it. The outbox tells of what isn't known.
+      const known = failed.filter((r) => !r.unknown);
+      if (batch.closed && known.length) {
+        notify({ title: `Couldn't send to ${known.map((r) => r.body.name).join(", ")}`, body: known[0].error, level: "error" });
+      }
+      if (failed.length) for (const other of pending) if (other.text === text) other.keepDraft = true;
+      if (draftOwner !== batch) return;
+      // The draft stays while it's still on its way to someone else.
+      draftOwner = [...pending].find((other) => other.text === text) ?? null;
+      if (draftOwner) return;
+      if (!failed.length && !batch.keepDraft && shared(DRAFT) === text) setShared(DRAFT, null);
+    });
+    this.follow(batch, cx, false);
     cx.notify();
+  }
+
+  /** Reopening the same draft follows its delivery instead of offering to send it again. */
+  follow(batch, cx, locked) {
+    const { text, to } = batch;
+    this.batch = batch;
+    batch.closed = false;
+    this.locked = locked;
+    this.sendingTo = new Set(to.map(b => b.id));
+    this.ticked = new Set(this.sendingTo);
+    this.results = [];
     cx.spawn(async (cx) => {
-      this.results = await deliver(to, (id) => send(id, text));
+      const results = await batch.done;
+      if (this.closed) return;
+      this.batch = null;
+      this.locked = false;
+      this.results = results;
       this.sendingTo = null;
       for (const { body, error } of this.results) if (error === null) this.ticked.delete(body.id);
       // Anything typed since hasn't been sent to anyone.
       if (!missed(this.results).length && this.text.value() === text) {
-        this.saved = text; // So closing doesn't save it again.
-        if (!this.picker.demo && !isDemo()) setShared(DRAFT, null);
+        this.saved = "";
+        this.text.set_value("");
         closeOverlay(this.overlay);
       }
       cx.notify();
@@ -88,10 +151,12 @@ export class MessageRole {
       .child(
         h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
           .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child("Message agents"))
-          .child(this.picker.controls(t))
+          .children(this.locked ? [] : [this.picker.controls(t)])
           .child(iconButton("message-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))),
       )
-      .child(h_flex().flex_none().p(12).child(field(t, "message-text", Textarea.new(this.text), 96)))
+      .child(h_flex().flex_none().p(12).child(this.locked
+        ? div().flex_1().min_w(0).truncate().text_color(t.muted).child(this.batch.text)
+        : field(t, "message-text", Textarea.new(this.text), 96)))
       .child(this.picker.open ? this.picker.render(t).px(12) : v_flex().id("message-agents").flex_1().min_h(0).overflow_y_scrollbar().px(8)
         .children(rows.length ? rows.map((b) => this.row(t, b, fleet.includes(b))) : [emptyNote("No agents are running.")]))
       .child(
@@ -120,6 +185,7 @@ export class MessageRole {
   note(t, b) {
     if (this.sendingTo?.has(b.id)) return { text: "Sending…", color: t.muted };
     const result = this.results.find((r) => r.body.id === b.id);
+    if (result?.unknown) return { text: "Delivery unknown", color: t.blocked };
     if (result) return result.error === null ? { text: "Got it", color: t.done } : { text: `Didn't get it: ${result.error}`, color: t.blocked };
     const refused = whyNot(b);
     return refused ? { text: refused, color: t.dim } : { text: STATUS_LABEL[b.status], color: statusColor(t, b.status) };

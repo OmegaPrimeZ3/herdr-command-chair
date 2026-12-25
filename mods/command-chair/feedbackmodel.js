@@ -2,6 +2,7 @@
 // an agent is told about the ones ticked. Pure.
 
 import { quoted } from "./handofftext.js";
+import { plural } from "./words.js";
 
 const LOG_LINES = 200;
 // Color and cursor codes, and the markers GitLab folds a log's sections with.
@@ -49,7 +50,7 @@ export const feedbackKey = (pr) =>
 
 export const openComments = (feedback) => (feedback?.comments ?? []).filter((c) => !c.resolved);
 
-const count = (n, one) => (n ? `${n} ${one}${n === 1 ? "" : "s"}` : null);
+const count = (n, one) => (n ? plural(n, one) : null);
 
 /** "3 comments, 1 failed check", or "" when there's neither. */
 export const summaryLine = (comments, checks) => [count(comments.length, "comment"), count(checks.length, "failed check")].filter(Boolean).join(", ");

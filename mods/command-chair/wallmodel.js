@@ -116,7 +116,9 @@ const trimBottom = (lines) => {
 /** The lines of a terminal's screen to draw as plain text: its last `lines`, none wider than `columns`. */
 export function cleanScreen(text, { lines, columns }) {
   if (lines < 1) return [];
-  const all = text.replace(ESCAPES, "").replace(/\t/g, "  ").replace(CONTROLS, "").split("\n").map((l) => l.trimEnd());
+  // A picture in a terminal is lines of this placeholder.
+  const words = text.split("\n").filter((l) => !l.includes("\u{10EEEE}")).join("\n");
+  const all = words.replace(ESCAPES, "").replace(/\t/g, "  ").replace(CONTROLS, "").split("\n").map((l) => l.trimEnd());
   while (all.length && !all[all.length - 1]) all.pop();
   return trimBottom(withoutInput(all)).slice(-lines).map((l) => cut(l, columns));
 }

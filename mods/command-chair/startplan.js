@@ -1,6 +1,8 @@
 // Starting agents on several issues: which can be picked, how many fit, and what
 // to say about it. Pure functions with no Herdr imports, so `npm test` can run them.
 
+import { plural } from "./words.js";
+
 const USUAL = 3;
 const MOST = 10;
 // An agent takes a moment to report itself. Until then, having started it is all there is to go by.
@@ -30,7 +32,7 @@ export function planFor(issues, limit, running) {
   const room = Math.max(0, limit - running);
   const now = issues.slice(0, room);
   const later = issues.slice(room);
-  let label = now.length === 1 ? "Start 1 agent" : `Start ${now.length} agents`;
+  let label = `Start ${plural(now.length, "agent")}`;
   if (later.length) label = now.length ? `Start ${now.length}, queue ${later.length}` : `Queue ${later.length}`;
   return { now, later, label };
 }

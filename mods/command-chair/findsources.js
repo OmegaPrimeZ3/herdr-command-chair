@@ -6,7 +6,7 @@
 import { keys, window as win } from "herdr";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
-import { elapsed, waiting } from "./fleet.js";
+import { URGENCY, elapsed, waiting } from "./fleet.js";
 import { switchable } from "./gitmodel.js";
 import { listed } from "./keysmodel.js";
 import { STATUS_LABEL } from "./kit.js";
@@ -20,8 +20,6 @@ import {
 } from "./state.js";
 import { runCommand } from "./commands.js";
 import { listWorktrees } from "./worktrees.js";
-
-const URGENCY = ["blocked", "error", "done", "working", "idle", "unknown"];
 
 const noOpening = (what) => `The simulation doesn't open ${what}.`;
 const folderName = (path) => path.split("/").pop();

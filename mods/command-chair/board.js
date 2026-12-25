@@ -2,9 +2,9 @@
 // comes next for each. boardmodel.js decides where each one goes.
 
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
-import { checking, nextCommand, openOverlay, theme } from "herdr";
-import { cards, factsText } from "./boardmodel.js";
+import { Input, InputState, h_flex, v_flex } from "gpui-base";
+import { checking, nextCommand, openOverlay, setShared, shared, theme } from "herdr";
+import { cards, factsText, narrow } from "./boardmodel.js";
 import { readBoardTrees } from "./boardread.js";
 import { runAwayFromMap } from "./commands.js";
 import { isDemoRoot } from "./demorepo.js";
@@ -12,9 +12,9 @@ import { isDemo } from "./demoswitch.js";
 import { Forecast } from "./forecast.js";
 import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
-import { issueAgents, openIssue, startAgent, startedOn, writersOn } from "./handoff.js";
+import { helpersIn, issueAgents, openIssue, startAgent, startedOn, writersOn } from "./handoff.js";
 import { noteIssues } from "./known.js";
-import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, lineButton, notice, stateMark, textButton } from "./kit.js";
+import { HEADER_PX, MONO, STATUS_LABEL, checkbox, emptyNote, field, lineButton, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { runFor } from "./pipelineruns.js";
 import { cardRun, carryNote } from "./pipelineview.js";
@@ -28,6 +28,7 @@ import { currentFleet, openBody, openReply, openSettings, openWorktree, showIssu
 import { clientFor, sourceFor } from "./trackers/index.js";
 import { issueWorktrees, removeWorktree } from "./worktrees.js";
 
+const ACTIVE = "command-chair.board-active";
 const WATCH_MS = 1000;
 const ISSUES_MS = 60000;
 const TREES_MS = 15000;
@@ -38,6 +39,8 @@ const COLORS = { todo: "idle", working: "working", needs: "blocked", ready: "don
 
 export class BoardRole extends RepoPanel {
   init(cx) {
+    this.find = InputState.new({ placeholder: "Find a card" });
+    this.find.on("change", (_e, cx) => cx.notify());
     this.finder = new RepoFinder("board", (repo, cx) => {
       this.show(repo);
       this.tick(cx);
@@ -66,6 +69,7 @@ export class BoardRole extends RepoPanel {
       return;
     }
     super.show(repo);
+    this.find.set_value("");
     this.forecast = new Forecast();
     this.trees = null;
     this.trunk = null;
@@ -123,10 +127,16 @@ export class BoardRole extends RepoPanel {
   agents() {
     const fleet = currentFleet();
     if (isDemo()) return fleet.filter((b) => b.issue).map((b) => ({ ...b, key: b.issue }));
-    return this.trees.flatMap((tree) => writersOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
+    return this.trees.flatMap((tree) => this.at(tree).flatMap(({ address }) => {
       const body = fleet.find((b) => b.id === address);
       return body ? [{ ...body, tree: tree.path }] : [];
     }));
+  }
+
+  /** Those in a worktree, the ones with a pane first. A helper is known by the folder it was started in. */
+  at(tree) {
+    const checkout = { ...this.repo, root: tree.path };
+    return [...writersOn(checkout, tree.branch), ...helpersIn(checkout)];
   }
 
   /** null while there's still something to read. */
@@ -201,9 +211,11 @@ export class BoardRole extends RepoPanel {
     if (!this.inMode) return root.child(emptyNote("Looking for a repository…"));
     const queue = queueFor(this.repo);
     const problem = this.error ?? this.readError ?? this.listed.readError;
-    const columns = this.columns(queue);
+    const all = this.columns(queue);
+    const active = Boolean(shared(ACTIVE));
+    const { columns, hidden } = all ? narrow(all, { words: this.find.value(), active }) : {};
     return root
-      .child(this.header(t))
+      .child(this.header(t, active, hidden))
       .children(queue.paused && queue.items.length ? [notice(t, "Queue paused. Press Resume in To do to start again.")] : [])
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(this.prs.problem ? [notice(t, `Can't read ${forgeFor(this.repo)?.noun ?? "pull request"}s. ${this.prs.problem}`)] : [])
@@ -215,17 +227,23 @@ export class BoardRole extends RepoPanel {
         : this.readError ? div() : emptyNote("Reading…"));
   }
 
-  header(t) {
-    return h_flex().flex_none().h(HEADER_PX).px(12).gap(8).items_center()
+  header(t, active, hidden) {
+    return h_flex().flex_none().h(HEADER_PX).px(8).gap(6).items_center()
       .child(div().text_size(12).font_semibold().text_color(t.muted).child("Board"))
-      .child(this.finder.name(t))
+      .child(this.finder.name(t).min_w(0))
+      .child(h_flex().flex_none().w(180).child(field(t, "board-find", Input.new(this.find))))
+      .child(checkbox(t, "board-active", "Only with work", active, () => setShared(ACTIVE, !active)))
+      .children(hidden ? [lineButton(t, "board-show-needs", `${hidden} more need${hidden === 1 ? "s" : ""} you`, (_e, cx) => {
+        this.find.set_value("");
+        cx.notify();
+      }).text_color(t.blocked)] : [])
       .child(div().flex_1())
-      .children(this.busy ? [div().text_size(11).text_color(t.working).child(`${this.busy}…`)] : [])
-      .children(isDemo() ? [div().px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11).font_family(MONO)
+      .children(this.busy ? [div().min_w(0).truncate().text_size(11).text_color(t.working).child(`${this.busy}…`)] : [])
+      .children(isDemo() ? [div().flex_none().px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11).font_family(MONO)
         .text_color(t.solid_foreground ?? t.background).child("Simulation")] : []);
   }
 
-  column(t, { id, title, cards: all }, { paused, items }) {
+  column(t, { id, title, count, cards: all }, { paused, items }) {
     const color = t[COLORS[id]];
     const repo = this.repo;
     const toggle = paused ? "resume" : "pause";
@@ -234,12 +252,12 @@ export class BoardRole extends RepoPanel {
     return div().relative().flex_1().min_w(COLUMN_PX).h_full()
       .child(v_flex().absolute().left(0).top(0).size_full().overflow_hidden().rounded(10).bg(t.surface).border(1).border_color(t.border)
         .child(div().flex_none().h(2).bg(color))
-        .child(h_flex().flex_none().h(HEADER_PX).px(10).gap(6).items_center()
+        .child(h_flex().flex_none().h(HEADER_PX).px(6).gap(4).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(title))
           .children(id === "todo" && items.length ? [
-            lineButton(t, "queue-" + toggle, paused ? "Resume" : "Pause", () => pauseQueue(repo, !paused)),
+            lineButton(t, "queue-" + toggle, paused ? "Resume" : "Pause", () => pauseQueue(repo, !paused)).px(3),
           ] : [])
-          .child(div().flex_none().text_size(11).font_family(MONO).text_color(all.length ? color : t.dim).child(String(all.length))))
+          .child(div().flex_none().text_size(11).font_family(MONO).text_color(all.length ? color : t.dim).child(count)))
         .child(v_flex().id(`board-column-${id}`).flex_1().min_h(0).overflow_y_scrollbar().px(6).pb(6).gap(6)
           .children(all.slice(0, MOST_CARDS).map((card) => this.card(t, card)))
           .children(more > 0 ? [emptyNote(`${more} more not shown.`)] : [])

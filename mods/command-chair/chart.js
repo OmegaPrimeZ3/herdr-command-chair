@@ -122,3 +122,16 @@ export function neighbour(places, from, [dx, dy]) {
   }
   return best.id;
 }
+
+const WORDS_PX = 75; // Half of what's usually written under a body.
+
+/**
+ * The left edge for a label `width` wide on the line between two bodies in a map `w` wide: centered on
+ * it, or beside it when one is below the other, where the upper one's own words are.
+ */
+export function clashLeft(from, to, width, w) {
+  const middle = (from.x + to.x) / 2;
+  if (Math.abs(from.x - to.x) >= Math.abs(from.y - to.y)) return middle - width / 2;
+  const right = middle + WORDS_PX;
+  return right + width <= w ? right : middle - WORDS_PX - width;
+}

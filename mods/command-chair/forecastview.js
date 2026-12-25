@@ -53,12 +53,12 @@ export function forecastRow(t, panel, status) {
   const { branch, trunk } = status;
   const to = agentOn(panel.repo, branch)?.address ?? null;
   const who = to || isDemo() ? "its agent" : "a new agent";
-  const ask = (_e, cx) => panel.act(cx, "Asking", async repo => {
+  const ask = (_e, cx) => panel.send(cx, "Asking", to, async (repo, last) => {
     if (isDemo() || isDemoRoot(repo.main)) throw new Error("The simulation doesn't message agents.");
     await assign(repo, branch, "Bring in " + trunk.name, forecastTask(status, row.files), {
-      to, check: () => checkTips(repo, status),
+      to, last, check: () => checkTips(repo, status),
     });
-  });
+  }, ["forecast", branch, trunk.name]);
   const button = lineButton(t, "git-forecast-ask", `Ask ${who}`, ask, { disabled: Boolean(panel.busy) }).tooltip(`Have ${trunk.name} brought in, and the conflicts settled`);
   return [statusLine(t.blocked, row.text, { tooltip: row.tip, buttons: [button] }), ...peers];
 }

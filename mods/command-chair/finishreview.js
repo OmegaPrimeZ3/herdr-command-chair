@@ -4,9 +4,11 @@
 import { div } from "gpui-kit";
 import { Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { setShared, shared } from "herdr";
+import { isDemo } from "./demoswitch.js";
 import { MONO, choiceRow, field, textButton } from "./kit.js";
 import { VERDICTS, finishProblem, forgeKey, reviewOf, webUrl } from "./prreviewmodel.js";
 import { keepSending, phaseOf, sendingFor } from "./prsending.js";
+import { plural } from "./words.js";
 
 const SUMMARIES = "command-chair.prsummaries"; // By pull request, so closing the dialog loses nothing.
 const MAX_SUMMARIES = 20;
@@ -16,6 +18,7 @@ export class FinishReview {
   /** `dialog` is the PrDiffRole it's drawn in. */
   constructor(dialog) {
     this.dialog = dialog;
+    this.demo = isDemo(); // Which it was opened in: the pull request is of that one.
     Object.assign(this, { verdict: null, sent: false, said: null, following: null, seen: null });
     this.summary = TextareaState.new({ placeholder: "Summary", rows: 5 });
     this.loaded = shared(SUMMARIES)?.[this.key()] ?? ""; // What was in the box when last read or saved.
@@ -71,6 +74,10 @@ export class FinishReview {
     // Looked at on the press, with nothing awaited before it's claimed: what's drawn can be old.
     if (this.elsewhere()) {
       this.said = ELSEWHERE;
+      return cx.notify();
+    }
+    if (isDemo() !== this.demo) {
+      this.said = isDemo() ? "The simulation is on, so nothing real is sent. End it first." : "The simulation is over. Close this.";
       return cx.notify();
     }
     if (this.busy) return;
@@ -205,7 +212,7 @@ export class FinishReview {
       .children(this.phase() === "unknown" ? [this.unknown(t)] : [])
       .child(text(`This will be public on ${forge.name}, under your name.`, t.foreground))
       .children(truncated ? [text("The diff was too long to show in full. Read the rest on its page.", t.blocked)] : [])
-      .child(text(count ? `${count} comment${count === 1 ? "" : "s"} on lines` : "No comments on lines."))
+      .child(text(count ? `${plural(count, "comment")} on lines` : "No comments on lines."))
       .children(notes.shown.map((s) => this.comment(t, s)))
       // Locked while it's sent: what's typed then wouldn't be in it.
       .child(busy ? text(this.summary.value(), t.dim) : field(t, "pr-summary", Textarea.new(this.summary), 110))

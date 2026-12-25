@@ -8,7 +8,7 @@ import { readDiff, readStatus } from "./repo.js";
 import { linesOf } from "./stagehunk.js";
 
 /** `items` are [{ note, line }] as shown. Throws, sending nothing, if that's no longer so. */
-export async function sendNotes(repo, what, branch, items) {
+export async function sendNotes(repo, what, branch, items, candidates, last) {
   const rows = readRows(parseDiff(linesOf(await readDiff(repo, what))));
   const moved = items.some(({ note, line }) => {
     const row = rows.find(note);
@@ -16,5 +16,5 @@ export async function sendNotes(repo, what, branch, items) {
   });
   if (moved) throw new Error("The diff has changed since this was read, so nothing was sent. Check your comments, then send again.");
   if ((await readStatus(repo)).branch !== branch) throw new Error(`Another branch is checked out now, so nothing was sent. Your comments are kept with ${branch ?? "the detached commit"}.`);
-  await assign(repo, branch, "diff comments", writeTask(what, items));
+  await assign(repo, branch, "diff comments", writeTask(what, items), { candidates, last });
 }

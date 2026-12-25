@@ -6,6 +6,13 @@
 // is its number on that side, `before` and `after` are its neighbours there, and
 // `twin` says the file had another line just like it.
 
+import { plural } from "./words.js";
+
+// Where they're kept, and what was in the box when a dialog closed, one per diff. The
+// simulation's are apart, so that none takes the place of a real one.
+export const REAL_NOTES = { notes: "command-chair.diffnotes", typing: "command-chair.diffnotes.typing" };
+export const DEMO_NOTES = { notes: "command-chair.demo-diffnotes", typing: "command-chair.demo-diffnotes.typing" };
+
 export const MAX_KEPT = 200;
 export const MAX_COMMENT = 2000;
 // Farther than this, a line that reads the same is taken to be another one.
@@ -104,7 +111,7 @@ const has = (all, { id }) => all.some((n) => n.id === id);
 /** Why `note` can't be kept among `all`, or null. */
 export function refusal(all, note) {
   const over = note.comment.length - MAX_COMMENT;
-  if (over > 0) return `This comment is ${over} character${over === 1 ? "" : "s"} over ${MAX_COMMENT}. Shorten it, then press Enter.`;
+  if (over > 0) return `This comment is ${plural(over, "character")} over ${MAX_COMMENT}. Shorten it, then press Enter.`;
   if (all.length >= MAX_KEPT && !has(all, note)) return `${MAX_KEPT} comments are waiting to be sent, across all diffs. Send or remove some first.`;
   return null;
 }

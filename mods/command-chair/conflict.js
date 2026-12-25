@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, props, settings, theme } from "herdr";
 import { readConflict, saveChoices, settleWhole } from "./conflictfile.js";
 import { around, sideName, whatHappened } from "./conflicttext.js";
-import { emptyNote, iconButton, notice, textButton } from "./kit.js";
+import { emptyNote, notice, textButton, closeButton } from "./kit.js";
 
 const CONTEXT = 3;
 // These limit what's drawn, never what's written.
@@ -85,7 +85,7 @@ export class ConflictRole {
       .child(
         h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
           .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(path))
-          .child(iconButton("conflict-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))),
+          .child(closeButton("conflict-close", overlay)),
       )
       .children(this.problem ? [notice(t, this.problem, "blocked")] : [])
       .children(this.content(t));

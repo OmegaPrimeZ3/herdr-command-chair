@@ -7,6 +7,7 @@ import { buildFleet } from "./fleet.js";
 import { demoFleet, demoSpaces } from "./demo.js";
 import { makeDemoRepo } from "./demorepo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
+import { DEMO_NOTES } from "./diffnotes.js";
 import { fillFor, isFolded, unfold } from "./folding.js";
 import { findNode, hidden } from "./layouttree.js";
 import { askForIssue } from "./issuefocus.js";
@@ -80,6 +81,7 @@ export async function toggleDemo() {
   setShared("command-chair.log", []);
   setShared("command-chair.demo-checks", []);
   setShared("command-chair.demo-reviews", []);
+  for (const key of Object.values(DEMO_NOTES)) setShared(key, null);
   setShared(DEMO_RUN, null);
   setDemoStep(0);
 }

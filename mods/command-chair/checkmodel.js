@@ -2,7 +2,8 @@
 import { elapsed } from "./fleet.js";
 
 export const active = (r) => r?.result === "running" || r?.result === "queued";
-export const timedOut = (r, now) => now - r.startedAt >= 30 * 60000;
+/** `away` is how long the computer slept meanwhile. */
+export const timedOut = (r, now) => now - r.startedAt - (r.away ?? 0) >= 30 * 60000;
 export const old = (r, now) => r.tip !== now.tip || r.dirty !== now.dirty;
 export const finishedIssue = (before, b) => !b.depth && b.issue && before === "working" && ["idle", "done"].includes(b.status);
 

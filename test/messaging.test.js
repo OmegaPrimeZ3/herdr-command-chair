@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deliver, hcError, listed, missed, summary, whyNot } from "../mods/command-chair/messaging.js";
+import { deliver, nextSends, hcError, listed, missed, summary, whyNot } from "../mods/command-chair/messaging.js";
 
 const body = (id, status = "idle", hasPane = true) => ({ id, status, hasPane });
 
@@ -22,10 +22,18 @@ test("one that runs inside another isn't offered", () => {
 
 test("one failing doesn't stop the others, and a blocked one is never typed at", async () => {
   const typed = [];
+  let kept;
+  const post = async ({ work, onDone }) => {
+    let error = null;
+    try { await work(); } catch (e) { error = e.message; }
+    onDone(error);
+    return error;
+  };
   const results = await deliver([body("gone"), body("asking", "blocked"), body("ok")], async (id) => {
     typed.push(id);
     if (id === "gone") throw new Error("no terminal");
-  });
+  }, post, results => { kept = results; });
+  assert.deepEqual(kept, results);
   assert.deepEqual(typed, ["gone", "ok"]);
   assert.deepEqual(results.map((r) => [r.body.id, r.error]), [["gone", "no terminal"], ["asking", "Needs an answer first"], ["ok", null]]);
   assert.deepEqual(missed(results).map((r) => r.body.id), ["gone", "asking"]);
@@ -46,3 +54,14 @@ test("the opened agent is listed first, and one that exited keeps its result", (
   assert.deepEqual(listed(fleet, "b", results).map((b) => b.id), ["b", "a", "x"]);
   assert.deepEqual(listed(fleet, null, []).map((b) => b.id), ["a", "b"]);
 });
+
+test("an earlier send reserves each possible recipient until Git identifies its agent", () => {
+  const first = { to: "t1", running: true };
+  const diff = { to: ["t1", "t2"] };
+  const message = { to: "t2" };
+  const other = { to: "t3" };
+  assert.deepEqual(nextSends([first, diff, message, other]), [other]);
+  assert.deepEqual(nextSends([diff, message, other]), [diff, other]);
+  assert.deepEqual(nextSends([message]), [message]);
+});
+

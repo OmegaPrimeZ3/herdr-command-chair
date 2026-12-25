@@ -3,6 +3,7 @@
 // the branch.
 
 import { checking, exec, readTextFile, setShared, shared, spaces } from "herdr";
+import { post, runNow } from "./outbox.js";
 import { isDemo } from "./demoswitch.js";
 import { assign, refuseInDemo } from "./handoff.js";
 import { enqueue, pendingLaunch } from "./launcher.js";
@@ -223,22 +224,43 @@ export const tabOf = (review) => reviewerAt(review.tab).tab;
 
 // ---- its findings
 
-/**
- * Gives `picked` to the agent on the branch. `shown` is readNow() as the button was
- * drawn over, and `to` the address it named, or null for a new agent. `more`
- * is assign()'s other options, its `check` asked along with this one's.
- */
-export async function sendFindings(repo, review, picked, shown, to, more = {}) {
-  refuseInDemo();
-  identify();
+export function postFindings(owner, repo, review, picked, shown, to) {
+  return post({ owner, ...findingsJob(repo, review, picked, shown, to) });
+}
+
+/** A pipeline send shares the dialog's deadline and lock, even when its map disappears. */
+export function sendFindings(repo, review, picked, shown, to, more) {
+  return runNow(findingsJob(repo, review, picked, shown, to, more));
+}
+
+function findingsJob(repo, review, picked, shown, to, more = {}) {
   const check = async () => {
     const now = await readNow(repo, review);
     if (now.branch !== review.branch) throw new Error(`Another branch is checked out now, so nothing was sent. This review was of ${review.branch ?? "a detached commit"}.`);
     if (now.tip !== shown.tip || now.print !== shown.print) throw new Error("The work has changed since you read this, so nothing was sent. Look again, then send.");
     await more.check?.();
   };
-  await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { ...more, to, check });
-  update(review.id, { sent: Date.now(), sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
+  return {
+    to, demo: review.demo, key: review.id,
+    work(ensurePending) {
+      identify();
+      const latest = reviewFor(repo);
+      if (latest?.id !== review.id || latest.sent !== review.sent) throw new Error("The review changed. Look again before sending.");
+      if (more.ifIdle && latest.deliveryUnknown) throw new Error("Delivery unknown. Check the agent before sending these findings again.");
+      const task = findingsTask(review, picked, isOld(review, shown));
+      return assign(repo, review.branch, "review findings", task, {
+        ...more, to, check,
+        last() {
+          ensurePending();
+          more.last?.();
+        },
+      });
+    },
+    onDone(error, unknown) {
+      if (unknown) update(review.id, { deliveryUnknown: true });
+      if (!error) update(review.id, { sent: Date.now(), deliveryUnknown: false, sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
+    },
+  };
 }
 
 // ---- the simulation

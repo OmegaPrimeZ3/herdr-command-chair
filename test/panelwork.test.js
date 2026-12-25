@@ -9,6 +9,7 @@ import { join } from "node:path";
 const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
 register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
+const { post, runOutbox } = await import("../mods/command-chair/outbox.js");
 const { app, setShared, shared } = await import("./app-stub.js");
 const { byId, textOf } = await import("./gpui-stub.js");
 const mod = "../mods/command-chair/";
@@ -33,6 +34,7 @@ function context() {
     spawn(work) { tasks.push(work(cx)); },
     timer: { every: (_ms, work) => cx.timers.push(work) },
     async settle() {
+      runOutbox(cx);
       while (tasks.length) await Promise.all(tasks.splice(0));
     },
   };
@@ -1115,4 +1117,369 @@ test("forecast recovers when a pane drops its task without running finally", asy
   now += 60000;
   await tick(next);
   assert.equal(next.forTree(topic, trunk).length, 1);
+});
+
+test("closing Message immediately leaves delivery, draft cleanup and notices to the map", async t => {
+  folder(t);
+  app.agents = [{ address: "t1", status: "idle" }];
+  app.props = { terminal: "t1", overlay: "o" };
+  app.sent = [];
+  const press = text => {
+    const box = new MessageRole();
+    const cx = context();
+    box.init(cx);
+    box.text.type(text, cx);
+    byId(box.render(), "message-send").press({ ...cx, spawn() {} });
+    box.close();
+  };
+  const map = context();
+  press("First");
+  await map.settle();
+  assert.deepEqual(app.sent, [["t1", "First"]]);
+  assert.equal(shared("command-chair.draft"), null);
+  press("Second");
+  setShared("command-chair.draft", "Newer");
+  await map.settle();
+  assert.equal(shared("command-chair.draft"), "Newer");
+  press("Third");
+  app.sendFails = "Needs an answer";
+  await map.settle();
+  app.sendFails = null;
+  assert.equal(shared("command-chair.draft"), "Third");
+  assert.deepEqual(app.notices.map(n => n.body), ["Needs an answer"]);
+});
+
+test("the map sends once in order per agent, while other agents can receive immediately", async () => {
+  const map = context();
+  const wait = gate();
+  const seen = [];
+  const submit = (to, key) => post({ to, key, owner: {}, work: async () => {
+    seen.push(key);
+    if (key === "first") await wait.opened;
+  } });
+  const first = submit("t1", "first");
+  const second = submit("t1", "second");
+  const other = submit("t2", "other");
+  runOutbox(map);
+  runOutbox(map);
+  await other;
+  assert.deepEqual(seen, ["first", "other"]);
+  const duplicate = submit("t1", "first");
+  wait.open();
+  await first;
+  runOutbox(map);
+  await second;
+  runOutbox(map);
+  assert.match(await duplicate, /already/i);
+  assert.deepEqual(seen, ["first", "other", "second"]);
+});
+
+test("a send queued on either side of a simulation switch does no work on the other", async t => {
+  t.after(() => setShared("command-chair.demo", null));
+  const map = context();
+  let calls = 0;
+  for (const demo of [true, false]) {
+    setShared("command-chair.demo", demo ? 0 : null);
+    const done = post({ to: "t1", owner: {}, work: () => calls++ });
+    setShared("command-chair.demo", demo ? null : 0);
+    runOutbox(map);
+    assert.match(await done, /simulation/);
+    assert.equal(calls, 0);
+  }
+});
+
+test("a message retry goes only to the agent that missed it, even if closed during the retry", async t => {
+  folder(t);
+  app.agents = ["t1", "t2"].map(address => ({ address, status: "idle" }));
+  app.props = { terminal: "t1", overlay: "o" };
+  const box = new MessageRole();
+  const cx = context();
+  box.init(cx);
+  box.toggle("t2", cx);
+  box.text.type("Check", cx);
+  const wait = gate();
+  const attempts = [];
+  app.launch = { hc: async args => {
+    attempts.push(args[2]);
+    if (attempts.length === 2) return { code: 1, stderr: "Busy" };
+    if (attempts.length === 3) await wait.opened;
+    return { code: 0 };
+  } };
+  t.after(() => { app.launch = null; });
+  byId(box.render(), "message-send").press(cx);
+  await cx.settle();
+  assert.deepEqual([...box.ticked], ["t2"]);
+  assert.equal(shared("command-chair.draft"), "Check");
+  assert.deepEqual(app.notices, []);
+  const map = context();
+  byId(box.render(), "message-send").press({ ...cx, spawn() {} });
+  runOutbox(map);
+  assert.deepEqual(attempts, ["t1", "t2", "t2"]);
+  box.close();
+  wait.open();
+  await map.settle();
+  assert.equal(shared("command-chair.draft"), null);
+});
+
+test("outbox recovery after a dropped map task gives one unknown notice and releases the agent", async t => {
+  folder(t);
+  const sent = [];
+  const done = [];
+  post({ to: "lost", work: () => sent.push("first"), onDone: error => done.push(error) });
+  let dropped;
+  runOutbox({ spawn: work => { dropped = work; } }, 1000);
+  post({ to: "lost", work: () => sent.push("second") });
+  const map = context();
+  runOutbox(map, 90999);
+  assert.deepEqual(sent, []);
+  runOutbox(map, 91000);
+  assert.deepEqual(sent, ["second"]);
+  await dropped();
+  await map.settle();
+  assert.deepEqual(sent, ["second"]);
+  assert.equal(app.notices.length, 1);
+  assert.match(app.notices[0].body, /don't know|unknown|couldn't tell/i);
+  assert.deepEqual(done, [app.notices[0].body]);
+});
+
+function askLater(t) {
+  const { root } = makeRepo(folder(t), "queued");
+  app.sent = [];
+  app.agents = ["a", "b"].map(address => ({ address, status: "idle" }));
+  app.panes = app.agents.map(a => ({ terminal: a.address, cwd: root, branch: "main" }));
+  app.focused = { terminal: "b" };
+  return () => {
+    const panel = new GitPanel();
+    panel.repo = { root, main: root, on: null };
+    panel.askButton({}, "git-ask-conflicts", { branch: "main" }, "Conflicts", () => "Fix")
+      .press({ notify() {}, spawn() {} });
+    new PanelFrame("git", "Git", panel).close();
+  };
+}
+
+test("outbox keeps the focused agent at press even after focus changes", async t => {
+  askLater(t)();
+  app.focused = { terminal: "a" };
+  await context().settle();
+  assert.deepEqual(app.sent, [["b", "Fix"]]);
+});
+
+test("outbox refuses when the chosen agent disappears", async t => {
+  askLater(t)();
+  app.agents.pop();
+  await context().settle();
+  assert.deepEqual(app.sent, []);
+  assert.match(app.notices[0].body, /Nothing was sent/);
+});
+
+test("outbox refuses the same request from a reopened Git panel", async t => {
+  const press = askLater(t);
+  press();
+  press();
+  const map = context();
+  await map.settle();
+  await map.settle();
+  assert.deepEqual(app.sent, [["b", "Fix"]]);
+});
+
+test("outbox locks a reopened message until its send finishes", async t => {
+  folder(t);
+  app.sent = [];
+  app.agents = [{ address: "m", status: "idle" }];
+  app.props = { terminal: "m", overlay: "o" };
+  const cx = context();
+  const box = new MessageRole();
+  box.init(cx);
+  box.text.type("Deploy", cx);
+  byId(box.render(), "message-send").press({ ...cx, spawn() {} });
+  box.close();
+  const reopened = new MessageRole();
+  reopened.init(cx);
+  const drawn = reopened.render();
+  await cx.settle();
+  assert.match(textOf(drawn), /Sending/);
+  assert.equal(byId(drawn, "message-text"), undefined);
+  assert.equal(reopened.text.value(), "");
+  assert.deepEqual(app.sent, [["m", "Deploy"]]);
+  reopened.close();
+  assert.equal(shared("command-chair.draft"), null);
+});
+
+test("an unknown message keeps its draft and never says the agent didn't get it", async t => {
+  folder(t);
+  app.agents = [{ address: "t7", status: "idle" }];
+  app.props = { terminal: "t7", overlay: "o" };
+  const box = new MessageRole();
+  const cx = context();
+  box.init(cx);
+  box.text.type("Check again", cx);
+  byId(box.render(), "message-send").press(cx);
+  const gone = { spawn() {} };
+  runOutbox(gone, 1000);
+  runOutbox(gone, 91000);
+  await cx.settle();
+  assert.equal(shared("command-chair.draft"), "Check again");
+  assert.equal(app.notices.length, 1);
+  assert.doesNotMatch(textOf(box.render()), /Didn't get it|0 of 1 got it/);
+  assert.match(textOf(box.render()), /Check the agent/);
+});
+
+test("outbox refuses when Git cannot verify the chosen agent's checkout", async t => {
+  askLater(t)();
+  app.before = line => {
+    if (!line.includes("--show-toplevel")) return;
+    app.before = null;
+    throw new Error("Cannot read this checkout");
+  };
+  await context().settle();
+  assert.deepEqual(app.sent, []);
+  assert.match(app.notices[0].body, /Nothing was sent/);
+});
+
+test("a queued message refuses an agent that exited before delivery", async t => {
+  folder(t);
+  app.sent = [];
+  app.agents = [{ address: "t9", status: "idle" }];
+  app.props = { terminal: "t9", overlay: "o" };
+  const box = new MessageRole();
+  const cx = context();
+  box.init(cx);
+  box.text.type("Check this", cx);
+  byId(box.render(), "message-send").press(cx);
+  app.agents = [];
+  await cx.settle();
+  assert.deepEqual(app.sent, []);
+  assert.match(textOf(box.render()), /no longer|exited/);
+  assert.equal(shared("command-chair.draft"), "Check this");
+});
+
+function continueMessage(t) {
+  folder(t);
+  setShared("command-chair.draft", "");
+  app.agents = ["t1", "t2"].map(address => ({ address, status: "idle" }));
+  app.sent = [];
+  app.closed = [];
+  t.after(() => { delete app.closed; app.launch = null; });
+  const cx = context();
+  const open = terminal => {
+    app.props = { terminal, overlay: terminal };
+    const box = new MessageRole();
+    box.init(cx);
+    return box;
+  };
+  const first = open("t1");
+  first.text.type("Continue", cx);
+  byId(first.render(), "message-send").press({ ...cx, spawn() {} });
+  first.text.type("", cx);
+  first.close();
+  const second = open("t2");
+  second.text.type("Continue", cx);
+  return { cx, second };
+}
+
+test("the same text in a reopened message goes to the newly chosen recipient", async t => {
+  const { cx, second } = continueMessage(t);
+  byId(second.render(), "message-send").press(cx);
+  const targets = [...second.sendingTo];
+  await cx.settle();
+  assert.deepEqual(targets, ["t2"]);
+  assert.deepEqual(app.sent, [["t1", "Continue"], ["t2", "Continue"]]);
+  assert.equal(shared("command-chair.draft"), null);
+});
+
+test("whoever it's already on its way to is left out, and nobody gets it twice", async t => {
+  const { cx, second } = continueMessage(t);
+  second.toggle("t1", cx);
+  byId(second.render(), "message-send").press(cx);
+  await cx.settle();
+  assert.deepEqual(app.sent, [["t1", "Continue"], ["t2", "Continue"]]);
+  assert.equal(shared("command-chair.draft"), null);
+});
+
+test("a box reopened for one of several shows that it's being sent", async t => {
+  folder(t);
+  app.sent = [];
+  app.agents = ["t1", "t2"].map((address) => ({ address, status: "idle" }));
+  app.props = { terminal: "t1", overlay: "o" };
+  const cx = context();
+  const box = new MessageRole();
+  box.init(cx);
+  box.text.type("Continue", cx);
+  box.toggle("t2", cx);
+  byId(box.render(), "message-send").press({ ...cx, spawn() {} });
+  box.close();
+  const reopened = new MessageRole();
+  reopened.init(cx);
+  assert.equal(byId(reopened.render(), "message-text"), undefined);
+  assert.match(textOf(reopened.render()), /Sending/);
+  await cx.settle();
+  assert.deepEqual(app.sent, [["t1", "Continue"], ["t2", "Continue"]]);
+});
+
+/** `hc send` that refuses t1 and takes the rest. */
+const refuseFirst = () => {
+  app.launch = { hc: async (args) => {
+    const [to, text] = args.slice(2);
+    if (to === "t1") return { code: 1, stdout: "", stderr: "Busy" };
+    app.sent.push([to, text]);
+    return { code: 0, stdout: "", stderr: "" };
+  } };
+};
+
+test("the draft stays if one of two messages with the same words didn't arrive", async t => {
+  const { cx, second } = continueMessage(t);
+  refuseFirst();
+  byId(second.render(), "message-send").press(cx);
+  await cx.settle();
+  assert.deepEqual(app.sent, [["t2", "Continue"]]);
+  assert.equal(shared("command-chair.draft"), "Continue");
+});
+
+test("who didn't get a message to several is told once its box is closed", async t => {
+  const { cx, second } = continueMessage(t);
+  await cx.settle();
+  refuseFirst();
+  app.notices = [];
+  second.text.type("Stop", cx);
+  second.toggle("t1", cx);
+  byId(second.render(), "message-send").press({ ...cx, spawn() {} });
+  second.close();
+  await cx.settle();
+  assert.equal(app.notices.length, 1);
+  assert.match(app.notices[0].title, /^Couldn't send to /);
+});
+
+test("helpers without a pane count too, one for each checkout and never for sharing it", async (t) => {
+  const dir = folder(t);
+  const main = makeRepo(dir, "b");
+  const trees = ["x", "y"].map((name) => join(dir, name));
+  trees.forEach((path, i) => main.git("worktree", "add", "-q", "-b", `h${i}`, path));
+  for (const path of trees) writeFileSync(join(path, "new.txt"), path);
+  app.agents = [{ address: "t1", status: "working" }];
+  app.panes = [{ pane: "p1", terminal: "t1", cwd: dir }]; // The lead isn't in the repository.
+  const helper = (address, cwd, more) => ({ address, parent: "t1", status: "working", state: "live", cwd, ...more });
+  app.terminals = [helper("h1", trees[0]), helper("h2", trees[0]), helper("h3", trees[1]), helper("h4", trees[1], { state: "finished" })];
+  t.after(() => { app.terminals = []; });
+  await readCollisions();
+  assert.deepEqual(collisions(), [{ a: "h1", b: "h3", files: ["new.txt"] }]);
+
+  // A reviewer beside the first isn't warned of as well.
+  setShared("command-chair.reviewers", [{ name: "review: x", tab: "r", terminal: "t2" }]);
+  app.agents.push({ address: "t2", tab: "r", tab_name: "review: x", status: "working" });
+  app.panes.push({ pane: "p2", terminal: "t2", cwd: trees[0] });
+  await readCollisions();
+  assert.deepEqual(collisions(), [{ a: "h1", b: "h3", files: ["new.txt"] }]);
+
+  // The simulation reads none of it, and folders outside a repository are looked up once a round.
+  setShared("command-chair.demo", 0);
+  app.ran = [];
+  await readCollisions();
+  assert.deepEqual(app.ran, []);
+  for (const key of ["command-chair.demo", "command-chair.reviewers"]) setShared(key, null);
+  app.terminals = Array.from({ length: 10 }, (_, i) => helper(`o${i}`, dir));
+  app.ran = [];
+  await readCollisions();
+  assert.ok(app.ran.length <= 3, `${app.ran.length} programs`);
+  assert.deepEqual(collisions(), []);
+  app.terminals = [];
 });
