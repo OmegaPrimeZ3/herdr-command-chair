@@ -26,7 +26,7 @@ const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8",
 async function setup(t) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  Object.assign(app, { agents: [], panes: [], spaces: [], focused: null, active: true, layout: {}, ran: [], commands: [] });
+  Object.assign(app, { agents: [], panes: [], spaces: [], focused: null, active: true, layout: {}, ran: [], started: [] });
   for (const key of ["command-chair.demo", "command-chair.started"]) setShared(key, null);
   process.env.HERDR_APP_HOME = dir;
   const root = join(dir, "a");
@@ -198,7 +198,7 @@ test("starting launches an agent once, then refuses while it's taking a moment t
   const source = sourceFor(found.repo);
   await startAgent(source, found.repo, issue(6));
   await assert.rejects(startAgent(source, found.repo, issue(6)), /just started/);
-  assert.deepEqual(app.commands.map(([name]) => name), ["space.new"]);
+  assert.deepEqual(app.started.map(([name]) => name), ["space.new"]);
 });
 
 test("an agent that appears while the issue is read isn't given company", async (t) => {
@@ -212,7 +212,7 @@ test("an agent that appears while the issue is read isn't given company", async 
   wait.release();
   await cx.settle();
   assert.equal(role.error, "It already has an agent.");
-  assert.deepEqual(app.commands, []);
+  assert.deepEqual(app.started, []);
 });
 
 test("the simulation going on or off leaves nothing of the other's to see, read or start", async (t) => {
@@ -227,7 +227,7 @@ test("the simulation going on or off leaves nothing of the other's to see, read 
   role.reload(cx);
   pressed.press({ ...cx, stop_propagation() {} });
   await cx.settle();
-  assert.deepEqual([app.ran, app.commands], [[], []]);
+  assert.deepEqual([app.ran, app.started], [[], []]);
 });
 
 test("turning the simulation on while a start is under way launches nothing", async (t) => {
@@ -243,14 +243,14 @@ test("turning the simulation on while a start is under way launches nothing", as
   });
   press(`board-go-${six}`);
   await cx.settle();
-  assert.deepEqual(app.commands, []);
+  assert.deepEqual(app.started, []);
 });
 
 test("the simulation's repository gets no real agent after the simulation is over", async (t) => {
   const { repo } = await setup(t);
   const demo = { ...repo, main: "/x/data/command-chair/demo/storefront" };
   await assert.rejects(startAgent(sourceFor(repo), demo, issue(6)), /simulation/);
-  assert.deepEqual(app.commands, []);
+  assert.deepEqual(app.started, []);
 });
 
 test("a card with an agent says who it is and what it's doing", async (t) => {

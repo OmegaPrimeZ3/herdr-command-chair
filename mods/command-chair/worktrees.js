@@ -1,4 +1,4 @@
-// One worktree per issue, in the folder Herdr's own New worktree uses.
+// Worktrees for tasks and issues, in the folder Herdr's own New worktree uses.
 
 import { appHome, openOverlay, readTextFile, run, spaces } from "herdr";
 import { parseWorktrees } from "./gitmodel.js";
@@ -80,7 +80,15 @@ async function checkoutOf(repo, issue, base) {
 export async function worktreeFor(repo, issue, copy = [], base = () => freshBase(repo)) {
   const there = (await issueWorktrees(repo)).find((w) => w.key === issue.key);
   if (there) return there;
-  const { branch, how } = await checkoutOf(repo, issue, base);
+  return addWorktree(repo, await checkoutOf(repo, issue, base), copy);
+}
+
+export async function taskWorktree(repo, branch, copy) {
+  const base = (await inMain(repo, ["rev-parse", "--verify", (await freshBase(repo)) + "^{commit}"])).trim();
+  return addWorktree(repo, { branch, base, how: ["--no-track", "-b", branch, base] }, copy);
+}
+
+async function addWorktree(repo, { branch, how, base }, copy) {
   const path = `${await worktreeRoot(repo)}/${repo.name}/${branch.replaceAll("/", "-")}`;
   const from = await filesFolder(repo);
   await inMain(repo, ["worktree", "add", ...how.slice(0, -1), path, how.at(-1)], CHECKOUT_MS);
@@ -89,6 +97,8 @@ export async function worktreeFor(repo, issue, copy = [], base = () => freshBase
   } catch (e) {
     // Nobody has worked in it yet. Left behind, it would pass for one that was set up.
     await inMain(repo, ["worktree", "remove", "--force", path]);
+    // Only tasks discard the new branch. Git refuses if anyone moved it.
+    if (base) await inMain(repo, ["update-ref", "-d", "refs/heads/" + branch, base]).catch(() => {});
     throw e;
   }
   return { path, branch, fresh: true };

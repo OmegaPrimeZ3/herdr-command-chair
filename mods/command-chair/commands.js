@@ -4,7 +4,7 @@
 import { notify } from "herdr";
 import { waiting } from "./fleet.js";
 import { toggleBoard } from "./stage.js";
-import { currentFleet, focusedId, openMessage, openReply, splitEvenly, toggleDemo, toggleExpanded, toggleMotion, togglePanel } from "./state.js";
+import { currentFleet, focusedId, openLaunch, openMessage, openReply, splitEvenly, toggleDemo, toggleExpanded, toggleMotion, togglePanel } from "./state.js";
 
 export function runCommand(name) {
   if (name === "expand") toggleExpanded();
@@ -13,6 +13,7 @@ export function runCommand(name) {
     const [first] = waiting(currentFleet());
     if (first) openReply(first);
   }
+  if (name === "launch") openLaunch();
   if (name === "message") openMessage(focusedId(currentFleet()));
   if (name === "half") splitEvenly();
   if (name === "motion") toggleMotion();

@@ -6,7 +6,7 @@ import { checking, openOverlay, run, spaces, theme, window as win } from "herdr"
 import { countByStatus, waiting } from "./fleet.js";
 import { art, dot, iconButton, own, statusColor } from "./kit.js";
 import { boardShown, toggleBoard, wakeMap } from "./stage.js";
-import { currentFleet, panelShows, isExpanded, motionOn, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
+import { currentFleet, panelShows, isExpanded, motionOn, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
 
 export class BarRole {
   init(cx) {
@@ -39,6 +39,7 @@ export class BarRole {
       .children(this.alert(t, fleet))
       .child(this.counts(t, fleet))
       .child(iconButton("command-chair-board", art("board"), boardShown() ? "Show the map" : "Show the board", boardShown(), toggleBoard))
+      .child(iconButton("command-chair-launch", art("launch"), "Start an agent", false, openLaunch))
       .child(iconButton("command-chair-git", art("branch"), "Git", panelShows("git"), () => togglePanel("git")))
       .child(iconButton("command-chair-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
       .child(iconButton("command-chair-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))

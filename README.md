@@ -21,10 +21,16 @@ The map expanded, with `command-chair.expand`:
   an error, who finished and who exited meanwhile. Click a line to go there.
 - **Answer from the map.** Click a red beacon, or the alert in the title bar, and that agent's
   live terminal opens over whatever you're doing. It closes once the agent has its answer.
+- **Start an agent** with the circled plus in the title bar. Search installed agents and
+  `hc` templates, enter a task, and choose a new tab here or a new space with its own
+  worktree. The branch takes its name from the task, such as `task/fix-login`, with a
+  number if needed. It starts from the same base and gets the same setup as an issue
+  worktree. Templates start independently with their instructions followed by your task.
+  The box remembers your choices and keeps the draft until you start.
 - **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
   says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
-  pull, push and merge, read any diff, and follow the branch's pull request from its checks to its merge.
+  pull, push and merge, read any diff, send an agent comments on its lines, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **A red line joins two agents changing the same files.** Point at its label to see which.
@@ -60,6 +66,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.board` | Shows the board in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
+| `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
 | `command-chair.message` | Opens the message box with the selected agent ticked |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
@@ -135,6 +142,20 @@ there later shows up within about 10 seconds. Answering an agent in its window d
 - In the diff of a changed file, click a hunk's `@@` line to **Stage** or **Unstage** just that
   hunk. If the file has changed since, nothing is staged and the new diff is shown. New files Git
   doesn't track yet, conflicted files, binary files and changed permissions only go as a whole.
+- To say what's wrong with a line, click it in any diff, type, and press Enter. Escape drops it.
+  Lines with a comment are marked, and the comments are listed below the diff, each with
+  **Jump**, **Edit** and **Remove**. **Send** gives them all to the agent on the branch checked
+  out, or to a new one, with each file, line number, the line and your words. It's told to
+  commit nothing for uncommitted changes or a stash, and otherwise to commit but not push.
+- Comments stay until they're sent, also through a restart. Each checkout keeps its own, for each
+  file's changes (staged and unstaged apart) and branch comparison on each branch, and each commit
+  and stash, and sends only those of the diff you're looking at. A comment over 2,000 characters,
+  or a 201st waiting one, is refused and stays typed. Text left in the box is put back when you
+  open that diff again, for the latest 20 diffs.
+- A comment whose line has changed says so, as does one that moved if its file has another line
+  like it with the same neighbours. If the diff or the branch has changed since you read
+  it, nothing is sent and you see how it is now. Combined diffs, as of conflicts, take no
+  comments on removed lines, and lines past the first 5,000 none at all.
 - Authors' pictures come from GitHub, for repositories there, by asking which account wrote
   each commit. No email is sent anywhere. Everyone else gets a plain icon.
 - Click the branch to switch, find one or create one. Picking a remote's branch makes a local
@@ -312,6 +333,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `logbook.js`, `issuesearch.js` | What the log keeps; narrowing issues. Pure |
 | `diff.js`, `stagehunk.js` | The diff dialog; staging one hunk |
 | `difftext.js` | Reads a diff, writes a patch of one hunk. Pure |
+| `notesbar.js`, `notesend.js` | Comments on a diff's lines: writing and listing them; checking and sending them |
+| `diffnotes.js` | Which line a comment is on, finding it again, and what the agent is told. Pure |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |
 | `reposettings.js` | Keeping a setting for each repository |
@@ -335,10 +358,12 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
 | `startplan.js` | Which issues can start now, and what to say about it. Pure |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
-| `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
+| `worktrees.js`, `issuebranch.js` | Worktrees for tasks and issues, and issue branch names |
 | `worktreeoverview.js`, `worktreestate.js` | The list of worktrees; reading how each stands |
 | `worktreemodel.js` | Telling merged branches from new ones; the order of worktrees. Pure |
 | `prlookup.js` | Pull requests of worktree branches, not asked for too often |
+| `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
+| `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |

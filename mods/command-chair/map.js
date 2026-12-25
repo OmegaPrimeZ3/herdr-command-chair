@@ -11,6 +11,7 @@ import { runCommand } from "./commands.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
+import { runPending } from "./launcher.js";
 import { MapKeys } from "./mapkeys.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import { boardShown, takeAsked } from "./stage.js";
@@ -78,6 +79,7 @@ export class MapRole {
   }
 
   watch(cx) {
+    runPending(cx);
     const fleet = currentFleet();
     this.fit(fleet);
     const hidden = boardShown(); // The board is in its place.
