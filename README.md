@@ -79,7 +79,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | Command | What it does |
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
-| `command-chair.board` | Shows the board with merge warnings, or the map again |
+| `command-chair.board` | Shows the board with the issue queue and merge warnings, or the map again |
 | `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
 | `command-chair.summary` | Opens a summary of this repository’s work to copy as Markdown |
 | `command-chair.wall` | Shows the wall in place of the map, or the map again |
@@ -90,7 +90,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
 | `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch, and **Checkpoints…** in its **…** menu |
-| `command-chair.issues` | Shows or hides issues |
+| `command-chair.issues` | Shows or hides Issues, where you can start or queue several agents |
 | `command-chair.motion` | Turns animation off or on |
 | `command-chair.settings` | Opens **Settings**, also behind the gear in the title bar |
 | `command-chair.looks` | Opens **Settings** at **Look and agents**, also behind **Looks** in **Commands and keys** |
@@ -232,7 +232,11 @@ repository as Git and Issues. Each open issue is a card, in the first column tha
 | To do | None of those | Starts an agent, or goes to the one it has |
 
 - A card shows its key, title, labels, its agent and what that is doing, changed files and commits, and its
-  pull request. Click the title to read the issue in Issues. Nothing is dragged or stored.
+  pull request. Click the title to read the issue in Issues.
+- Queued issues sit at the top of **To do** in order. If one gets a worktree or agent, its card
+  shows the work and keeps **Out** until it leaves the queue.
+- **Up** and **Down** move a queued issue one place. **Out** takes it off the queue.
+  **Pause** stops new starts from this queue. Press **Resume** to carry on, including after a restart.
 - Worktrees that aren't for a listed issue have cards too: an issue's branch always, any other
   once it has an agent or changes. So a merged one stays until you remove it.
 - A diff to review doesn't list files Git doesn't track yet.
@@ -458,8 +462,19 @@ other's files or yours.
   open in the background. One that doesn't start says why and stays ticked.
 - At most 3 agents run at once this way. **Agents at once** in **Settings**, under **Look and agents**,
   goes from 1 to 10 for every repository. It counts agents working or waiting in the repository's issue
-  worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
-  single issue doesn't count them.
+  worktrees, including the first minute after starting. An issue being carried through checks
+  and review keeps one place. **Start an agent** on a single issue doesn't count them.
+- When only some fit, the button says how many will wait, such as **Start 2, queue 3**.
+  When none fit it says **Queue 3**. Only pressing it adds issues, in tick order, up to 50
+  per repository. See the board to change the order, take one out or pause.
+- Every five seconds while this layout is open, even with the board hidden, the queue checks
+  for room and starts the next agent in the background. It skips an issue that closed or got
+  an agent or a branch, and says why in the log. While full, it checks Git every 30 seconds.
+  A failure pauses the queue and tells you why. If the queue made a branch before a pause, it
+  can finish starting there once you resume, provided the branch and files are unchanged.
+  After a restart the queue waits for **Resume** on the board.
+- In the simulation two issues are queued. After about 20 seconds the first moves to Working.
+  No agent starts.
 - No issue gets a second agent this way: one that has an agent, or had one started under a
   minute ago, is refused.
 - Starting again on the same issue goes back to its worktree. If you removed the worktree,
@@ -737,6 +752,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `usagemodel.js` | From those numbers to what's shown. Pure |
 | `usageview.js` | The line under the selected agent, and the mark in the list |
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
+| `queue.js`, `queuemodel.js` | Keeping and starting queued issues, their order, what counts towards the limit and when to skip one. The second is pure |
 | `startplan.js` | Which issues can start now, and what to say about it. Pure |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
 | `worktrees.js`, `issuebranch.js` | Worktrees for tasks and issues, and issue branch names |
