@@ -465,3 +465,45 @@ test("comparing worktrees takes few processes, however many there are", async (t
   assert.deepEqual(collisions(), [{ a: "t0", b: "t9", files: ["new.txt"] }]);
   assert.equal(await minute(), 30);
 });
+
+test("a rebase that stopped is named, until it's over", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const a = makeRepo(folder(t), "a");
+  a.git("switch", "-qc", "x");
+  writeFileSync(join(a.root, "a.txt"), "x\n");
+  a.git("commit", "-qam", "x");
+  a.git("switch", "-q", "main");
+  writeFileSync(join(a.root, "a.txt"), "main\n");
+  a.git("commit", "-qam", "main");
+  a.git("switch", "-q", "x");
+  const { cx, panel } = await gitPanel(await a.found());
+  const tick = async () => {
+    t.mock.timers.tick(4000);
+    panel.tick(cx);
+    await cx.settle();
+  };
+  assert.throws(() => a.git("rebase", "main"));
+  await tick();
+  assert.equal(panel.operation.doing, "Rebasing x onto main");
+  assert.equal(panel.merging, null);
+  a.git("rebase", "--abort");
+  await tick();
+  assert.equal(panel.operation, null);
+});
+
+test("a remote added to the repository on screen is noticed", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const a = makeRepo(folder(t), "a");
+  app.focused = { pane: "p1", cwd: a.root };
+  app.panes = [{ pane: "p1", cwd: a.root }];
+  const cx = context();
+  const shown = [];
+  const frame = new PanelFrame("git", "Git", { init() {}, show: (repo) => shown.push(repo?.remote ?? null), tick() {} });
+  frame.init(cx);
+  await cx.settle();
+  a.git("remote", "add", "origin", "git@github.com:o/r.git");
+  t.mock.timers.tick(31000);
+  frame.watch(cx);
+  await cx.settle();
+  assert.deepEqual(shown, [null, { host: "github.com", path: "o/r" }]);
+});

@@ -76,6 +76,7 @@ export class GitPanel extends RepoPanel {
     super.show(repo);
     this.status = null;
     this.merging = null;
+    this.operation = null; // A rebase, cherry-pick or revert under way, from readSides().
     this.held = []; // Staged files that can't be unstaged for now.
     this.stashes = [];
     this.worktrees = [];
@@ -208,7 +209,7 @@ export class GitPanel extends RepoPanel {
   /** Gives the job `task(repo)` describes to the agent on this branch, or to a new one. */
   askButton(t, id, s, name, task) {
     return textButton(t, id, agentOn(this.repo, s.branch) ? "Ask its agent to fix" : "Ask a new agent to fix", (_e, cx) =>
-      this.act(cx, "Asking", async (repo) => assign(repo, s.branch, name, await task(repo))), { quiet: true });
+      this.act(cx, "Asking", async (repo) => assign(repo, s.branch, name, await task(repo))), { quiet: true, disabled: Boolean(this.busy) });
   }
 
   branchRow(t, s) {

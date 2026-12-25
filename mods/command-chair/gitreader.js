@@ -3,6 +3,7 @@
 // changed, or once in a while.
 
 import { readMerge } from "./merge.js";
+import { readOperation, readSides } from "./operation.js";
 import { countToPush, readLog, readStatus, trunkOf } from "./repo.js";
 import { heldAmong } from "./staging.js";
 import { readStashes } from "./stash.js";
@@ -25,7 +26,8 @@ export class GitReader {
     const log = this.last?.head === head ? this.last.log : await readLog(repo, status);
     const last = this.last && now - this.last.at < RARELY_MS ? this.last : null;
     // Conflicts show in the status just before Git notes the merge they're from.
-    const quiet = last?.seen === seen && !last.merging && !last.held.length && !unstaged.some((f) => f.mark === "U");
+    const quiet = last?.seen === seen && !last.merging && !last.operation && !last.held.length && !unstaged.some((f) => f.mark === "U");
+    const underWay = quiet ? null : (await readOperation(repo))?.kind;
     const read = {
       at: last?.at ?? now,
       seen,
@@ -34,13 +36,14 @@ export class GitReader {
       log,
       toPush: last?.tips === tips ? last.toPush : await countToPush(repo, status),
       held: quiet ? last.held : await heldAmong(repo, staged.map((f) => f.path)),
-      merging: quiet ? null : await readMerge(repo),
+      merging: underWay === "merge" ? await readMerge(repo) : null,
+      operation: underWay && underWay !== "merge" ? await readSides(repo) : null,
       trunk: last ? last.trunk : await trunkOf(repo),
       stashes: last?.stashes ?? await readStashes(repo),
       worktrees: last && !watching ? last.worktrees : await listWorktrees(repo),
     };
     this.last = read;
-    const { toPush, held, merging, trunk, stashes, worktrees } = read;
-    return { status: { ...status, toPush, log, trunk }, held, merging, stashes, worktrees };
+    const { toPush, held, merging, operation, trunk, stashes, worktrees } = read;
+    return { status: { ...status, toPush, log, trunk }, held, merging, operation, stashes, worktrees };
   }
 }

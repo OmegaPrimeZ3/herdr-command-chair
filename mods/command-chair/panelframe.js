@@ -10,7 +10,11 @@ import { findRepo, nearbyRepos, pickRepo, place } from "./repo.js";
 import { panelShows } from "./state.js";
 
 const WATCH_MS = 1000;
-const LOOK_MS = 10000;
+const LOOK_MS = 10000; // For a repository, while there is none.
+const RECHECK_MS = 30000; // For a changed remote.
+
+/** What makes it another repository to the panels. */
+const whereOf = (repo) => JSON.stringify([repo?.root, repo?.on, repo?.remote]);
 
 export class PanelFrame {
   /** `id` is the panel's block in the layout. */
@@ -39,10 +43,9 @@ export class PanelFrame {
       this.locate(at, key, cx);
     } else if (win()?.active === false) {
       return; // Someone looking elsewhere can wait for news.
-    } else if (this.repo) {
-      this.panel.tick(cx);
-    } else if (this.lookedAt && Date.now() - this.lookedAt >= LOOK_MS) {
-      this.locate(at, key, cx); // There may be one by now.
+    } else {
+      if (this.repo) this.panel.tick(cx);
+      if (this.lookedAt && Date.now() - this.lookedAt >= (this.repo ? RECHECK_MS : LOOK_MS)) this.locate(at, key, cx);
     }
   }
 
@@ -56,7 +59,7 @@ export class PanelFrame {
       const found = JSON.stringify([repo, nearby, at.picked]);
       if (found === this.found) return;
       this.found = found;
-      const moved = repo?.root !== this.repo?.root || repo?.on !== this.repo?.on;
+      const moved = whereOf(repo) !== whereOf(this.repo);
       this.nearby = nearby;
       this.picked = at.picked;
       if (moved || this.repo === undefined) {
