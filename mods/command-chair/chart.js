@@ -55,12 +55,18 @@ function slotsIn(box, count) {
   return grid(count, { x: box.x, y: box.y + HEADER, w: box.w, h: Math.max(0, box.h - HEADER) }, 1.3);
 }
 
+const FROM = 165;
+const TO = 375;
+const ARC = ((TO - FROM) * Math.PI) / 180;
+/** Where a lead's label starts under it, in radii, and the heights of its name and of each line after. */
+export const LABEL_AT = 1.5;
+const NAME_PX = 18;
+const LINE_PX = 15;
+
 /** Helpers sit on the arc over their lead, leaving the space below for its label. */
 function orbit(center, rx, ry, count) {
-  const from = 165;
-  const to = 375;
   return Array.from({ length: count }, (_, i) => {
-    const degrees = from + ((i + 0.5) * (to - from)) / count;
+    const degrees = FROM + ((i + 0.5) * (TO - FROM)) / count;
     const angle = (degrees * Math.PI) / 180;
     // Crowded orbits alternate between two radii so neighbours don't touch.
     const reach = count > 6 && i % 2 ? 0.66 : 1;
@@ -70,7 +76,8 @@ function orbit(center, rx, ry, count) {
 
 /**
  * Places every space as a sector, and every body in its space's sector.
- * Returns `sectors` and `places`, a Map of body id to { x, y, r }.
+ * Returns `sectors` and `places`, a Map of body id to { x, y, r, label }, where
+ * `label` is the room for its text: { width, lines }.
  */
 export function chart(spaces, fleet, width, height) {
   const places = new Map();
@@ -84,10 +91,15 @@ export function chart(spaces, fleet, width, height) {
       const scale = Math.min(1.5, Math.max(0.5, Math.min(slot.w / 260, slot.h / 230)));
       const helpers = helpersOf(fleet, lead);
       const center = { x: slot.x + slot.w / 2, y: slot.y + slot.h * (helpers.length ? 0.6 : 0.45) };
-      places.set(lead.id, { ...center, r: 26 * scale });
+      const r = 26 * scale;
+      const below = slot.y + slot.h - (center.y + r * LABEL_AT);
+      places.set(lead.id, { ...center, r, label: { width: Math.min(200, slot.w - 8), lines: Math.min(3, Math.max(1, Math.floor((below - NAME_PX) / LINE_PX) + 1)) } });
       const rx = Math.min(slot.w * 0.38, slot.h * 0.95);
       const spots = orbit(center, rx, slot.h * 0.42, helpers.length);
-      helpers.forEach((helper, k) => places.set(helper.id, { ...spots[k], r: 14 * scale }));
+      // The arc they share, or less where they'd reach into the next agent's room.
+      const share = Math.min((ARC * rx) / helpers.length, 2 * (slot.w / 2 - Math.max(0, ...spots.map((s) => Math.abs(s.x - center.x)))) );
+      const label = { width: Math.min(160, Math.max(40, share)), lines: 1 };
+      helpers.forEach((helper, k) => places.set(helper.id, { ...spots[k], r: 14 * scale, label }));
     });
   }
   return { sectors, places };
