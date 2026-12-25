@@ -4,20 +4,17 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { isDemo } from "./demoswitch.js";
 import { elapsed } from "./fleet.js";
-import { forgeFor } from "./forges/index.js";
 import { agentOn } from "./handoff.js";
 import { issueKeyOf } from "./issuebranch.js";
 import { MONO, dot, emptyNote, heading, notice, statusColor, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
+import { PrLookup } from "./prlookup.js";
 import { goToSpace } from "./state.js";
 import { inOrder } from "./worktreemodel.js";
 import { newSpace, removeWorktree, spaceAt } from "./worktrees.js";
-import { eachOf, mergedByPr, readWorktrees } from "./worktreestate.js";
+import { readWorktrees } from "./worktreestate.js";
 
 const READ_MS = 15000;
-const PR_MS = 120000; // One request per branch, and GitHub limits them by the hour.
-
-const prKey = (tree) => `${tree.branch} ${tree.head}`;
 
 export class WorktreeOverview extends RepoPanel {
   /** `panel` is the Git panel it's drawn in: it lists the worktrees and runs the actions. */
@@ -31,8 +28,7 @@ export class WorktreeOverview extends RepoPanel {
   show(repo) {
     super.show(repo);
     this.trees = null;
-    this.prs = new Map(); // By prKey(): { merged, at }, as last asked.
-    this.asking = false;
+    this.prs = new PrLookup();
   }
 
   open(cx) {
@@ -48,28 +44,7 @@ export class WorktreeOverview extends RepoPanel {
     if (listed !== this.listed) this.restart();
     this.listed = listed;
     this.refresh(cx, READ_MS, async (repo) => ({ trees: await readWorktrees(repo, worktrees) }));
-    this.askForge(cx);
-  }
-
-  /** Looks up the pull requests of branches Git can't tell are merged. The list doesn't wait for it. */
-  askForge(cx) {
-    const { repo, prs } = this;
-    if (!forgeFor(repo) || this.asking) return;
-    const due = (this.trees ?? []).filter((tree) => {
-      const known = prs.get(prKey(tree));
-      return tree.progress === "open" && !known?.merged && !(Date.now() - known?.at < PR_MS);
-    });
-    if (!due.length) return;
-    this.asking = true;
-    cx.spawn(async (cx) => {
-      await eachOf(due, async (tree) => {
-        const merged = await mergedByPr(repo, tree).catch(() => false);
-        prs.set(prKey(tree), { merged, at: Date.now() });
-      });
-      if (prs !== this.prs) return;
-      this.asking = false;
-      cx.notify();
-    });
+    this.prs.ask(cx, repo, this.trees ?? []);
   }
 
   goTo(cx, path) {
@@ -84,7 +59,7 @@ export class WorktreeOverview extends RepoPanel {
   render(t) {
     const back = textButton(t, "git-worktrees-back", "Back", (_e, cx) => this.onBack(cx), { quiet: true });
     const trees = (this.trees ?? []).map((tree) => {
-      if (!this.prs.get(prKey(tree))?.merged) return { ...tree, merged: tree.progress === "merged" };
+      if (!this.prs.get(tree).merged) return { ...tree, merged: tree.progress === "merged" };
       return { ...tree, merged: true, unpushed: 0 }; // The pull request has them, even if its branch is gone.
     });
     return v_flex().id("git-worktrees").flex_1().min_h(0).overflow_y_scrollbar().pb(8)

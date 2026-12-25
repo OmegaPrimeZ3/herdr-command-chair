@@ -249,7 +249,7 @@ test("the simulation's repository has something to show in every tab, and a remo
   assert.equal((await readStashes(repo)).length, 1);
   assert.equal((await forgeFor(repo).branchPr(repo, "feat/checkout")).number, 140);
   const trees = await readWorktrees(repo, await listWorktrees(repo));
-  assert.deepEqual(trees.map((w) => [w.branch, w.main, w.progress]), [["feat/checkout", true, "open"], ["issue/117/refund-to-the-cent", false, "merged"]]);
+  assert.deepEqual(trees.map((w) => [w.branch, w.main, w.progress]), [["feat/checkout", true, "open"], ["issue/117/refund-to-the-cent", false, "merged"], ["issue/126/show-tax-before-the-last-step", false, "open"]]);
   await repoGit.commit(repo, "More");
   await repoGit.push(repo, status.branch);
   assert.equal((await repoGit.readRepo(repo)).ahead, 0);

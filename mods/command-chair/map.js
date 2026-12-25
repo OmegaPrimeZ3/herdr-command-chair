@@ -4,17 +4,19 @@
 
 import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { nextCommand, notify, settings, theme, window as win } from "herdr";
+import { nextCommand, settings, theme, window as win } from "herdr";
 import { LABEL_AT, chart, fitHeight } from "./chart.js";
 import { collisions, readCollisions } from "./collisions.js";
+import { runCommand } from "./commands.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { MapKeys } from "./mapkeys.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
+import { boardShown, takeAsked } from "./stage.js";
 import {
   currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
-  openSpace, record, splitEvenly, startFitting, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
+  openSpace, record, startFitting, toggleExpanded,
 } from "./state.js";
 
 const WATCH_MS = 300;
@@ -57,19 +59,12 @@ export class MapRole {
     });
   }
 
+  /** The commands that need this map; the board asks for them here too. */
   command(name) {
-    if (name === "expand") toggleExpanded();
     if (name === "keys") this.keys.start(currentFleet());
-    if (name === "reply") {
-      const [first] = waiting(currentFleet());
-      if (first) openReply(first);
-    }
-    if (name === "message") openMessage(focusedId(currentFleet()));
-    if (name === "half") splitEvenly();
-    if (name === "fit" && this.size) startFitting(fitHeight(currentSpaces(), currentFleet(), this.size.w));
-    if (name === "motion") toggleMotion();
-    if (name === "git" || name === "issues") togglePanel(name);
-    if (name === "demo") toggleDemo().catch((e) => notify({ title: "The simulation didn't start", body: String(e?.message ?? e) }));
+    else if (name === "fit") {
+      if (this.size) startFitting(fitHeight(currentSpaces(), currentFleet(), this.size.w));
+    } else runCommand(name);
   }
 
   /** Sizes the map to its agents, if it's being fitted to them. */
@@ -85,12 +80,14 @@ export class MapRole {
   watch(cx) {
     const fleet = currentFleet();
     this.fit(fleet);
+    const hidden = boardShown(); // The board is in its place.
+    if (!hidden) for (const name of takeAsked()) this.command(name);
     // With the terminals away, the keyboard has nowhere better to be.
-    if (isExpanded() && !this.expanded) {
+    if (isExpanded() && !this.expanded && !hidden) {
       this.keys.start(fleet);
       cx.notify();
     }
-    if (!isExpanded() && this.expanded) this.keys.giveBack();
+    if (hidden || (!isExpanded() && this.expanded)) this.keys.giveBack();
     this.expanded = isExpanded();
     const before = this.seen;
     // Entering or leaving the simulation swaps the fleet; nothing happened to it.

@@ -1,0 +1,164 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const at = (file) => new URL(file, import.meta.url).href;
+const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
+register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
+const { app, shared, setShared } = await import("./app-stub.js");
+const { byId, textOf } = await import("./gpui-stub.js");
+const mod = "../mods/command-chair/";
+const { BoardRole } = await import(`${mod}board.js`);
+const { readBoardTrees } = await import(`${mod}boardread.js`);
+const { IssuesPanel } = await import(`${mod}issuespanel.js`);
+const { findRepo, readDiff } = await import(`${mod}repo.js`);
+const { startedOn } = await import(`${mod}handoff.js`);
+const { github } = await import(`${mod}trackers/github.js`);
+
+const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+
+/** A repository on GitHub with a worktree for issue 5, one commit and one uncommitted file in it. */
+async function setup(t) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  Object.assign(app, { agents: [], panes: [], spaces: [], focused: null, active: true, ran: [] });
+  const root = join(dir, "a");
+  const tree = join(dir, "five");
+  run(dir, "init", "-q", "-b", "main", "a");
+  for (const [key, value] of [["user.name", "t"], ["user.email", "t@example.com"], ["commit.gpgsign", "false"]]) run(root, "config", key, value);
+  const save = (cwd, file) => {
+    writeFileSync(join(cwd, file), `${file}\n`);
+    run(cwd, "add", ".");
+    run(cwd, "commit", "-qm", file);
+  };
+  save(root, "first");
+  run(root, "remote", "add", "origin", "https://github.com/some/a.git");
+  run(root, "worktree", "add", "-q", "-b", "issue/5/fix-it", tree);
+  save(tree, "done");
+  writeFileSync(join(tree, "first"), "edited\n");
+  return { dir, root, tree, save, repo: await findRepo({ tries: [root], on: null }) };
+}
+
+function context() {
+  const tasks = [];
+  const cx = {
+    notify() {},
+    spawn(work) { tasks.push(work(cx)); },
+    opened: [],
+    open_url: (url) => cx.opened.push(url),
+    async settle() {
+      while (tasks.length) await Promise.all(tasks.splice(0));
+    },
+  };
+  return cx;
+}
+
+const issue = (id) => ({ id, key: `#${id}`, title: `Issue ${id}`, labels: ["bug"], people: [], updated: "2026-01-01", open: true, author: "a", body: "", comments: [] });
+
+/** A board showing `repo`, whose tracker has issues 5 and 6. */
+async function board(t, repo, client = {}) {
+  t.mock.method(github, "client", () => ({ list: async () => [issue(5), issue(6)], read: async (id) => issue(id), ...client }));
+  const cx = context();
+  const role = new BoardRole();
+  app.checking = true;
+  role.init(cx);
+  role.finder.repo = repo; // As the finder would, which needs a focused pane.
+  role.show(repo);
+  role.tick(cx);
+  await cx.settle();
+  return { cx, role, press: (id) => byId(role.render(), id).press({ ...cx, stop_propagation() {} }) };
+}
+
+const column = (role, id) => role.columns().find((c) => c.id === id).cards;
+
+test("worktrees are read with their branch's own commits", async (t) => {
+  const { repo } = await setup(t);
+  const { trunk, trees } = await readBoardTrees(repo);
+  assert.equal(trunk.name, "main");
+  assert.deepEqual(trees.map((w) => [w.branch, w.changed, w.commits]), [["main", 0, 0], ["issue/5/fix-it", 1, 1]]);
+});
+
+test("the diff to review has what isn't committed too", async (t) => {
+  const { repo, tree } = await setup(t);
+  const text = await readDiff({ ...repo, root: tree }, { since: "refs/heads/main", work: true });
+  assert.match(text, /\+done/);
+  assert.match(text, /\+edited/);
+});
+
+test("the board puts each issue where it stands, and names what comes next", async (t) => {
+  const { repo, tree } = await setup(t);
+  const { role } = await board(t, repo);
+  assert.deepEqual(column(role, "ready").map((c) => c.key), ["#5"]);
+  assert.deepEqual(column(role, "todo").map((c) => c.key), ["#6"]);
+  const drawn = role.render();
+  assert.match(textOf(byId(drawn, `board-card-${tree}`)), /#5 .*Issue 5 .*\+1 file, 1 commit .*Review diff/);
+  assert.match(textOf(byId(drawn, "board-card-#6")), /Start an agent/);
+
+  app.agents = [{ address: "t1", status: "working", program: { name: "Claude" }, space: "s" }];
+  app.panes = [{ pane: "p1", terminal: "t1", cwd: tree, branch: "issue/5/fix-it" }];
+  assert.deepEqual(column(role, "working").map((c) => [c.key, c.agent.id]), [["#5", "t1"]]);
+});
+
+test("an issue that got an agent meanwhile isn't given a second one", async (t) => {
+  const { repo, tree } = await setup(t);
+  let read = 0;
+  const { cx, role, press } = await board(t, repo, { read: async (id) => { read += 1; return issue(id); } });
+  run(repo.root, "worktree", "add", "-q", "-b", "issue/6/other", `${tree}-six`);
+  app.agents = [{ address: "t2", status: "working" }];
+  app.panes = [{ pane: "p2", terminal: "t2", cwd: `${tree}-six`, branch: "issue/6/other" }];
+  press("board-go-#6");
+  await cx.settle();
+  assert.equal(role.error, "It already has an agent.");
+  assert.equal(read, 0);
+});
+
+test("a closed issue is given no agent", async (t) => {
+  const { repo } = await setup(t);
+  const { cx, role, press } = await board(t, repo, { read: async (id) => ({ ...issue(id), open: false }) });
+  press("board-go-#6");
+  await cx.settle();
+  assert.equal(role.error, "It has been closed.");
+  assert.equal(startedOn(repo).size, 0);
+});
+
+test("an agent noted as just started is remembered for its repository only, for a minute", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const repo = { on: null, main: "/r" };
+  setShared("command-chair.started", { [JSON.stringify([JSON.stringify([null, "/r"]), "#1"])]: Date.now() });
+  assert.deepEqual([...startedOn(repo)], ["#1"]);
+  assert.equal(startedOn({ on: null, main: "/other" }).size, 0);
+  t.mock.timers.tick(61000);
+  assert.equal(startedOn(repo).size, 0);
+  assert.ok(shared("command-chair.started"));
+});
+
+test("a card's title shows the issue in the Issues panel", async (t) => {
+  const { repo, tree } = await setup(t);
+  const { press } = await board(t, repo);
+  press(`board-title-${tree}`);
+  const cx = context();
+  const panel = new IssuesPanel();
+  panel.init(cx);
+  panel.show(repo);
+  panel.tick(cx);
+  await cx.settle();
+  assert.deepEqual(panel.at, { view: "issue", id: 5 });
+});
+
+test("nothing is read while the board is hidden or the window is in the background", async (t) => {
+  const { repo } = await setup(t);
+  const { cx, role } = await board(t, repo);
+  for (const [shown, active] of [[false, true], [true, false]]) {
+    app.layout = { id: "stage", active: shown ? "board" : "map" };
+    app.active = active;
+    app.ran = [];
+    role.watch(cx);
+    await cx.settle();
+    assert.deepEqual(app.ran, []);
+  }
+  app.layout = {};
+});
