@@ -35,7 +35,7 @@ export const home = () => app.launch?.home ?? "/home/nobody";
 export const checking = () => app.checking;
 export const closeOverlay = () => {};
 export const layout = () => app.layout;
-export const terminals = () => [];
+export const terminals = () => app.coreTerminals ?? [];
 export const theme = () => ({});
 export const settings = () => ({});
 const unused = () => { throw new Error("Not in tests."); };
