@@ -6,10 +6,13 @@ import { MONO, field, notice, textButton } from "./kit.js";
 import { TRACKERS, draftFor, noteToken, saveSource, sourceFor } from "./trackers/index.js";
 import { askForToken, readToken } from "./trackers/secrets.js";
 
+const TOKEN_MS = 4000;
+
 export class TrackerSetup {
   /** `onSaved(cx)` runs once the settings are saved or reset. */
   constructor(onSaved) {
     this.onSaved = onSaved;
+    this.asking = false; // Whether the Keychain is being asked for a token.
     this.inputs = new Map(TRACKERS.map((tracker) => [tracker, tracker.fields.map(({ key, placeholder }) => {
       const input = InputState.new({ placeholder });
       input.on("change", (_e, cx) => cx.notify());
@@ -32,6 +35,7 @@ export class TrackerSetup {
     this.tracker = tracker;
     this.error = null;
     this.hasToken = undefined;
+    this.asked = null; // The account last asked about, and when.
   }
 
   /** What's typed, tidied up. Throws what's wrong with it. */
@@ -51,9 +55,13 @@ export class TrackerSetup {
   /** Notices a token saved in the terminal. */
   tick(cx) {
     const account = this.token()?.account;
-    if (!account) return;
+    if (!account || this.asking) return;
+    if (this.asked?.account === account && Date.now() - this.asked.at < TOKEN_MS) return;
+    this.asking = true;
+    this.asked = { account, at: Date.now() };
     cx.spawn(async (cx) => {
       const has = (await readToken(account)) !== null;
+      this.asking = false;
       if (this.token()?.account !== account || this.hasToken === has) return;
       this.hasToken = has;
       if (has) noteToken(this.tracker, this.config());

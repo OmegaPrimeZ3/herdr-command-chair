@@ -8,6 +8,7 @@ import { mergeMessage } from "./gitmodel.js";
 import { checkbox, emptyNote, heading, notice, textButton } from "./kit.js";
 import { previewMerge } from "./merge.js";
 import { MessageFields } from "./messagefields.js";
+import { checkoutKey } from "./repo.js";
 
 const SETTING = "command-chair.mergeMessage";
 const writesMessage = () => shared(SETTING) !== false;
@@ -44,13 +45,14 @@ export class MergeForm {
       if (repo !== this.repo || branch !== this.branch) return;
       this.preview = preview;
       this.error = error;
-      if (preview) this.fill();
+      if (preview) this.fields.show(JSON.stringify([checkoutKey(repo), this.target, branch.ref]), this.written());
       cx.notify();
     });
   }
 
-  fill() {
-    this.fields.set(writesMessage() ? mergeMessage(this.branch.name, this.target, this.preview.commits) : { title: "", body: "" });
+  /** The message to start from. */
+  written() {
+    return writesMessage() ? mergeMessage(this.branch.name, this.target, this.preview.commits) : { title: "", body: "" };
   }
 
   message() {
@@ -59,7 +61,10 @@ export class MergeForm {
   }
 
   render(t, busy) {
-    const cancel = textButton(t, "merge-cancel", "Cancel", (_e, cx) => this.onCancel(cx), { quiet: true });
+    const cancel = textButton(t, "merge-cancel", "Cancel", (_e, cx) => {
+      if (this.preview) this.fields.drop();
+      this.onCancel(cx);
+    }, { quiet: true });
     const form = v_flex().id("merge-form").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
       .child(heading(t, this.branch ? `Merge ${this.branch.name} into ${this.target}` : `Merge into ${this.target}`, cancel));
     if (!this.branch) return form.child(this.picker.render(t));
@@ -71,7 +76,7 @@ export class MergeForm {
       .child(div().px(4).text_size(12).text_color(t.muted).child(count === 1 ? "1 commit" : `${count} commits`))
       .child(checkbox(t, "merge-writes", "Write the message for me", writesMessage(), (_e, cx) => {
         setShared(SETTING, !writesMessage());
-        this.fill();
+        this.fields.set(this.written());
         cx.notify();
       }))
       .child(this.fields.render(t))

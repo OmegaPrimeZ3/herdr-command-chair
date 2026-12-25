@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { Input, InputState, TextView, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
 import { limitSetting } from "./agentlimit.js";
+import { Drafts } from "./drafts.js";
 import { elapsed } from "./fleet.js";
 import { selectedAgent, sendToAgent, startAgent } from "./handoff.js";
 import { matchingIssues } from "./issuesearch.js";
@@ -36,6 +37,8 @@ export class IssuesPanel extends RepoPanel {
     this.body = TextareaState.new({ placeholder: "Describe it", rows: 8 });
     this.reply = TextareaState.new({ placeholder: "Write a comment", rows: 3 });
     this.reply.on("change", (_e, cx) => cx.notify());
+    this.unsentIssue = new Drafts(this.title, this.body); // By keyOf().
+    this.unsentComment = new Drafts(this.reply); // By commentKey().
     this.setup = new TrackerSetup((cx) => {
       this.source = sourceFor(this.repo);
       this.several.clear();
@@ -47,18 +50,21 @@ export class IssuesPanel extends RepoPanel {
     super.init(cx);
   }
 
+  /** All of a repository's worktrees have the same issues. */
+  keyOf(repo) {
+    return repoKey(repo);
+  }
+
   show(repo) {
-    // Another worktree of the same repository has the same issues: keep the view and drafts.
-    if (repo && repo.main === this.repo?.main && repo.on === this.repo.on) return;
+    if (repo && this.shows(repo)) return;
     super.show(repo);
     this.issues = null;
     this.worktrees = [];
     this.source = repo && sourceFor(repo);
     this.several?.leave();
     this.several = repo && this.severalFor(repo);
-    this.go({ view: repo && !this.source ? "setup" : "list" });
-    this.title.set_value("");
-    this.body.set_value("");
+    this.go({ view: "list" });
+    this.unsentIssue.show(repo && this.keyOf(repo));
     this.words = "";
     this.find.set_value("");
   }
@@ -85,13 +91,20 @@ export class IssuesPanel extends RepoPanel {
     this.open(cx, { view: "list" });
   }
 
-  /** view: "list", "issue" (with its id), "new" or "setup". */
-  go(at) {
+  /** An issue's id says which one only within its tracker. */
+  commentKey(id) {
+    const { tracker, config } = this.source;
+    return JSON.stringify([this.keyOf(this.repo), tracker.id, config, id]);
+  }
+
+  /** view: "list", "issue" (with its id), "new" or "setup". Without a tracker there is only "setup". */
+  go(to) {
+    const at = this.repo && !this.source ? { view: "setup" } : to;
     this.at = at;
     this.issue = null;
     this.error = null;
     this.restart();
-    this.reply.set_value("");
+    this.unsentComment.show(at.view === "issue" ? this.commentKey(at.id) : null);
     if (at.view === "setup") {
       this.setup.show(this.repo);
       this.worktreeSetup.show(this.repo);
@@ -119,7 +132,8 @@ export class IssuesPanel extends RepoPanel {
 
   /** Runs `change(client)` on the tracker, then reads again. */
   change(cx, label, change, done) {
-    this.act(cx, label, async () => change(await clientFor(this.source)), done);
+    const { source } = this;
+    this.act(cx, label, async () => change(await clientFor(source)), done);
   }
 
   render() {
@@ -206,7 +220,7 @@ export class IssuesPanel extends RepoPanel {
   detail(t) {
     const { issue } = this;
     if (!issue) return this.readError ? div() : emptyNote("Reading the issue…");
-    const { source } = this;
+    const { several, source } = this;
     const { open } = issue;
     const agent = selectedAgent();
     const worktree = this.worktreeOf(issue);
@@ -226,7 +240,10 @@ export class IssuesPanel extends RepoPanel {
           .child(space
             ? textButton(t, "issue-go", "Go to its worktree", () => goToSpace(space), { primary: true })
             : textButton(t, "issue-start", "Start an agent", (_e, cx) =>
-              this.act(cx, "Starting", (repo) => startAgent(source, repo, issue), () => this.several.note(issue)), { primary: true, disabled: Boolean(this.several.progress) }))
+              this.act(cx, "Starting", async (repo) => {
+                await startAgent(source, repo, issue);
+                several.note(issue);
+              }), { primary: true, disabled: Boolean(several.progress) }))
           .children(agent ? [textButton(t, "issue-send", "Send to selected agent", (_e, cx) =>
             this.act(cx, "Sending", (repo) => sendToAgent(agent, source, repo, issue)))] : [])
           .child(textButton(t, "issue-web", `Open in ${source.tracker.name}`, (_e, cx) => cx.open_url(issue.url)))
@@ -239,7 +256,11 @@ export class IssuesPanel extends RepoPanel {
       .child(field(t, "issue-reply", Textarea.new(this.reply), 72))
       .child(h_flex().justify_end().child(textButton(t, "issue-comment", "Comment", (_e, cx) => {
         const text = this.reply.value().trim();
-        this.change(cx, "Commenting", (client) => client.comment(issue.id, text), () => this.reply.set_value(""));
+        const sent = this.unsentComment.sending();
+        this.change(cx, "Commenting", async (client) => {
+          await client.comment(issue.id, text);
+          sent();
+        });
       }, { disabled: !this.reply.value().trim() })));
   }
 
@@ -250,10 +271,14 @@ export class IssuesPanel extends RepoPanel {
       .child(field(t, "issue-text", Textarea.new(this.body), 180))
       .child(h_flex().justify_end().child(textButton(t, "issue-create", "Create issue", (_e, cx) => {
         const title = this.title.value().trim();
-        this.change(cx, "Creating", (client) => client.create(title, this.body.value()), () => {
-          this.title.set_value("");
-          this.body.set_value("");
-          this.go({ view: "list" });
+        const body = this.body.value();
+        const sent = this.unsentIssue.sending();
+        const { at } = this;
+        this.change(cx, "Creating", async (client) => {
+          await client.create(title, body);
+          sent();
+        }, () => {
+          if (at === this.at) this.go({ view: "list" });
         });
       }, { primary: true, disabled: !this.title.value().trim() })));
   }

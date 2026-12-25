@@ -26,11 +26,18 @@ export const pickRepo = (root) => setShared(pickKey(activeSpace()), root);
 /** What settings are kept under: the same for all of a repository's worktrees. */
 export const repoKey = (repo) => JSON.stringify([repo.on, repo.main]);
 
-/** Where to look: the focused pane's folder, then the repo picked for this space. */
+/** The same for one checkout only. */
+export const checkoutKey = (repo) => JSON.stringify([repo.on, repo.root]);
+
+/**
+ * Where to look: the focused pane's folder, then the repo picked for this space.
+ * null while a terminal in a dialog has the keyboard: that says nothing about where the person is.
+ */
 export function place() {
   if (isDemo()) return { on: null, folders: [], tries: [demoRoot()] };
   const space = activeSpace();
   const at = focused();
+  if (at?.terminal && !at.pane) return null;
   const pane = panes().find((p) => p.pane === at?.pane);
   const here = pane?.cwd ?? at?.cwd;
   const picked = shared(pickKey(space));
@@ -77,14 +84,22 @@ export async function nearbyRepos({ folders, on }) {
 
 export const git = (repo, args, timeout) => must("git", ["--literal-pathspecs", ...args], { cwd: repo.root, on: repo.on, timeout });
 
+export async function readStatus(repo) {
+  return parseStatus(await git(repo, [...READ, "status", "--porcelain=v2", "--branch", "-z", "--no-renames", "--untracked-files=all"]));
+}
+
+/** The last commits of the branch `status` is about. */
+export async function readLog(repo, status) {
+  return status.hasHead ? parseLog(await git(repo, [...READ, "log", `-${LOG_COUNT}`, `--format=${LOG_FORMAT}`])) : [];
+}
+
 export async function readRepo(repo) {
-  const status = parseStatus(await git(repo, [...READ, "status", "--porcelain=v2", "--branch", "-z", "--no-renames", "--untracked-files=all"]));
-  const log = status.hasHead ? parseLog(await git(repo, [...READ, "log", `-${LOG_COUNT}`, `--format=${LOG_FORMAT}`])) : [];
-  return { ...status, toPush: await countToPush(repo, status), log, trunk: await trunkOf(repo) };
+  const status = await readStatus(repo);
+  return { ...status, toPush: await countToPush(repo, status), log: await readLog(repo, status), trunk: await trunkOf(repo) };
 }
 
 /** Commits the branch's own copy on the remote lacks, or null when there is no copy. `ahead` is about its upstream, which can be another branch. */
-async function countToPush(repo, { branch, hasHead, upstream, ahead }) {
+export async function countToPush(repo, { branch, hasHead, upstream, ahead }) {
   if (!branch || !hasHead || !upstream) return null;
   const { remote, isUpstream } = await pushPlace(repo, branch);
   if (isUpstream) return ahead;

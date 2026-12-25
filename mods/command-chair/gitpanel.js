@@ -9,21 +9,20 @@ import { BranchPicker } from "./branchpicker.js";
 import { ChangesTab, conflictsIn } from "./changestab.js";
 import { forgeFor } from "./forges/index.js";
 import { changedCount, switchable } from "./gitmodel.js";
+import { GitReader } from "./gitreader.js";
 import { agentOn, assign } from "./handoff.js";
 import { historyTab } from "./history.js";
 import { art, countButton, counted, emptyNote, iconButton, notice, textButton } from "./kit.js";
-import { merge, readMerge } from "./merge.js";
+import { merge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
 import { PrForm } from "./prform.js";
 import { createPr } from "./propose.js";
 import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
-import { heldAmong } from "./staging.js";
-import { readStashes, stash } from "./stash.js";
+import { stash } from "./stash.js";
 import { StashTab } from "./stashtab.js";
 import { WorktreeOverview } from "./worktreeoverview.js";
-import { listWorktrees } from "./worktrees.js";
 
 const READ_MS = 4000;
 
@@ -31,7 +30,7 @@ export class GitPanel extends RepoPanel {
   init(cx) {
     this.changes = new ChangesTab(this);
     this.stashTab = new StashTab(this);
-    const close = () => this.close();
+    const close = () => this.leave("branches");
     const cancel = (cx) => {
       this.close();
       cx.notify();
@@ -42,17 +41,29 @@ export class GitPanel extends RepoPanel {
     });
     this.mergeForm = new MergeForm({
       onMerge: (preview, message, cx) => {
+        const sent = this.mergeForm.fields.sending();
         this.tab = "changes"; // Where a merge that stopped is.
-        this.act(cx, "Merging", (repo) => merge(repo, preview, message), close);
+        this.act(cx, "Merging", async (repo) => {
+          await merge(repo, preview, message);
+          sent();
+        }, () => this.leave("merge"));
       },
       onCancel: cancel,
     });
     this.pullRequest = new PullRequest(this);
     this.prForm = new PrForm({
-      onCreate: (shown, message, cx) => this.act(cx, "Creating", (repo) => createPr(repo, shown, message), () => {
-        this.close();
-        this.pullRequest.forget();
-      }, (cx) => this.prForm.readAgain(cx)),
+      onCreate: (shown, message, cx) => {
+        const sent = this.prForm.fields.sending();
+        this.act(cx, "Creating", async (repo) => {
+          await createPr(repo, shown, message);
+          sent();
+        }, () => {
+          this.leave("pr");
+          this.pullRequest.forget();
+        }, (cx) => {
+          if (this.opened === "pr") this.prForm.readAgain(cx);
+        });
+      },
       onCancel: cancel,
     });
     this.overview = new WorktreeOverview(this, cancel);
@@ -61,7 +72,7 @@ export class GitPanel extends RepoPanel {
   }
 
   show(repo) {
-    this.changes.show(this.repo, repo);
+    this.changes.show(repo);
     super.show(repo);
     this.status = null;
     this.merging = null;
@@ -72,12 +83,15 @@ export class GitPanel extends RepoPanel {
     this.pullRequest.forget();
   }
 
+  /** Everything is read anew after an action. */
+  restart() {
+    super.restart();
+    this.reader = new GitReader();
+  }
+
   tick(cx) {
-    this.refresh(cx, READ_MS, async (repo) => {
-      const status = await git.readRepo(repo);
-      const held = await heldAmong(repo, status.staged.map((f) => f.path));
-      return { status, held, merging: await readMerge(repo), stashes: await readStashes(repo), worktrees: await listWorktrees(repo) };
-    });
+    const { reader } = this;
+    this.refresh(cx, READ_MS, (repo) => reader.read(repo, this.opened === "worktrees"));
     if (this.opened === "worktrees") this.overview.tick(cx);
     this.pullRequest.tick(cx, this.repo, this.status);
     if (this.status) readAvatars(cx, this.repo, this.status.log);
@@ -86,7 +100,11 @@ export class GitPanel extends RepoPanel {
   /** Named after the message box, if something is typed there. */
   stash(cx) {
     const name = this.changes.typed();
-    this.act(cx, "Stashing", (repo) => stash(repo, name), () => this.changes.message.set_value(""));
+    const sent = this.changes.drafts.sending();
+    this.act(cx, "Stashing", async (repo) => {
+      await stash(repo, name);
+      sent();
+    });
   }
 
   push(cx) {
@@ -134,6 +152,11 @@ export class GitPanel extends RepoPanel {
   close() {
     this.opened = null;
     this.changes.abandoning = false;
+  }
+
+  /** Closes `what`, unless the person has opened something else meanwhile. */
+  leave(what) {
+    if (this.opened === what) this.close();
   }
 
   diff(title, what) {

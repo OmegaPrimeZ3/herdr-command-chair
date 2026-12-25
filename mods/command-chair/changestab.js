@@ -3,11 +3,12 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { openOverlay } from "herdr";
+import { Drafts } from "./drafts.js";
 import { conflictTask } from "./handofftext.js";
 import { art, counted, emptyNote, field, fileLabel, heading, iconButton, textButton } from "./kit.js";
 import { abortMerge, finishMerge } from "./merge.js";
 import { readSides } from "./operation.js";
-import { commit } from "./repo.js";
+import { checkoutKey, commit, push } from "./repo.js";
 import { stage, unstage } from "./staging.js";
 
 const MAX_ROWS = 200;
@@ -18,16 +19,15 @@ export class ChangesTab {
   constructor(panel) {
     this.panel = panel;
     this.abandoning = false; // Whether Abort was pressed once.
-    this.drafts = new Map();
     this.message = InputState.new({ placeholder: "Commit message" });
     this.message.on("change", (_e, cx) => cx.notify());
     this.message.on("submit", (_e, cx) => this.commit(cx));
+    this.drafts = new Drafts(this.message);
   }
 
   /** Each checkout keeps its own unsent message. */
-  show(before, repo) {
-    if (before) this.drafts.set(before.root, this.message.value());
-    this.message.set_value(this.drafts.get(repo?.root) ?? "");
+  show(repo) {
+    this.drafts.show(repo && checkoutKey(repo));
   }
 
   /** What's typed in the message box. */
@@ -41,13 +41,17 @@ export class ChangesTab {
     return [...box, this.list(t, s)];
   }
 
-  commit(cx, after) {
+  /** Pushing after it is part of the same action, so it goes on if the person leaves in between. */
+  commit(cx, { thenPush = false } = {}) {
     const { panel } = this;
     const text = this.message.value().trim();
     if (!text || !panel.status?.staged.length || panel.merging) return;
-    panel.act(cx, "Committing", (repo) => commit(repo, text), (cx) => {
-      this.message.set_value("");
-      after?.(cx);
+    const { branch } = panel.status;
+    const sent = this.drafts.sending();
+    panel.act(cx, thenPush ? "Committing and pushing" : "Committing", async (repo) => {
+      await commit(repo, text);
+      sent();
+      if (thenPush) await push(repo, branch).catch((e) => { throw new Error(`Committed, but not pushed: ${e.message}`); });
     });
   }
 
@@ -68,7 +72,7 @@ export class ChangesTab {
     return v_flex().flex_none().px(8).pb(8).gap(6)
       .child(h_flex().child(field(t, "git-message", Input.new(this.message))))
       .children(s.staged.length ? [h_flex().gap(6).justify_end()
-        .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, (cx) => panel.push(cx)), { disabled })] : [])
+        .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, { thenPush: true }), { disabled })] : [])
         .child(textButton(t, "git-commit", s.staged.length === 1 ? "Commit 1 file" : `Commit ${s.staged.length} files`, (_e, cx) => this.commit(cx), { primary: true, disabled }))] : []);
   }
 

@@ -38,4 +38,8 @@ export default class CommandChair extends View {
   render(cx) {
     return this.role.render(cx);
   }
+
+  async close() {
+    this.role.close?.();
+  }
 }

@@ -17,12 +17,24 @@ function element() {
 
 export const [div, svg, image, h_flex, v_flex] = Array(5).fill(() => element());
 
-const state = () => {
-  let text = "";
-  return { on() {}, value: () => text, set_value: (value) => { text = value; } };
+const state = ({ value: text = "" } = {}) => {
+  const handlers = {};
+  return {
+    on(event, handler) { handlers[event] = handler; },
+    value: () => text,
+    set_value: (value) => { text = value; },
+    focus() {},
+    /** What a person's typing does. */
+    type(value, cx) {
+      text = value;
+      handlers.change?.(null, cx);
+    },
+  };
 };
 export const [InputState, TextareaState] = Array(2).fill({ new: state });
 export const [Input, Textarea] = Array(2).fill({ new: element });
+export const TextView = { markdown: element };
+export class View {}
 
 const all = (el) => (Array.isArray(el) ? el : [el, ...(el.kids ?? [])]).flatMap((kid) => (kid === el ? [el] : all(kid)));
 /** Every word in an element or a list of them. */

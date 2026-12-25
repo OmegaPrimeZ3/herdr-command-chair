@@ -8,6 +8,7 @@ import { issueKeyOf } from "./issuebranch.js";
 import { emptyNote, heading, notice, textButton } from "./kit.js";
 import { MessageFields } from "./messagefields.js";
 import { previewPr } from "./propose.js";
+import { checkoutKey } from "./repo.js";
 import { sourceFor } from "./trackers/index.js";
 
 export class PrForm {
@@ -18,19 +19,13 @@ export class PrForm {
     this.fields = new MessageFields("pr", "Title");
   }
 
-  show(cx, repo, status) {
-    this.written = null; // The message as filled in here, before the person edits it.
-    this.read(cx, repo, status);
-  }
-
-  /** After a refusal: shows what goes in now, keeping what the person wrote about this branch. */
+  /** After a refusal: shows what goes in now. */
   readAgain(cx) {
-    this.read(cx, this.repo, this.status);
+    this.show(cx, this.repo, this.status);
   }
 
-  read(cx, repo, status) {
+  show(cx, repo, status) {
     const turn = {};
-    const { branch } = status;
     Object.assign(this, { turn, repo, status, noun: forgeFor(repo).noun, commits: null, error: null });
     cx.spawn(async (cx) => {
       let fresh = { status, commits: null };
@@ -42,19 +37,15 @@ export class PrForm {
       }
       if (turn !== this.turn) return;
       Object.assign(this, { ...fresh, error });
-      if (fresh.commits && !(fresh.status.branch === branch && this.isEdited())) this.fill();
+      if (fresh.commits) this.fill();
       cx.notify();
     });
   }
 
-  isEdited() {
-    return this.written !== null && JSON.stringify(this.fields.value()) !== this.written;
-  }
-
+  /** Keeps what the person wrote about this branch before. */
   fill() {
-    const { branch } = this.status;
-    this.fields.set(prMessage(branch, this.commits, this.closes(this.repo, branch)));
-    this.written = JSON.stringify(this.fields.value());
+    const { branch, trunk } = this.status;
+    this.fields.show(JSON.stringify([checkoutKey(this.repo), branch, trunk.name]), prMessage(branch, this.commits, this.closes(this.repo, branch)));
   }
 
   /** The line that ties it to the branch's issue. A forge closes its own issues when this merges. */
@@ -70,7 +61,10 @@ export class PrForm {
 
   render(t, busy) {
     const { branch, trunk, staged, unstaged } = this.status;
-    const cancel = textButton(t, "pr-cancel", "Cancel", (_e, cx) => this.onCancel(cx), { quiet: true });
+    const cancel = textButton(t, "pr-cancel", "Cancel", (_e, cx) => {
+      if (this.commits) this.fields.drop();
+      this.onCancel(cx);
+    }, { quiet: true });
     const form = v_flex().id("pr-form").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
       .child(heading(t, `New ${this.noun}: ${branch} into ${trunk.name}`, cancel));
     if (this.error) return form.child(notice(t, this.error, "blocked"));

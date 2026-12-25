@@ -1,0 +1,467 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
+const at = (file) => new URL(file, import.meta.url).href;
+const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
+register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
+const { app, setShared, shared } = await import("./app-stub.js");
+const { byId } = await import("./gpui-stub.js");
+const mod = "../mods/command-chair/";
+const { GitPanel } = await import(`${mod}gitpanel.js`);
+const { IssuesPanel } = await import(`${mod}issuespanel.js`);
+const { PanelFrame } = await import(`${mod}panelframe.js`);
+const { MessageRole } = await import(`${mod}message.js`);
+const { TrackerSetup } = await import(`${mod}trackersetup.js`);
+const { collisions, readCollisions } = await import(`${mod}collisions.js`);
+const { findRepo, place } = await import(`${mod}repo.js`);
+const { github } = await import(`${mod}trackers/github.js`);
+const { saveSource } = await import(`${mod}trackers/index.js`);
+const { toggleDemo } = await import(`${mod}state.js`);
+const { isDemo } = await import(`${mod}demoswitch.js`);
+
+/** A `cx` whose timers run by hand. `settle()` waits for everything started. */
+function context() {
+  let tasks = [];
+  const cx = {
+    draws: 0, timers: [],
+    notify() { cx.draws += 1; },
+    spawn(work) { tasks.push(work(cx)); },
+    timer: { every: (_ms, work) => cx.timers.push(work) },
+    async settle() {
+      while (tasks.length) await Promise.all(tasks.splice(0));
+    },
+  };
+  return cx;
+}
+function gate() {
+  let open;
+  const opened = new Promise((resolve) => { open = resolve; });
+  return { opened, open };
+}
+async function until(what) {
+  for (let i = 0; !what(); i += 1) {
+    assert.ok(i < 1000, `Never happened: ${what}`);
+    await new Promise(setImmediate);
+  }
+}
+
+function folder(t) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  Object.assign(app, { agents: [], panes: [], spaces: [], focused: null, before: null, active: true, ran: [], saved: [], notices: [] });
+  return dir;
+}
+const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+
+/** A repository with one commit. With `remote` it's pushed to one, which isn't on any known host. */
+function makeRepo(dir, name, { remote = false } = {}) {
+  const root = join(dir, name);
+  run(dir, "init", "-q", "-b", "main", name);
+  for (const [key, value] of [["user.name", "t"], ["user.email", "t@example.com"], ["commit.gpgsign", "false"]]) run(root, "config", key, value);
+  writeFileSync(join(root, "a.txt"), "one\n");
+  run(root, "add", ".");
+  run(root, "commit", "-qm", "First");
+  if (remote) {
+    run(dir, "init", "-q", "--bare", "-b", "main", `${name}.git`);
+    run(root, "remote", "add", "origin", join(dir, `${name}.git`));
+    run(root, "push", "-qu", "origin", "main");
+  }
+  return { root, git: (...args) => run(root, ...args), found: () => findRepo({ tries: [root], on: null }) };
+}
+async function gitPanel(repo) {
+  const cx = context();
+  const panel = new GitPanel();
+  panel.init(cx);
+  const show = async (repo) => {
+    panel.show(repo);
+    if (repo) panel.tick(cx);
+    await cx.settle();
+  };
+  await show(repo);
+  return { cx, panel, show };
+}
+
+test("commit and push finishes after the person has left, and only what was sent is dropped", async (t) => {
+  const dir = folder(t);
+  const [a, b] = [makeRepo(dir, "a", { remote: true }), makeRepo(dir, "b")];
+  writeFileSync(join(a.root, "a.txt"), "two\n");
+  a.git("add", ".");
+  const { cx, panel, show } = await gitPanel(await a.found());
+  panel.changes.message.set_value("Second");
+  const wait = gate();
+  app.before = (line) => (line.includes("commit -m") ? wait.opened : null);
+  panel.changes.commit(cx, { thenPush: true });
+  panel.show(await b.found());
+  assert.equal(panel.busy, null, "another repository isn't held up");
+  panel.changes.message.set_value("For b");
+  wait.open();
+  await cx.settle();
+  assert.equal(a.git("log", "-1", "--format=%s", "origin/main"), "Second");
+  assert.equal(panel.changes.message.value(), "For b");
+  await show(await a.found());
+  assert.equal(panel.changes.message.value(), "");
+  assert.deepEqual(app.notices, []);
+});
+
+test("a failure elsewhere is reported by name, and its message is kept", async (t) => {
+  const dir = folder(t);
+  const [a, b] = [makeRepo(dir, "a"), makeRepo(dir, "b")];
+  const { cx, panel, show } = await gitPanel(await a.found());
+  panel.changes.message.set_value("Second");
+  const wait = gate();
+  panel.act(cx, "Committing", async () => {
+    await wait.opened;
+    throw new Error("The hook said no");
+  });
+  panel.show(await b.found());
+  wait.open();
+  await cx.settle();
+  assert.deepEqual(app.notices.map((n) => [n.title, n.body]), [["a: Committing didn't work", "The hook said no"]]);
+  assert.equal(panel.error, null);
+  await show(await a.found());
+  assert.equal(panel.changes.message.value(), "Second");
+});
+
+test("coming back to a repository finds its action still running", async (t) => {
+  const dir = folder(t);
+  const [a, b] = [makeRepo(dir, "a"), makeRepo(dir, "b")];
+  const { cx, panel } = await gitPanel(await a.found());
+  const wait = gate();
+  let second = false;
+  panel.act(cx, "Pushing", async () => {
+    await wait.opened;
+    throw new Error("Refused");
+  });
+  panel.show(await b.found());
+  panel.show(await a.found());
+  assert.equal(panel.busy, "Pushing");
+  panel.act(cx, "Pulling", async () => { second = true; });
+  panel.tick(cx); // Nothing has been read yet, so this isn't held up.
+  await until(() => panel.status);
+  wait.open();
+  await cx.settle();
+  assert.deepEqual([second, panel.busy, panel.error, app.notices], [false, null, "Refused", []]);
+});
+
+test("a kept pull request message is brought up to date with the commits", async (t) => {
+  const dir = folder(t);
+  const [a, b] = [makeRepo(dir, "a"), makeRepo(dir, "b")];
+  a.git("remote", "add", "origin", "https://github.com/some/thing.git");
+  a.git("switch", "-qc", "feat/x");
+  a.git("commit", "-q", "--allow-empty", "-m", "Add x");
+  const { cx, panel, show } = await gitPanel(await a.found());
+  const open = async () => {
+    panel.open(cx, "pr");
+    await cx.settle();
+  };
+  await open();
+  const { title, body } = panel.prForm.fields;
+  assert.deepEqual([title.value(), body.value()], ["Add x", "- Add x"]);
+  title.set_value("My words");
+  body.set_value("Why\n\n- Add x\n\nThanks");
+  await show(await b.found());
+  a.git("commit", "-q", "--allow-empty", "-m", "Fix x");
+  await show(await a.found());
+  await open();
+  assert.deepEqual([title.value(), body.value()], ["My words", "Why\n\n- Add x\n- Fix x\n\nThanks"]);
+  panel.prForm.fields.drop();
+  panel.close();
+  await open();
+  assert.deepEqual([title.value(), body.value()], ["X", "- Add x\n- Fix x"]);
+});
+
+test("a kept merge message is only for the same branch", async (t) => {
+  const dir = folder(t);
+  const [a, b] = [makeRepo(dir, "a"), makeRepo(dir, "b")];
+  for (const name of ["x", "y"]) {
+    a.git("switch", "-qc", name, "main");
+    a.git("commit", "-q", "--allow-empty", "-m", `Add ${name}`);
+  }
+  a.git("switch", "-q", "main");
+  const { cx, panel, show } = await gitPanel(await a.found());
+  const open = async (name) => {
+    panel.open(cx, "merge", name);
+    await cx.settle();
+  };
+  const { title } = panel.mergeForm.fields;
+  await open("x");
+  title.set_value("Bring in x");
+  await show(await b.found());
+  await show(await a.found());
+  await open("y");
+  assert.equal(title.value(), "Merge y into main");
+  await open("x");
+  assert.equal(title.value(), "Bring in x");
+});
+
+test("the Git panel reads only the status while nothing changes", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const a = makeRepo(folder(t), "a");
+  const { cx, panel } = await gitPanel(await a.found());
+  const tick = async (ms = 4000) => {
+    app.ran = [];
+    t.mock.timers.tick(ms);
+    panel.tick(cx);
+    await cx.settle();
+    return app.ran.length;
+  };
+  assert.equal(await tick(), 1);
+  let count = 0;
+  for (let i = 0; i < 15; i += 1) count += await tick();
+  assert.ok(count <= 23, `${count} in a minute`);
+
+  a.git("commit", "-q", "--allow-empty", "-m", "Second");
+  await tick();
+  assert.equal(panel.status.log[0].subject, "Second");
+  a.git("switch", "-qc", "x");
+  writeFileSync(join(a.root, "a.txt"), "x\n");
+  a.git("commit", "-qam", "x");
+  a.git("switch", "-q", "main");
+  writeFileSync(join(a.root, "a.txt"), "main\n");
+  a.git("commit", "-qam", "main");
+  assert.throws(() => a.git("merge", "x"));
+  await tick();
+  assert.match(panel.merging.message, /^Merge branch 'x'/);
+  a.git("merge", "--abort");
+  await tick();
+  assert.equal(panel.merging, null);
+
+  writeFileSync(join(a.root, "a.txt"), "aside\n");
+  panel.act(cx, "Stashing", async () => a.git("stash"));
+  await cx.settle();
+  assert.equal(panel.stashes.length, 1, "everything is read after an action");
+});
+
+/** The Issues panel on a repository whose tracker answers with `client`. */
+async function issuesPanel(t, repo, client = {}) {
+  t.mock.method(github, "client", () => ({ list: async () => [], read: async (id) => issue(id), ...client }));
+  const cx = context();
+  const panel = new IssuesPanel();
+  panel.init(cx);
+  panel.show(repo);
+  panel.tick(cx);
+  await cx.settle();
+  return { cx, panel };
+}
+const issue = (id) => ({ id, key: `#${id}`, title: `Issue ${id}`, labels: [], people: [], updated: "2026-01-01", open: true, author: "a", body: "", comments: [] });
+function onGithub(dir, name) {
+  const repo = makeRepo(dir, name);
+  repo.git("remote", "add", "origin", `https://github.com/some/${name}.git`);
+  return repo.found();
+}
+
+test("a new issue and a comment are kept per repository and issue", async (t) => {
+  const dir = folder(t);
+  const [a, b] = [await onGithub(dir, "a"), await onGithub(dir, "b")];
+  const { cx, panel } = await issuesPanel(t, a);
+  panel.open(cx, { view: "new" });
+  panel.title.set_value("Title");
+  panel.body.set_value("Body");
+  panel.open(cx, { view: "issue", id: 1 });
+  panel.reply.set_value("On 1");
+  panel.open(cx, { view: "issue", id: 2 });
+  assert.equal(panel.reply.value(), "");
+  panel.show(b);
+  assert.deepEqual([panel.title.value(), panel.body.value()], ["", ""]);
+  panel.open(cx, { view: "issue", id: 1 });
+  assert.equal(panel.reply.value(), "");
+  panel.show(a);
+  assert.deepEqual([panel.title.value(), panel.body.value()], ["Title", "Body"]);
+  panel.open(cx, { view: "issue", id: 1 });
+  assert.equal(panel.reply.value(), "On 1");
+  await cx.settle();
+});
+
+test("an issue action that ends late leaves other drafts and views alone", async (t) => {
+  const dir = folder(t);
+  const wait = gate();
+  const { cx, panel } = await issuesPanel(t, await onGithub(dir, "a"), { comment: () => wait.opened, create: () => wait.opened });
+  const press = (id) => byId(panel.render(), id).press(cx);
+  panel.open(cx, { view: "issue", id: 1 });
+  await cx.settle();
+  panel.reply.set_value("On 1");
+  press("issue-comment");
+  panel.open(cx, { view: "issue", id: 2 });
+  panel.reply.set_value("On 2");
+  await until(() => panel.issue?.id === 2); // Read while the comment is still being sent.
+  assert.equal(panel.busy, "Commenting");
+  wait.open();
+  await cx.settle();
+  assert.equal(panel.reply.value(), "On 2");
+  panel.open(cx, { view: "issue", id: 1 });
+  assert.equal(panel.reply.value(), "", "the one sent is gone");
+  await cx.settle();
+
+  panel.open(cx, { view: "new" });
+  panel.title.set_value("New");
+  press("issue-create");
+  panel.open(cx, { view: "issue", id: 2 });
+  await cx.settle();
+  assert.deepEqual([panel.at, panel.title.value()], [{ view: "issue", id: 2 }, ""]);
+  panel.open(cx, { view: "new" });
+  panel.title.set_value("Another");
+  press("issue-create");
+  await cx.settle();
+  assert.equal(panel.at.view, "list");
+});
+
+test("following a remote no tracker knows goes to the settings", async (t) => {
+  const repo = await makeRepo(folder(t), "a").found();
+  saveSource(repo, { tracker: github, config: { project: "some/a" } });
+  const { cx, panel } = await issuesPanel(t, repo);
+  assert.equal(panel.at.view, "list");
+  saveSource(repo, null);
+  panel.setup.onSaved(cx);
+  await cx.settle();
+  assert.deepEqual([panel.at.view, panel.readError], ["setup", null]);
+  panel.open(cx, { view: "list" });
+  assert.equal(panel.at.view, "setup");
+  panel.render();
+});
+
+test("a terminal in a dialog doesn't move the panels", async (t) => {
+  const dir = folder(t);
+  const [a, b] = [makeRepo(dir, "a"), makeRepo(dir, "b")];
+  const shown = [];
+  const cx = context();
+  app.panes = [{ pane: "p1", terminal: "t1", cwd: a.root }];
+  app.focused = { pane: "p1", terminal: "t1", cwd: a.root };
+  new PanelFrame("git", "Git", { init() {}, show: (repo) => shown.push(repo?.name), tick() {} }).init(cx);
+  await cx.settle();
+  app.focused = { pane: null, terminal: "t2", cwd: b.root };
+  assert.equal(place(), null);
+  cx.timers[0](cx);
+  await cx.settle();
+  assert.deepEqual(shown, ["a"]);
+  app.focused = { pane: null, terminal: null, cwd: b.root }; // A space without terminals.
+  cx.timers[0](cx);
+  await cx.settle();
+  assert.deepEqual(shown, ["a", "b"]);
+});
+
+test("a repository made after looking is found, while the window is active", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  const dir = folder(t);
+  mkdirSync(join(dir, "later"));
+  const cx = context();
+  app.panes = [{ pane: "p1", terminal: "t1", cwd: join(dir, "later") }];
+  app.focused = { pane: "p1", terminal: "t1", cwd: join(dir, "later") };
+  const frame = new PanelFrame("git", "Git", { init() {}, show() {}, tick() {} });
+  frame.init(cx);
+  await cx.settle();
+  const later = async (ms) => {
+    app.ran = [];
+    t.mock.timers.tick(ms);
+    cx.timers[0](cx);
+    await cx.settle();
+    return app.ran.length;
+  };
+  const { draws } = cx;
+  assert.equal(await later(9000), 0);
+  assert.ok(await later(1000) > 0);
+  assert.equal(cx.draws, draws, "nothing new, nothing drawn");
+  makeRepo(dir, "later");
+  app.active = false;
+  assert.equal(await later(10000), 0);
+  app.active = true;
+  await later(0);
+  assert.equal(frame.repo.name, "later");
+});
+
+test("starting the simulation twice keeps the person's log", async (t) => {
+  const dir = folder(t);
+  const before = process.env.HERDR_APP_HOME;
+  process.env.HERDR_APP_HOME = dir;
+  t.after(() => {
+    if (before === undefined) delete process.env.HERDR_APP_HOME;
+    else process.env.HERDR_APP_HOME = before;
+  });
+  const log = [{ id: "a", at: 1 }];
+  setShared("command-chair.log", log);
+  await Promise.all([toggleDemo(), toggleDemo()]);
+  assert.ok(isDemo());
+  await toggleDemo();
+  assert.deepEqual([isDemo(), shared("command-chair.log")], [false, log]);
+});
+
+test("the Keychain is asked every few seconds, never twice at once", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
+  folder(t);
+  const cx = context();
+  const setup = new TrackerSetup(() => {});
+  setup.show({ root: "/r", main: "/r", on: null, remote: { host: "gitlab.com", path: "some/a" } });
+  setup.choose([...setup.inputs.keys()].find((tracker) => tracker.id === "gitlab"));
+  const wait = gate();
+  app.before = () => wait.opened;
+  const asked = () => app.ran.filter((line) => line.startsWith("security")).length;
+  for (let i = 0; i < 10; i += 1) {
+    setup.tick(cx);
+    t.mock.timers.tick(1000);
+  }
+  assert.equal(asked(), 1);
+  wait.open();
+  await cx.settle();
+  for (let i = 0; i < 12; i += 1) {
+    setup.tick(cx);
+    await cx.settle();
+    t.mock.timers.tick(1000);
+  }
+  assert.equal(asked(), 4);
+});
+
+test("a message is saved now and then, and when the box closes", (t) => {
+  folder(t);
+  setShared("command-chair.draft", null);
+  app.saved = [];
+  app.props = { terminal: null, overlay: "o" };
+  const cx = context();
+  const box = new MessageRole();
+  box.init(cx);
+  for (const text of ["H", "He", "Hel"]) box.text.type(text, cx);
+  assert.deepEqual([app.saved.length, cx.draws], [0, 1]);
+  cx.timers[0](cx);
+  cx.timers[0](cx);
+  assert.deepEqual([app.saved.length, shared("command-chair.draft")], [1, "Hel"]);
+  box.text.type("Hello", cx);
+  box.close();
+  assert.equal(shared("command-chair.draft"), "Hello");
+});
+
+test("comparing worktrees takes few processes, however many there are", async (t) => {
+  const dir = folder(t);
+  const main = makeRepo(dir, "a");
+  const trees = Array.from({ length: 10 }, (_, i) => join(dir, `w${i}`));
+  trees.forEach((path, i) => main.git("worktree", "add", "-q", "-b", `w${i}`, path));
+  const work = (count) => {
+    app.agents = trees.slice(0, count).map((_, i) => ({ address: `t${i}`, status: "working" }));
+    app.panes = trees.slice(0, count).map((cwd, i) => ({ pane: `p${i}`, terminal: `t${i}`, cwd }));
+  };
+  const minute = async () => {
+    app.ran = [];
+    for (let i = 0; i < 6; i += 1) await readCollisions();
+    return app.ran.length;
+  };
+  work(2);
+  writeFileSync(join(trees[0], "new.txt"), "0");
+  run(trees[1], "commit", "-q", "--allow-empty", "-m", "Empty");
+  writeFileSync(join(trees[1], "new.txt"), "1");
+  run(trees[1], "add", ".");
+  run(trees[1], "commit", "-qm", "Add it");
+  await readCollisions();
+  assert.deepEqual(collisions(), [{ a: "t0", b: "t1", files: ["new.txt"] }]);
+  assert.equal(await minute(), 18);
+  main.git("merge", "-q", "w1"); // The trunk has it now, so only the other one changes it.
+  await readCollisions();
+  assert.deepEqual(collisions(), []);
+
+  work(10);
+  writeFileSync(join(trees[9], "new.txt"), "9");
+  await minute();
+  assert.deepEqual(collisions(), [{ a: "t0", b: "t9", files: ["new.txt"] }]);
+  assert.equal(await minute(), 30);
+});

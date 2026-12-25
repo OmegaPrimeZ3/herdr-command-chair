@@ -10,6 +10,7 @@ import { findRepo, nearbyRepos, pickRepo, place } from "./repo.js";
 import { panelShows } from "./state.js";
 
 const WATCH_MS = 1000;
+const LOOK_MS = 10000;
 
 export class PanelFrame {
   /** `id` is the panel's block in the layout. */
@@ -30,21 +31,31 @@ export class PanelFrame {
 
   watch(cx) {
     if (!panelShows(this.id)) return;
-    const at = place();
+    const at = place() ?? this.at;
+    if (!at) return;
     const key = JSON.stringify(at);
     if (key !== this.key) {
-      this.key = key;
+      Object.assign(this, { at, key });
       this.locate(at, key, cx);
-    } else if (this.repo && win()?.active !== false) { // Someone looking elsewhere can wait for news.
+    } else if (win()?.active === false) {
+      return; // Someone looking elsewhere can wait for news.
+    } else if (this.repo) {
       this.panel.tick(cx);
+    } else if (this.lookedAt && Date.now() - this.lookedAt >= LOOK_MS) {
+      this.locate(at, key, cx); // There may be one by now.
     }
   }
 
   locate(at, key, cx) {
+    this.lookedAt = null; // Until it has finished looking.
     cx.spawn(async (cx) => {
-      const repo = await findRepo(at);
+      const repo = await findRepo(at).catch(() => null);
       const nearby = repo ? [] : await nearbyRepos(at).catch(() => []);
       if (key !== this.key) return; // The person moved on meanwhile.
+      this.lookedAt = Date.now();
+      const found = JSON.stringify([repo, nearby, at.picked]);
+      if (found === this.found) return;
+      this.found = found;
       const moved = repo?.root !== this.repo?.root || repo?.on !== this.repo?.on;
       this.nearby = nearby;
       this.picked = at.picked;

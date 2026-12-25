@@ -9,17 +9,38 @@ import { deliver, listed, missed, summary, whyNot } from "./messaging.js";
 import { currentFleet } from "./state.js";
 
 const DRAFT = "command-chair.draft";
+const SAVE_MS = 1000; // Saving redraws every pane, so not on each key.
 
 export class MessageRole {
-  init() {
+  init(cx) {
     const { terminal } = props();
     const opened = currentFleet().find((b) => b.id === terminal);
     this.ticked = new Set(opened && !whyNot(opened) ? [terminal] : []);
     this.results = [];
     this.sendingTo = null; // The ids being sent to.
-    this.text = TextareaState.new({ placeholder: "Message", value: shared(DRAFT) ?? "", rows: 4 });
-    this.text.on("change", () => setShared(DRAFT, this.text.value()));
+    this.saved = shared(DRAFT) ?? "";
+    this.text = TextareaState.new({ placeholder: "Message", value: this.saved, rows: 4 });
+    this.empty = !this.saved.trim();
+    this.text.on("change", (_e, cx) => {
+      const empty = !this.text.value().trim();
+      if (empty === this.empty) return;
+      this.empty = empty; // Only the Send button depends on it.
+      cx.notify();
+    });
     this.text.focus();
+    cx.timer.every(SAVE_MS, () => this.save());
+  }
+
+  save() {
+    const text = this.text.value();
+    if (text === this.saved) return;
+    this.saved = text;
+    setShared(DRAFT, text);
+  }
+
+  /** Keeps the last characters typed. */
+  close() {
+    this.save();
   }
 
   toggle(id, cx) {
@@ -28,6 +49,7 @@ export class MessageRole {
   }
 
   send(to, cx) {
+    this.save();
     const text = this.text.value();
     this.sendingTo = new Set(to.map((b) => b.id));
     this.results = [];
@@ -38,6 +60,7 @@ export class MessageRole {
       for (const { body, error } of this.results) if (error === null) this.ticked.delete(body.id);
       // Anything typed since hasn't been sent to anyone.
       if (!missed(this.results).length && this.text.value() === text) {
+        this.saved = text; // So closing doesn't save it again.
         setShared(DRAFT, null);
         closeOverlay(props().overlay);
       }
