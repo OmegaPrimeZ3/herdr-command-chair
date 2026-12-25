@@ -33,7 +33,7 @@ export function selectedAgent() {
   return agents().find((a) => a.address === at) ?? null;
 }
 
-function refuseInDemo() {
+export function refuseInDemo() {
   if (isDemo()) throw new Error("The simulation doesn't start or message real agents.");
 }
 

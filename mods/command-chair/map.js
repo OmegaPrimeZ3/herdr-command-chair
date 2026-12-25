@@ -10,10 +10,11 @@ import { collisions, readCollisions } from "./collisions.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
+import { runPending } from "./launcher.js";
 import { MapKeys } from "./mapkeys.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
-  currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
+  currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openLaunch, openMessage, openReply,
   openSpace, record, splitEvenly, startFitting, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
@@ -64,6 +65,7 @@ export class MapRole {
       const [first] = waiting(currentFleet());
       if (first) openReply(first);
     }
+    if (name === "launch") openLaunch();
     if (name === "message") openMessage(focusedId(currentFleet()));
     if (name === "half") splitEvenly();
     if (name === "fit" && this.size) startFitting(fitHeight(currentSpaces(), currentFleet(), this.size.w));
@@ -83,6 +85,7 @@ export class MapRole {
   }
 
   watch(cx) {
+    runPending(cx);
     const fleet = currentFleet();
     this.fit(fleet);
     // With the terminals away, the keyboard has nowhere better to be.

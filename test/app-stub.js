@@ -31,19 +31,22 @@ export const focused = () => app.focused;
 export const props = () => app.props;
 export const window = () => ({ active: app.active });
 export const notify = (notice) => { app.notices.push(notice); };
-export const home = () => "/home/nobody";
+export const home = () => app.launch?.home ?? "/home/nobody";
 export const checking = () => false;
 export const closeOverlay = () => {};
 export const layout = () => ({});
 export const terminals = () => [];
 export const theme = () => ({});
 export const settings = () => ({});
-export const knownAgents = async () => [{ installed: true, run: ["agent"] }];
-export const run = (command, args) => { app.started.push([command, args]); };
-export const hc = async (args) => {
+const unused = () => { throw new Error("Not in tests."); };
+/** A test can put its own in place in `app.launch`. */
+const own = (name, usual) => (...args) => (app.launch?.[name] ?? usual)(...args);
+export const knownAgents = own("knownAgents", async () => [{ installed: true, run: ["agent"] }]);
+export const run = own("run", (command, args) => { app.started.push([command, args]); });
+export const hc = own("hc", async (args) => {
   if (app.sendFails) return { code: 1, stdout: "", stderr: app.sendFails };
   app.sent.push(args.slice(2));
   return { code: 0, stdout: "", stderr: "" };
-};
-const unused = () => { throw new Error("Not in tests."); };
-export { unused as nextCommand, unused as openOverlay, unused as watchFolder };
+});
+export const openOverlay = own("openOverlay", unused);
+export { unused as nextCommand, unused as watchFolder };

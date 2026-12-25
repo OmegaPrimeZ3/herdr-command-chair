@@ -20,6 +20,12 @@ The map expanded, with `command-chair.expand`:
   an error, who finished and who exited meanwhile. Click a line to go there.
 - **Answer from the map.** Click a red beacon, or the alert in the title bar, and that agent's
   live terminal opens over whatever you're doing. It closes once the agent has its answer.
+- **Start an agent** with the circled plus in the title bar. Search installed agents and
+  `hc` templates, enter a task, and choose a new tab here or a new space with its own
+  worktree. The branch takes its name from the task, such as `task/fix-login`, with a
+  number if needed. It starts from the same base and gets the same setup as an issue
+  worktree. Templates start independently with their instructions followed by your task.
+  The box remembers your choices and keeps the draft until you start.
 - **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
   says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
@@ -58,6 +64,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
+| `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
 | `command-chair.message` | Opens the message box with the selected agent ticked |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
@@ -317,9 +324,11 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
 | `startplan.js` | Which issues can start now, and what to say about it. Pure |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
-| `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
+| `worktrees.js`, `issuebranch.js` | Worktrees for tasks and issues, and issue branch names |
 | `worktreeoverview.js`, `worktreestate.js` | The list of worktrees; reading how each stands |
 | `worktreemodel.js` | Telling merged branches from new ones; the order of worktrees. Pure |
+| `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
+| `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
