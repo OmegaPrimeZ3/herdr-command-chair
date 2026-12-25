@@ -1,10 +1,11 @@
 // What an agent is told about an issue. Pure.
 
-export function taskFor(tracker, issue, { command, brief }) {
+export function taskFor(tracker, issue, { command, brief, branch }) {
   const read = command ? `Read it first with: ${command}`
     : brief ? `Read it first: a copy is in ${brief}. The original is ${issue.url}`
       : `Read it first: ${issue.url}`;
-  return `Work on ${tracker} issue ${issue.key}. ${read}`;
+  const place = branch ? `You are in a worktree made for it, on its branch ${branch}: commit there. ` : "";
+  return `Work on ${tracker} issue ${issue.key}. ${place}${read}`;
 }
 
 export function briefText(tracker, issue) {

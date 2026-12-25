@@ -1,9 +1,10 @@
-// Handing an issue to an agent: started on it in a new tab, or told about it.
+// Handing an issue to an agent: started on it in its own worktree, or told about it.
 // An issue's words are other people's, so the agent is never sent them as its
 // orders. It's told how to read the issue, or where a copy of it is.
 
-import { agents, appHome, exec, focused, hc, knownAgents, readTextFile, run, writeTextFile } from "herdr";
+import { agents, appHome, exec, focused, hc, knownAgents, readTextFile, writeTextFile } from "herdr";
 import { briefText, taskFor } from "./handofftext.js";
+import { newSpace, worktreeFor } from "./worktrees.js";
 
 /** Trackers no command line reads get a copy of the issue in a file. */
 async function writeBrief(tracker, issue) {
@@ -14,11 +15,11 @@ async function writeBrief(tracker, issue) {
   return path;
 }
 
-async function taskOf({ tracker, config }, repo, issue) {
+async function taskOf({ tracker, config }, repo, issue, branch) {
   const command = tracker.command?.(config, issue.id);
   // The copy is on this computer, so an agent elsewhere gets only the address.
   const brief = command || repo.on ? null : await writeBrief(tracker, issue);
-  return taskFor(tracker.name, issue, { command, brief });
+  return taskFor(tracker.name, issue, { command, brief, branch });
 }
 
 export function selectedAgent() {
@@ -26,12 +27,13 @@ export function selectedAgent() {
   return agents().find((a) => a.address === at) ?? null;
 }
 
-/** A new tab with the agent picked most often, in this repository. */
+/** A new space on the issue's worktree, with the agent picked most often. */
 export async function startAgent(source, repo, issue) {
   const agent = (await knownAgents({ on: repo.on })).find((a) => a.installed);
   if (!agent) throw new Error("No coding agent is installed.");
-  const task = await taskOf(source, repo, issue);
-  run("tab.new", { name: `${issue.key} ${issue.title}`.slice(0, 40), folder: repo.root, argv: agent.run, task });
+  const { path, branch } = await worktreeFor(repo, issue);
+  const task = await taskOf(source, repo, issue, branch);
+  newSpace(path, repo.on, { tab: `${issue.key} ${issue.title}`.slice(0, 40), argv: agent.run, task });
 }
 
 export async function sendToAgent(agent, source, repo, issue) {

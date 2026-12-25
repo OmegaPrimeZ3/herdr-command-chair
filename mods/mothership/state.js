@@ -1,7 +1,7 @@
 // What every role reads (the fleet, spaces, switches) and the actions they
 // share. The only module that knows whether the simulation is running.
 
-import { agents, focused, layout, run, setShared, shared, spaces, terminals } from "herdr";
+import { agents, focused, layout, openOverlay, panes, run, setShared, shared, spaces, terminals } from "herdr";
 import { buildFleet } from "./fleet.js";
 import { demoFleet, demoSpaces } from "./demo.js";
 
@@ -16,7 +16,7 @@ export const motionOn = () => shared("mothership.motion") !== false;
 export const toggleMotion = () => setShared("mothership.motion", !motionOn());
 
 export function currentFleet() {
-  return isDemo() ? demoFleet(demoStep(), Date.now()) : buildFleet(agents(), terminals());
+  return isDemo() ? demoFleet(demoStep(), Date.now()) : buildFleet(agents(), terminals(), panes());
 }
 
 export function currentSpaces() {
@@ -107,6 +107,27 @@ export function openBody(body) {
   else run("terminal.peek", { terminal: body.id });
 }
 
+/** A waiting agent's live terminal over whatever is showing, to answer it there. */
+export function openReply(body) {
+  if (isDemo()) return;
+  openOverlay({
+    kind: "dialog", width: 720, height: 400,
+    layout: {
+      type: "column",
+      children: [
+        { type: "block", size: { px: 40 }, content: { mod: "mothership", props: { role: "reply", terminal: body.id } } },
+        { type: "block", content: { terminal: body.id } },
+      ],
+    },
+  });
+}
+
 export function openSpace(space) {
   if (!isDemo()) run("space.select", { id: space.id });
+}
+
+/** Shows a space's terminals, even from the expanded map. */
+export function goToSpace(space) {
+  if (isExpanded()) toggleExpanded();
+  openSpace(space);
 }

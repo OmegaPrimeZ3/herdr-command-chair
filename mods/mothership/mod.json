@@ -3,6 +3,7 @@
   "title": "Mothership",
   "palette": [
     { "title": "Mothership: expand or shrink the map", "command": "mothership.expand", "group": "Mothership", "words": "map full screen agents" },
+    { "title": "Mothership: answer the agent that has waited longest", "command": "mothership.reply", "group": "Mothership", "words": "blocked permission question respond" },
     { "title": "Mothership: show or hide Git", "command": "mothership.git", "group": "Mothership", "words": "branch commit push pull diff" },
     { "title": "Mothership: show or hide issues", "command": "mothership.issues", "group": "Mothership", "words": "github tickets tracker" },
     { "title": "Mothership: turn motion on or off", "command": "mothership.motion", "group": "Mothership", "words": "animation cpu battery" },

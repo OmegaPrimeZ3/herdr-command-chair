@@ -3,9 +3,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { openOverlay, run, spaces, theme, window as win } from "herdr";
-import { countByStatus } from "./fleet.js";
+import { countByStatus, waiting } from "./fleet.js";
 import { art, dot, iconButton, own, statusColor } from "./kit.js";
-import { currentFleet, panelShows, isExpanded, motionOn, openBody, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
+import { currentFleet, panelShows, isExpanded, motionOn, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
 
 export class BarRole {
   render() {
@@ -61,10 +61,10 @@ export class BarRole {
       .child(div().truncate().child(tab.name));
   }
 
-  /** Takes you to the agent that has waited longest. */
+  /** Opens the agent that has waited longest, to answer it. */
   alert(t, fleet) {
-    const waiting = fleet.filter((b) => b.status === "blocked").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
-    if (waiting.length === 0) return [];
+    const asking = waiting(fleet);
+    if (asking.length === 0) return [];
     const button = own(h_flex())
       .id("mothership-alert")
       .flex_none()
@@ -80,9 +80,9 @@ export class BarRole {
       .font_semibold()
       .text_color(t.blocked)
       .hover((s) => s.bg(t.hover))
-      .on_click(() => openBody(waiting[0]))
+      .on_click(() => openReply(asking[0]))
       .child(dot(t.blocked))
-      .child(waiting.length === 1 ? "1 agent needs you" : `${waiting.length} agents need you`);
+      .child(asking.length === 1 ? "1 agent needs you" : `${asking.length} agents need you`);
     return [button];
   }
 

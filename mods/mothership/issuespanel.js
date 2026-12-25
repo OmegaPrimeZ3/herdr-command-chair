@@ -8,8 +8,10 @@ import { elapsed } from "./fleet.js";
 import { selectedAgent, sendToAgent, startAgent } from "./handoff.js";
 import { MONO, art, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
+import { goToSpace } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
 import { TrackerSetup } from "./trackersetup.js";
+import { issueWorktrees, removeWorktree, spaceAt } from "./worktrees.js";
 
 const READ_MS = 60000;
 
@@ -30,8 +32,11 @@ export class IssuesPanel extends RepoPanel {
   }
 
   show(repo) {
+    // Another worktree of the same repository has the same issues: keep the view and drafts.
+    if (repo && repo.main === this.repo?.main && repo.on === this.repo.on) return;
     super.show(repo);
     this.issues = null;
+    this.worktrees = [];
     this.source = repo && sourceFor(repo);
     this.go({ view: repo && !this.source ? "setup" : "list" });
     this.title.set_value("");
@@ -58,9 +63,12 @@ export class IssuesPanel extends RepoPanel {
     const { at, mine, source } = this;
     if (at.view === "setup") this.setup.tick(cx);
     if (!["list", "issue"].includes(at.view)) return;
-    this.refresh(cx, READ_MS, async () => {
+    this.refresh(cx, READ_MS, async (repo) => {
       const client = await clientFor(source);
-      return at.view === "issue" ? { issue: await client.read(at.id) } : { issues: await client.list(mine) };
+      const worktrees = await issueWorktrees(repo);
+      return at.view === "issue"
+        ? { worktrees, issue: await client.read(at.id) }
+        : { worktrees, issues: await client.list(mine) };
     });
   }
 
@@ -77,6 +85,10 @@ export class IssuesPanel extends RepoPanel {
       .child(this.toolbar(t))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .child(views[this.at.view]());
+  }
+
+  worktreeOf(issue) {
+    return this.worktrees.find((w) => w.key === issue.key);
   }
 
   toolbar(t) {
@@ -113,7 +125,7 @@ export class IssuesPanel extends RepoPanel {
             v_flex().flex_1().min_w(0).gap(2)
               .child(div().truncate().text_size(12).text_color(t.foreground).child(issue.title))
               .child(div().truncate().text_size(11).text_color(t.dim)
-                .child([...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ") || "No labels")),
+                .child([...(this.worktreeOf(issue) ? ["Has a worktree"] : []), ...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ") || "No labels")),
           )
           .child(div().flex_none().pt(1).text_size(11).text_color(t.dim).child(elapsed(Date.parse(issue.updated), Date.now())))));
   }
@@ -124,6 +136,8 @@ export class IssuesPanel extends RepoPanel {
     const { source } = this;
     const { open } = issue;
     const agent = selectedAgent();
+    const worktree = this.worktreeOf(issue);
+    const space = worktree && spaceAt(worktree.path, this.repo.on);
     const prose = (id, author, text) => v_flex().gap(4)
       .child(div().text_size(11).text_color(t.dim).child(author))
       .child(div().text_size(12).text_color(t.muted).child(TextView.markdown(id, text || "No description.").raw_html(false).selectable(true)));
@@ -136,13 +150,16 @@ export class IssuesPanel extends RepoPanel {
       )
       .child(
         h_flex().flex_wrap().gap(6)
-          .child(textButton(t, "issue-start", "Start an agent", (_e, cx) =>
-            this.act(cx, "Starting", (repo) => startAgent(source, repo, issue)), { primary: true }))
+          .child(space
+            ? textButton(t, "issue-go", "Go to its worktree", () => goToSpace(space), { primary: true })
+            : textButton(t, "issue-start", "Start an agent", (_e, cx) =>
+              this.act(cx, "Starting", (repo) => startAgent(source, repo, issue)), { primary: true }))
           .children(agent ? [textButton(t, "issue-send", "Send to selected agent", (_e, cx) =>
             this.act(cx, "Sending", (repo) => sendToAgent(agent, source, repo, issue)))] : [])
           .child(textButton(t, "issue-web", `Open in ${source.tracker.name}`, (_e, cx) => cx.open_url(issue.url)))
           .child(textButton(t, "issue-state", open ? "Close issue" : "Reopen issue", (_e, cx) =>
-            this.change(cx, open ? "Closing" : "Reopening", (client) => client.setOpen(issue.id, !open)))),
+            this.change(cx, open ? "Closing" : "Reopening", (client) => client.setOpen(issue.id, !open))))
+          .children(worktree ? [textButton(t, "issue-worktree-remove", "Remove worktree…", () => removeWorktree(worktree.path, this.repo.on))] : []),
       )
       .child(prose("issue-body", issue.author, issue.body))
       .children(issue.comments.map((c, i) => prose(`issue-comment-${i}`, c.author, c.body)))

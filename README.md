@@ -16,12 +16,13 @@ The map expanded, with `mothership.expand`:
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
-- **An alert in the title bar** takes you to the agent that has waited longest.
+- **Answer from the map.** Click a red body, or the alert in the title bar, and that agent's
+  live terminal opens over whatever you're doing. It closes once the agent has its answer.
 - **Git beside the terminals.** Stage, commit, switch or create a branch, fetch, pull and
   push, read any diff, and see the branch's pull request with its checks.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
-  on one, or send it to the selected agent.
-- **Click a body** to go to its terminal. A helper without a pane opens as a peek.
+  on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
+- **Click any other body** to go to its terminal. A helper without a pane opens as a peek.
 
 ## Needs
 
@@ -50,6 +51,7 @@ These are in the title bar and the command palette (search "Mothership"):
 | Command | What it does |
 |---|---|
 | `mothership.expand` | Fills the window with the map, or brings the terminals back |
+| `mothership.reply` | Opens the agent that has waited longest, to answer it |
 | `mothership.git` | Shows or hides Git |
 | `mothership.issues` | Shows or hides issues |
 | `mothership.motion` | Turns animation off or on |
@@ -72,8 +74,24 @@ to both and is kept for the space. Click its name to pick another.
 - "Open a pull request" opens GitHub's form; you send it from there.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/mothership/issues`.
-- A started agent works in the repository's own folder. For a separate checkout, make a
-  worktree from Herdr's + menu first and start it from there.
+
+### One worktree per issue
+
+**Start an agent** makes a worktree and a branch named `issue/<key>/<title>`, and opens a
+space there with the agent you pick most often. Agents on different issues don't touch each
+other's files or yours.
+
+- The branch starts from the remote's default branch, fetched then. Commits you haven't
+  pushed aren't in it. Without an `origin` remote, it starts from the main checkout's commit.
+- Starting again on the same issue goes back to its worktree. If you removed the worktree,
+  its branch is still there and is checked out again.
+- The branch name is the only link between an issue and its agent. An agent that switches
+  branches loses its issue key on the map.
+- **Remove worktree** opens Herdr's own dialog, which warns about uncommitted changes. The
+  branch stays.
+- Worktrees go in `~/.herdr/worktrees/<repository>`, or the folder set in Herdr's
+  `settings.json` under `worktrees`. Files Git ignores, such as `.env` or `node_modules`,
+  aren't copied.
 
 ### Choosing a tracker
 
@@ -126,9 +144,11 @@ npm run art    # redraws mods/mothership/art from tools/build-art.mjs
 | `trackersetup.js` | The tracker settings |
 | `handoff.js`, `handofftext.js` | Giving an issue to an agent |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
+| `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
+| `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
 | `kit.js` | Shared drawing pieces |
 | `demo.js` | The simulation's script |
 
-The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `security` and `bash`. It reaches the
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `security` and `bash`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose.

@@ -22,6 +22,7 @@ const CAST = [
   ["migrator", "db migrator", 1, "lead-2", CLAUDE, "Writing a migration", " w w w w w d d d d"],
   ["lead-3", "API reference", 2, null, CLAUDE, "", "i i i i w w w w d d"],
 ];
+const ISSUES = { "lead-1": "#128", "lead-2": "#131" };
 const WORDS = { w: "working", b: "blocked", d: "done", i: "idle" };
 const FRAMES = 10;
 
@@ -48,6 +49,7 @@ export function demoFleet(step, now) {
       since: now - (frame + 1) * 60000,
       activity: status === "working" ? activity : status === "blocked" ? "Asking for permission" : "",
       program,
+      issue: ISSUES[id] ?? null,
       space: SPACES[space].id,
       parent: parent && `demo-${parent}`,
       root: `demo-${parent ?? id}`,

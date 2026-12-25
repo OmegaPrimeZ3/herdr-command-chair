@@ -37,6 +37,16 @@ function readChange(status, entry) {
   if (unstaged !== ".") status.unstaged.push({ path, mark: unstaged });
 }
 
+/** `git worktree list --porcelain` as [{ path, branch }], without ones whose folder is gone. */
+export function parseWorktrees(text) {
+  return text.split("\n\n").flatMap((block) => {
+    const lines = block.split("\n");
+    const after = (word) => lines.find((l) => l.startsWith(`${word} `))?.slice(word.length + 1);
+    if (!after("worktree") || lines.some((l) => l.startsWith("prunable"))) return [];
+    return [{ path: after("worktree"), branch: after("branch")?.replace("refs/heads/", "") ?? null }];
+  });
+}
+
 export const LOG_FORMAT = "%h%x1f%ct%x1f%s";
 
 export function parseLog(text) {

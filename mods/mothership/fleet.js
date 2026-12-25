@@ -1,6 +1,8 @@
 // The fleet: which agents exist, who launched whom, and what changed.
 // Pure functions with no Herdr imports, so `npm test` can run them in Node.
 
+import { issueKeyOf } from "./issuebranch.js";
+
 const STATUSES = new Set(["working", "blocked", "done", "idle"]);
 const RUNNING = new Set(["working", "blocked"]);
 
@@ -9,7 +11,7 @@ function statusOf(word) {
   return STATUSES.has(word) ? word : "unknown";
 }
 
-function fromAgent(a, terminal) {
+function fromAgent(a, terminal, pane) {
   return {
     id: a.address,
     name: a.pane_name || a.title || a.program?.name || a.address,
@@ -18,6 +20,7 @@ function fromAgent(a, terminal) {
     activity: terminal?.report?.msg ?? "",
     program: a.program ?? null,
     space: a.space,
+    issue: issueKeyOf(pane?.branch),
     parent: terminal?.parent ?? null,
     hasPane: true,
   };
@@ -32,6 +35,7 @@ function fromHelper(t, parent) {
     activity: t.report?.msg ?? "",
     program: t.program ?? null,
     space: parent.space,
+    issue: null,
     parent: parent.id,
     hasPane: false,
   };
@@ -41,9 +45,9 @@ function fromHelper(t, parent) {
  * Every agent as a body, parents before their helpers. A body's `root` is the
  * lead at the top of its chain and `depth` its distance from it.
  */
-export function buildFleet(agents, terminals) {
+export function buildFleet(agents, terminals, panes = []) {
   const byAddress = new Map(terminals.map((t) => [t.address, t]));
-  const found = new Map(agents.map((a) => [a.address, fromAgent(a, byAddress.get(a.address))]));
+  const found = new Map(agents.map((a) => [a.address, fromAgent(a, byAddress.get(a.address), panes.find((p) => p.terminal === a.address))]));
 
   // Helpers have no pane, so only terminals() lists them. Repeat until no
   // terminal is adopted, since a helper can come before its parent.
@@ -106,6 +110,11 @@ export function tripFor({ kind, body }) {
   if (kind === "launch") return { from: body.parent, to: body.id };
   const returned = kind === "finish" || (kind === "leave" && (RUNNING.has(body.status) || body.status === "unknown"));
   return returned ? { from: body.id, to: body.parent } : null;
+}
+
+/** Agents that need an answer, the longest wait first. */
+export function waiting(fleet) {
+  return fleet.filter((b) => b.status === "blocked").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
 }
 
 export function countByStatus(fleet) {

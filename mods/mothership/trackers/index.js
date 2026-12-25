@@ -27,7 +27,7 @@ const SAVED = "mothership.trackers";
 
 const byId = (id) => TRACKERS.find((t) => t.id === id);
 const saved = () => shared(SAVED) ?? {};
-const repoKey = (repo) => JSON.stringify([repo.on, repo.root]);
+const repoKey = (repo) => JSON.stringify([repo.on, repo.main]);
 
 /** { tracker, config, chosen } for a repository, or null when none is set up. */
 export function sourceFor(repo) {

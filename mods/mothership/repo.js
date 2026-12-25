@@ -3,7 +3,7 @@
 import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
 import { LOG_FORMAT, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
 
-const NETWORK_MS = 120000;
+export const NETWORK_MS = 120000;
 const LOG_COUNT = 12;
 // Reads leave the index alone, so they never get in the way of an agent's git.
 const READ = ["--no-optional-locks"];
@@ -33,14 +33,18 @@ export function place() {
   };
 }
 
-/** The first of `tries` inside a repository, or null. */
+/**
+ * The first of `tries` inside a repository, or null. `root` is the checkout there
+ * and `main` the repository's first one: they differ in a worktree.
+ */
 export async function findRepo({ tries, on }) {
   for (const cwd of tries) {
-    const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
+    const top = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on }).catch(() => null);
     if (top?.code !== 0) continue;
-    const root = top.stdout.replace(/\r?\n$/, "");
+    const [root, common] = top.stdout.split(/\r?\n/);
+    const main = common.endsWith("/.git") ? common.slice(0, -"/.git".length) : root;
     const origin = await exec("git", ["remote", "get-url", "origin"], { cwd: root, on });
-    return { root, on, name: root.split("/").pop(), remote: origin.code === 0 ? parseRemote(origin.stdout) : null };
+    return { root, main, on, name: main.split("/").pop(), remote: origin.code === 0 ? parseRemote(origin.stdout) : null };
   }
   return null;
 }
@@ -54,7 +58,7 @@ export async function nearbyRepos({ folders, on }) {
   return found.stdout.split("\n").filter(Boolean).map((p) => p.replace(/\/\.git$/, "")).sort();
 }
 
-const git = (repo, args, timeout) => must("git", ["--literal-pathspecs", ...args], { cwd: repo.root, on: repo.on, timeout });
+export const git = (repo, args, timeout) => must("git", ["--literal-pathspecs", ...args], { cwd: repo.root, on: repo.on, timeout });
 
 export async function readRepo(repo) {
   const status = parseStatus(await git(repo, [...READ, "status", "--porcelain=v2", "--branch", "-z", "--no-renames", "--untracked-files=all"]));

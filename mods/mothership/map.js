@@ -7,10 +7,10 @@ import { v_flex } from "gpui-base";
 import { nextCommand, settings, theme } from "herdr";
 import { chart } from "./chart.js";
 import { STEP_MS } from "./demo.js";
-import { diffFleet, tripFor } from "./fleet.js";
+import { diffFleet, tripFor, waiting } from "./fleet.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
-  clearLog, currentFleet, currentSpaces, demoStep, focusedId, isDemo, motionOn, openBody, openSpace,
+  clearLog, currentFleet, currentSpaces, demoStep, focusedId, isDemo, motionOn, openBody, openReply, openSpace,
   record, setDemoStep, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
@@ -39,6 +39,10 @@ export class MapRole {
 
   command(name) {
     if (name === "expand") toggleExpanded();
+    if (name === "reply") {
+      const [first] = waiting(currentFleet());
+      if (first) openReply(first);
+    }
     if (name === "motion") toggleMotion();
     if (name === "git" || name === "issues") togglePanel(name);
     if (name === "demo") {
@@ -184,7 +188,8 @@ export class MapRole {
       .hover((s) => s.bg("#14213df2"))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        openBody(b);
+        if (b.status === "blocked") openReply(b);
+        else openBody(b);
       })
       .child(programIcon(b.program, r * 0.95, color));
 
@@ -209,6 +214,9 @@ export class MapRole {
       .w(width)
       .items_center()
       .child(div().max_w(width).truncate().text_size(b.depth ? 11 : 13).font_semibold().text_color(t.foreground).child(b.name))
+      .children(b.issue
+        ? [div().max_w(width).truncate().text_size(11).font_family(MONO).text_color(t.accent).child(b.issue)]
+        : [])
       .children(!b.depth && b.activity
         ? [div().max_w(width).truncate().text_size(11).text_color(statusColor(t, b.status)).child(b.activity)]
         : []);
