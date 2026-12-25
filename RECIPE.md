@@ -74,7 +74,7 @@ issue can go from "to do" to "merged" without leaving the window.
   even if another view was left open.
 - Type into an agent only through `hc send`, never forced.
 - An issue's or a reviewer's words aren't given to an agent as its orders. It's told where to read them.
-- Not tested on Linux and Windows. Trackers other than GitHub need macOS for their tokens.
+- Where `window().buttons` is true the bar has to draw them. Not tested on Linux and Windows. Trackers other than GitHub need macOS for their tokens.
 
 ## Done when
 

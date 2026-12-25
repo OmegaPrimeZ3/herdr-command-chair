@@ -52,7 +52,17 @@ export class BarRole {
       .child(iconButton("command-chair-expand", art(isExpanded() ? "shrink" : "expand"),
         isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded))
       .child(iconButton("command-chair-settings", art("gear"), "Settings", false, () => openSettings()))
-      .child(iconButton("command-chair-help", art("help"), "Commands and keys", false, openKeys));
+      .child(iconButton("command-chair-help", art("help"), "Commands and keys", false, openKeys))
+      .children(w.buttons ? [this.windowButtons(w)] : []);
+  }
+
+  /** Where the system draws none, as on Linux and Windows. The pictures are Herdr's own. */
+  windowButtons({ maximized }) {
+    const button = (id, picture, hint) => iconButton(`command-chair-window-${id}`, `mods/tabs/win-${picture}.svg`, hint, false, () => run(`window.${id}`), 16);
+    return h_flex().flex_none().gap(4).items_center()
+      .child(button("minimize", "min", "Minimize"))
+      .child(button("maximize", maximized ? "restore" : "max", maximized ? "Restore" : "Maximize"))
+      .child(button("close", "close", "Close"));
   }
 
   /** What's above the terminals: one of four, the shown one lit. */

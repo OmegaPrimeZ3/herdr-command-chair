@@ -632,8 +632,8 @@ and in Shortcut the first done state.
 - GitLab names one thing at a time that blocks a merge request, so another can follow it.
 - Herdr reports who launched a helper, but not messages between agents, so the map
   doesn't show messages.
-- The title bar leaves room for the macOS window buttons. It draws none of its own, so
-  Linux and Windows have no minimize, maximize or close buttons in this layout.
+- It's made and used on macOS. On Linux and Windows the title bar draws the window's buttons, but nobody
+  has tried the layout there yet: please open an issue if something is off.
 - Animation costs a little CPU: about 1% of a core on the author's Mac, with an agent and
   three helpers working. Everything else in the window takes about 11%.
 
