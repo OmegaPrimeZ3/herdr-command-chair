@@ -131,8 +131,8 @@ export function agentOn(repo, branch) {
 }
 
 /** Whether that agent's folder is this checkout's, not a repository of its own inside it. */
-async function worksIn(repo, { address }) {
-  const { cwd } = panes().find((p) => p.terminal === address);
+export async function worksIn(repo, { address }, cwd = panes().find((p) => p.terminal === address)?.cwd) {
+  if (!cwd) return false;
   const top = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on: repo.on }).catch(() => null);
   return top?.code === 0 && top.stdout.replace(/\r?\n$/, "") === repo.root;
 }

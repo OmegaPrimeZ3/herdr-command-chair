@@ -116,6 +116,19 @@ export function textButton(t, id, label, onClick, { primary, quiet, active, disa
   return disabled ? button : button.cursor_pointer().hover((s) => (primary ? s.opacity(0.88) : s.bg(t.hover))).on_click(onClick);
 }
 
+/** A quiet button for the end of a statusLine(). */
+export const lineButton = (t, id, label, onClick, options) =>
+  textButton(t, id, label, onClick, { quiet: true, ...options }).h(24).px(7).text_size(11);
+
+/** One line under the branch in Git: how something stands, and what can be done about it. */
+export function statusLine(color, text, { dotColor = color, tooltip, buttons = [] } = {}) {
+  const words = div().flex_1().min_w(0).truncate().pl(6).text_color(color).text_size(12).child(text);
+  return h_flex().flex_none().h(26).pl(16).pr(8).mb(4).items_center().gap(2)
+    .child(dot(dotColor, 6))
+    .child(tooltip ? words.tooltip(tooltip) : words)
+    .children(buttons);
+}
+
 export function checkbox(t, id, label, on, onClick, { disabled } = {}) {
   const box = h_flex().id(id).flex_none().px(4).gap(8).items_center().text_size(12).text_color(disabled ? t.dim : t.muted)
     .child(div().flex_none().size(14).flex().items_center().justify_center().rounded(4).border(1).border_color(on ? t.accent : t.input)

@@ -7,6 +7,7 @@
 //   suggest(remote)   its settings for a remote it recognizes, else null
 //   clean(config)     the settings tidied up; throws what's wrong with them
 //   token(config)     { account, page }: the token it needs, or null
+//   idForKey(config, key) optional, issue id for a branch key or null. Defaults to #number
 //   client(config, token)
 //     list(mine, words)  open issues, latest change first; only those matching `words`, if any
 //     read(id)        one issue, with author, body and comments

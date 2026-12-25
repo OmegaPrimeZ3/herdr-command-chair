@@ -10,6 +10,7 @@ import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, programIcon, statusCo
 import { clock } from "./logbook.js";
 import { shownView } from "./stage.js";
 import { currentFleet, openBody } from "./state.js";
+import { openSummary } from "./summary.js";
 import { timelineLog } from "./timelinelog.js";
 import { duration, rows, sentence, summary, ticks } from "./timelinemodel.js";
 
@@ -91,6 +92,7 @@ export class TimelineRole {
       .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child("Timeline"))
       .children(isDemo() ? [div().flex_none().mr(8).px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11).font_family(MONO)
         .text_color(t.solid_foreground ?? t.background).child("Simulation")] : [])
+      .child(textButton(t, "timeline-summary", "Summary", openSummary))
       .children(RANGES.map((range) => textButton(t, `timeline-range-${range.id}`, range.label,
         (_e, cx) => this.pick(range, cx), { quiet: true, active: range === this.range })));
   }

@@ -4,6 +4,9 @@
 //   noun, mark                    what it calls one, and what goes before its number
 //   closes(repo, source)          whether "Closes #12" in one closes that source's issue. Optional
 //   ready(repo)                   throws what's missing, such as a token, to create or merge one
+//   requests(repo, since)         optional, open when since is null, otherwise merged since
+//                                 that ISO date. { cut, items: [{ number, title, url, branch,
+//                                 head, mergeHash, merged (milliseconds or null) }] }, no forks
 //   branchPr(repo, branch)        the branch's latest pull request, or null. Never one from a
 //                                 fork, whose branch only has the same name
 //   createPr(repo, { branch, base, title, body })

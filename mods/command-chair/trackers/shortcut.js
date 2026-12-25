@@ -10,6 +10,7 @@ export const shortcut = {
   name: "Shortcut",
   markup: "Markdown",
   limit: LIMIT,
+  idForKey: (_config, key) => /^sc-(\d+)$/.exec(key)?.[1] ?? null,
   fields: [
     { key: "filter", label: "Only stories matching", placeholder: "e.g. team:payments", optional: true },
     { key: "workflow", label: "Workflow for new stories", placeholder: "The first one", optional: true },

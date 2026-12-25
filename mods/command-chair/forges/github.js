@@ -105,6 +105,15 @@ export const github = {
   mark: "#",
   closes: (_repo, { tracker }) => tracker.id === "github",
   ready: async () => {}, // `gh` says itself when it isn't logged in.
+  async requests(repo, since) {
+    const state = since ? ["--state", "merged", "--search", `merged:>=${since}`] : ["--state", "open"];
+    const fields = "number,title,url,headRefName,headRefOid,mergeCommit,mergedAt,isCrossRepository";
+    const all = await ghJson(["pr", "list", "--repo", repo.remote.path, ...state, "--limit", "100", "--json", fields]);
+    return { cut: all.length === 100, items: all.filter((p) => !p.isCrossRepository).map((p) => ({
+      number: p.number, title: p.title, url: p.url, branch: p.headRefName, head: p.headRefOid,
+      mergeHash: p.mergeCommit?.oid, merged: since ? Date.parse(p.mergedAt) : null,
+    })) };
+  },
   async branchPr(repo, branch) {
     const at = ["--repo", repo.remote.path];
     // Those of forks have the same `--head`, so there can be many before the repository's own.

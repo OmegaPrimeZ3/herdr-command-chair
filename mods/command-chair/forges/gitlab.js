@@ -138,6 +138,15 @@ export const gitlab = {
   mark: "!",
   closes: ({ remote }, { tracker: { id }, config }) => id === tracker.id && nameOnly(config.host) === remote.host,
   ready: connectToWrite,
+  async requests(repo, since) {
+    const { call } = await connect(repo);
+    const state = since ? { state: "merged", updated_after: since } : { state: "opened" };
+    const all = await call("GET", `/merge_requests?${query({ ...state, order_by: "updated_at", sort: "desc", per_page: 100 })}`);
+    return { cut: all.length === 100, items: all.filter((m) => m.source_project_id === m.target_project_id).map((m) => ({
+      number: m.iid, title: m.title, url: m.web_url, branch: m.source_branch, head: m.sha,
+      mergeHash: m.merge_commit_sha ?? m.squash_commit_sha, merged: since ? Date.parse(m.merged_at) : null,
+    })) };
+  },
   async branchPr(repo, branch) {
     const { call, token } = await connect(repo);
     const latest = `/merge_requests?${query({ source_branch: branch, state: "all", order_by: "created_at", sort: "desc", per_page: 100 })}`;
