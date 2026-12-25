@@ -8,6 +8,7 @@ import { GitPanel } from "./gitpanel.js";
 import { IssuesPanel } from "./issuespanel.js";
 import { LogRole } from "./log.js";
 import { MapRole } from "./map.js";
+import { MessageRole } from "./message.js";
 import { PanelFrame } from "./panelframe.js";
 import { ReplyRole } from "./reply.js";
 import { RosterRole } from "./roster.js";
@@ -20,6 +21,7 @@ const ROLES = {
   issues: () => new PanelFrame("issues", "Issues", new IssuesPanel()),
   log: () => new LogRole(),
   map: () => new MapRole(),
+  message: () => new MessageRole(),
   reply: () => new ReplyRole(),
   roster: () => new RosterRole(),
   vitals: () => new VitalsRole(),

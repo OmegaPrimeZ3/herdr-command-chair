@@ -6,8 +6,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { setAgentOrder, theme } from "herdr";
 import { isDemo } from "./demoswitch.js";
 import { byUrgency, elapsed } from "./fleet.js";
-import { MONO, STATUS_LABEL, dot, emptyNote, panel, statusColor } from "./kit.js";
-import { currentFleet, currentSpaces, focusedId, openBody, openSpace } from "./state.js";
+import { MONO, STATUS_LABEL, art, dot, emptyNote, iconButton, panel, statusColor } from "./kit.js";
+import { currentFleet, currentSpaces, focusedId, openBody, openMessage, openSpace } from "./state.js";
 
 const CLOCK_MS = 30000;
 
@@ -54,7 +54,7 @@ export class RosterRole {
       .id(`command-chair-row-${b.id}`)
       .flex_none()
       .pl(12 + Math.min(b.depth, 3) * 14)
-      .pr(12)
+      .pr(6)
       .py(5)
       .gap(9)
       .items_center()
@@ -69,6 +69,10 @@ export class RosterRole {
           .child(div().truncate().text_size(11).text_color(b.status === "blocked" ? t.blocked : t.dim)
             .child(b.activity || STATUS_LABEL[b.status])),
       )
-      .child(div().flex_none().text_size(11).font_family(MONO).text_color(t.dim).child(elapsed(b.since, Date.now())));
+      .child(div().flex_none().text_size(11).font_family(MONO).text_color(t.dim).child(elapsed(b.since, Date.now())))
+      .children(b.inside ? [] : [iconButton(`command-chair-message-${b.id}`, art("message"), "Message this agent", false, (_e, cx) => {
+        cx.stop_propagation();
+        openMessage(b.id);
+      }, 13)]);
   }
 }

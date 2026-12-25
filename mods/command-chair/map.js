@@ -12,8 +12,8 @@ import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
-  currentFleet, currentSpaces, fitMap, focusedId, motionOn, openBody, openReply, openSpace,
-  record, refitMap, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
+  currentFleet, currentSpaces, fitMap, focusedId, motionOn, openBody, openMessage, openReply,
+  openSpace, record, refitMap, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
 const WATCH_MS = 300;
@@ -57,6 +57,7 @@ export class MapRole {
       const [first] = waiting(currentFleet());
       if (first) openReply(first);
     }
+    if (name === "message") openMessage(focusedId(currentFleet()));
     if (name === "fit") refitMap();
     if (name === "motion") toggleMotion();
     if (name === "git" || name === "issues") togglePanel(name);
@@ -232,6 +233,10 @@ export class MapRole {
         cx.stop_propagation();
         if (b.status === "blocked") openReply(b);
         else openBody(b);
+      })
+      .on_mouse_down("right", (_e, cx) => {
+        cx.stop_propagation();
+        openMessage(b.terminal);
       })
       .child(programIcon(b.program, r * 0.95, color));
 

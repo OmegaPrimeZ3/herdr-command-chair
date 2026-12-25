@@ -20,18 +20,18 @@ export class ReplyRole {
   }
 
   watch() {
-    const { terminal, overlay } = props();
-    if (currentFleet().find((b) => b.id === terminal)?.status === "blocked") this.answeredAt = null;
+    const { body, overlay } = props();
+    if (currentFleet().find((b) => b.id === body)?.status === "blocked") this.answeredAt = null;
     else if (!this.answeredAt) this.answeredAt = Date.now();
     else if (Date.now() - this.answeredAt >= SETTLE_MS) closeOverlay(overlay);
   }
 
   render() {
     const t = theme();
-    const { terminal, overlay } = props();
+    const { body, overlay } = props();
     const fleet = currentFleet();
-    const b = fleet.find((x) => x.id === terminal);
-    const others = waiting(fleet).filter((x) => x.id !== terminal);
+    const b = fleet.find((x) => x.id === body);
+    const others = waiting(fleet).filter((x) => x.id !== body);
     const leaveFor = (go) => () => {
       closeOverlay(overlay);
       go();
