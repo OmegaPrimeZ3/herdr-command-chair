@@ -10,6 +10,7 @@ export const app = {
   sent: [], // What was typed at agents, as [address, text].
   sendFails: null, // What `hc send` says, to refuse.
   started: [], // What run() was asked to do.
+  gh: null, // (args) => what `gh` answers, as { code, stdout, stderr }.
   before: null, // (line) => a promise to wait for before that program runs.
 };
 export async function exec(command, args, options) {
@@ -18,7 +19,7 @@ export async function exec(command, args, options) {
   await app.before?.(line);
   if (command === "hc") return hc(args); // Never the real one: it types at live agents.
   if (command === "security") return { code: 44, stdout: "", stderr: "" }; // Never the real Keychain.
-  if (command === "gh") return { code: 1, stdout: "", stderr: "no gh in tests" };
+  if (command === "gh") return app.gh?.(args, options) ?? { code: 1, stdout: "", stderr: "no gh in tests" };
   return stub.exec(command, args, options);
 }
 export const setShared = (key, value) => {
@@ -34,7 +35,7 @@ export const window = () => ({ active: app.active, visible: app.visible });
 export const notify = (notice) => { app.notices.push(notice); };
 export const home = () => app.launch?.home ?? "/home/nobody";
 export const checking = () => app.checking;
-export const closeOverlay = (id) => { app.closed?.push(id); };
+export const closeOverlay = (id) => { app.closed?.push(id); app.launch?.closeOverlay?.(id); };
 export const keys = () => app.keys ?? [];
 export const layout = () => app.layout;
 export const terminals = () => app.terminals ?? [];

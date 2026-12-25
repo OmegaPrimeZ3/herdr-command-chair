@@ -7,7 +7,9 @@ import { CHECK_SETTINGS, agentCheck, checkFor, requestCheck, settingsFor, snapsh
 import { isDemo } from "./demoswitch.js";
 import { agentOn, send } from "./handoff.js";
 import { MONO, art, checkbox, field, iconButton, lineButton, statusLine, textButton } from "./kit.js";
-import { saveSetting } from "./reposettings.js";
+import { runFor } from "./pipelineruns.js";
+import { readSetting, saveSetting } from "./reposettings.js";
+import { openSettings } from "./state.js";
 
 export class CheckSetup {
   constructor() {
@@ -21,7 +23,18 @@ export class CheckSetup {
     const { command, auto } = settingsFor(repo);
     this.input.set_value(command);
     this.auto = auto;
+    this.stored = { command, auto };
     this.saved = false;
+  }
+
+  draft() {
+    const typed = { command: this.input.value(), auto: this.auto };
+    return typed.command === this.stored.command && typed.auto === this.stored.auto ? null : typed;
+  }
+
+  restore({ command, auto }) {
+    this.input.set_value(command);
+    this.auto = auto;
   }
 
   changed(cx) {
@@ -32,13 +45,13 @@ export class CheckSetup {
   save(cx) {
     const command = this.input.value().trim();
     saveSetting(CHECK_SETTINGS, this.repo, { command, auto: this.auto });
+    this.stored = { command: this.input.value(), auto: this.auto };
     this.saved = true;
     cx.notify();
   }
 
   render(t) {
-    const box = v_flex().px(12).pb(12).gap(8)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Checks"));
+    const box = v_flex().flex_none().px(12).pb(12).gap(8);
     const note = (s) => div().text_size(12).text_color(t.dim).child(s);
     if (this.repo.on) return box.child(note("Open a checkout on this computer to run checks."));
     return box.child(note(isDemo() ? "Simulated. No command will run." : "Runs on this computer, even if you quit the app. Use only trusted code."))
@@ -63,11 +76,26 @@ export function checkMark(t, b, motion) {
   return [mark.child(motion ? beam.spin(1500) : beam)];
 }
 
+const DISMISSED = "command-chair.checks-dismissed";
+
+/** Where there's no command: a quiet way to set one, until it's dismissed for the repository. */
+function setUpRows(t, repo) {
+  if (readSetting(DISMISSED, repo)) return [];
+  return [statusLine(t.dim, "No checks set up", { buttons: [
+    lineButton(t, "checks-set-up", "Set up checks", () => openSettings("checks", repo)),
+    lineButton(t, "checks-set-up-dismiss", "✕", (_e, cx) => {
+      saveSetting(DISMISSED, repo, true);
+      cx.notify();
+    }).tooltip("Don't offer this for this repository"),
+  ] })];
+}
+
 export function checkRows(t, panel, s) {
   const { repo } = panel;
   const r = checkFor(repo);
   const { command } = settingsFor(repo);
-  if (repo.on || (!command && !active(r))) return [];
+  if (repo.on) return [];
+  if (!command && !active(r)) return setUpRows(t, repo);
   const shown = r && r.command !== command && !active(r) ? null : r;
   const tone = color(t, shown);
   const small = (id, label, go, options) => lineButton(t, id, label, go, options);
@@ -79,7 +107,8 @@ export function checkRows(t, panel, s) {
   const output = small("checks-output", "Output", () => openOverlay({
     mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8, props: { role: "checks", run: r },
   }));
-  if (r.result !== "failed" || r.old || r.code == null) return [row(output, run)];
+  // The pipeline asks by itself.
+  if (r.result !== "failed" || r.old || r.code == null || (!isDemo() && runFor({ root: repo.root })?.state === "going")) return [row(output, run)];
   const askRow = (go, options) => h_flex().flex_none().pl(14).pb(6).child(small("checks-ask", "Ask its agent to fix", go, options));
   if (isDemo()) return [row(output, run), askRow(() => requestCheck(repo, s.branch, false, true))];
   const agent = agentOn(repo, s.branch);

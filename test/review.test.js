@@ -394,3 +394,25 @@ test("two started at the same moment don't overwrite each other's launch", async
   r.made.push(reviewFor(r.repo).folder);
   assert.equal(app.started.length, 1);
 });
+
+test("the simulation's reviews don't push out real ones", async (t) => {
+  const r = await repository(t);
+  const real = Array.from({ length: 20 }, (_, i) => ({ id: `r${i}`, checkout: `c${i}`, state: "done", at: i }));
+  setShared("command-chair.reviews", real);
+  setShared("command-chair.demo", 0);
+  t.after(() => ["command-chair.demo", "command-chair.demo-reviews", "command-chair.reviews"].forEach((key) => setShared(key, null)));
+  await startReview({ repo: r.repo, branch: "feat/x", choice, what: "branch", look: "", space: "s" });
+  assert.equal(reviewFor(r.repo).demo, true);
+  setShared("command-chair.demo", null);
+  assert.equal(reviewFor(r.repo), null);
+  assert.deepEqual(shared("command-chair.reviews"), real);
+});
+
+test("leaving the simulation while its review is being readied starts nothing real", async (t) => {
+  const r = await repository(t);
+  setShared("command-chair.demo", 0);
+  t.after(() => setShared("command-chair.demo", null));
+  const started = startReview({ repo: r.repo, branch: "feat/x", choice, what: "branch", look: "", space: "s" });
+  setShared("command-chair.demo", null);
+  assert.equal(await started, null);
+});

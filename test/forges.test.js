@@ -328,3 +328,21 @@ test("gitlab: says when discussions were left out", async (t) => {
   assert.equal(cut, "The first 500 discussions were looked at. Open the page for the rest.");
   assert.equal(calls.length, 5);
 });
+
+test("gitlab: lists what names the person as reviewer, and gives a diff of the listed commit only", async (t) => {
+  keychain(t, { "gitlab:gitlab.com": "tok" });
+  const calls = serve(t, {
+    "GET /api/v4/user": [200, { username: "me" }],
+    [`GET ${AT}/merge_requests`]: [200, [{ iid: 9, title: "T", author: { username: "sam" }, web_url: "https://gitlab.com/g/s/r/-/merge_requests/9", created_at: "2026-01-01T00:00:00Z", draft: false, target_branch: "main", sha: "abc" }]],
+    [`GET ${AT}/merge_requests/9/raw_diffs`]: [200, "diff"],
+    [`GET ${AT}/merge_requests/9`]: [200, mr()],
+  });
+  const [waiting] = await gitlab.waiting(onGitlab);
+  assert.deepEqual([waiting.number, waiting.author, waiting.head, waiting.checks, waiting.additions], [9, "sam", "abc", null, null]);
+  assert.equal(calls.find((c) => c.at === `GET ${AT}/merge_requests`).query.reviewer_username, "me");
+  assert.equal(calls.find((c) => c.at === `GET ${AT}/merge_requests`).query.per_page, "51");
+  assert.equal(waiting.createdAt, "2026-01-01T00:00:00Z");
+  await gitlab.prDiff(onGitlab, { number: 9, head: "abc" });
+  await assert.rejects(gitlab.prDiff(onGitlab, { number: 9, head: "old" }), /new commits/);
+  assert.equal(gitlab.sendReview, undefined);
+});

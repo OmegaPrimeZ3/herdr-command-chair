@@ -78,6 +78,7 @@ export async function toggleDemo() {
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
   setShared("command-chair.demo-checks", []);
+  setShared("command-chair.demo-reviews", []);
   setShared(DEMO_RUN, null);
   setDemoStep(0);
 }
@@ -206,8 +207,13 @@ export function openKeys() {
   openOverlay({ mod: "command-chair", kind: "dialog", width: 620, height: 520, props: { role: "keys" } });
 }
 
-export function openLooks() {
-  openOverlay({ mod: "command-chair", kind: "dialog", width: 560, height: 300, props: { role: "looks" } });
+/** Settings at a section, about `repo`, else the repository Git and Issues show. */
+export function openSettings(section, repo) {
+  openOverlay({
+    // Modal, so a stray click doesn't close it over something typed.
+    mod: "command-chair", kind: "dialog", modal: true, width: 720, height: 560,
+    props: { role: "settings", section, repo, where: repo ? null : place() },
+  });
 }
 
 function dialogPlace(space) {

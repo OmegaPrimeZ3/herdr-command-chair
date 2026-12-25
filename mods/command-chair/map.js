@@ -106,6 +106,7 @@ export class MapRole {
     runPending(cx);
     const fleet = currentFleet();
     this.fit(fleet);
+    this.welcome.watch(cx, fleet);
     timelineLog.watch(cx, fleet, Date.now());
     const hidden = shownView() !== "map"; // Another view is in its place.
     if (!hidden) for (const name of takeAsked()) this.command(name);

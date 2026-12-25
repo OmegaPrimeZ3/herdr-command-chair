@@ -12,7 +12,7 @@ import { isDemo } from "./demoswitch.js";
 import { Forecast } from "./forecast.js";
 import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
-import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
+import { issueAgents, openIssue, startAgent, startedOn, writersOn } from "./handoff.js";
 import { noteIssues } from "./known.js";
 import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, lineButton, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
@@ -24,7 +24,7 @@ import { ordinal } from "./queuemodel.js";
 import { repoKey } from "./repo.js";
 import { RepoFinder } from "./repofinder.js";
 import { boardShown } from "./stage.js";
-import { currentFleet, openBody, openReply, openWorktree, showIssue } from "./state.js";
+import { currentFleet, openBody, openReply, openSettings, openWorktree, showIssue } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
 import { issueWorktrees, removeWorktree } from "./worktrees.js";
 
@@ -123,7 +123,7 @@ export class BoardRole extends RepoPanel {
   agents() {
     const fleet = currentFleet();
     if (isDemo()) return fleet.filter((b) => b.issue).map((b) => ({ ...b, key: b.issue }));
-    return this.trees.flatMap((tree) => agentsOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
+    return this.trees.flatMap((tree) => writersOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
       const body = fleet.find((b) => b.id === address);
       return body ? [{ ...body, tree: tree.path }] : [];
     }));
@@ -207,7 +207,8 @@ export class BoardRole extends RepoPanel {
       .children(queue.paused && queue.items.length ? [notice(t, "Queue paused. Press Resume in To do to start again.")] : [])
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(this.prs.problem ? [notice(t, `Can't read ${forgeFor(this.repo)?.noun ?? "pull request"}s. ${this.prs.problem}`)] : [])
-      .children(this.source ? [] : [notice(t, "No tracker is set up. Open Issues to choose one.")])
+      .children(this.source ? [] : [notice(t, "No tracker is set up."), h_flex().flex_none().px(8).pb(6)
+        .child(textButton(t, "board-set-up", "Set up a tracker", () => openSettings("tracker", this.repo)))])
       .child(columns
         ? div().id("board-columns").flex().flex_row().flex_1().min_h(0).gap(8).px(8).pb(8).overflow_x_scrollbar()
           .children(columns.map((column) => this.column(t, column, queue)))

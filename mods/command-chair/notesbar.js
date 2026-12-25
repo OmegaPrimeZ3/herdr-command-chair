@@ -40,12 +40,9 @@ export class NotesBar {
   /** Call with each new read of the diff, as parseDiff()'s files. */
   async read(files) {
     const first = this.rows === undefined;
-    const { branch } = await readStatus(this.repo);
-    // The diff shown leaves out most of each file, where a line's twin may be.
-    const whole = readRows(parseDiff(linesOf(await readDiff(this.repo, this.what, WHOLE))));
+    const rows = readRows(files);
     // All at once: notes of one branch beside the name of another would be sent to its agent.
-    Object.assign(this, { branch, twins: twins(whole), rows: readRows(files) });
-    this.key = { checkout: checkoutKey(this.repo), what: diffKey(this.what, this.branch) };
+    Object.assign(this, await this.around(rows), { rows });
     this.refresh();
     const typing = first && typed().find((e) => sameDiff(e.key, this.key));
     if (typing) {
@@ -53,6 +50,14 @@ export class NotesBar {
       this.input.set_value(typing.text);
       this.dirty = this.isDirty();
     }
+  }
+
+  /** What tells the comments on this diff apart, and which of its lines read like another. */
+  async around() {
+    const { branch } = await readStatus(this.repo);
+    // The diff shown leaves out most of each file, where a line's twin may be.
+    const whole = readRows(parseDiff(linesOf(await readDiff(this.repo, this.what, WHOLE))));
+    return { branch, twins: twins(whole), key: { checkout: checkoutKey(this.repo), what: diffKey(this.what, branch) } };
   }
 
   /** Finds where the kept notes are in what's on screen. */
@@ -111,7 +116,7 @@ export class NotesBar {
     const comment = this.input.value().trim();
     let elsewhere = null;
     if (key && comment) {
-      const id = note.id ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+      const id = note.id ?? newId();
       const all = shared(KEPT) ?? [];
       const kept = { ...note, ...key, id, comment };
       this.said = refusal(all, kept);
@@ -135,6 +140,24 @@ export class NotesBar {
     cx.notify();
   }
 
+  /** Keeps a comment written elsewhere, unless the same one is there. Returns why it can't be, or null. */
+  add(note) {
+    const all = shared(KEPT) ?? [];
+    if (all.some((n) => sameDiff(n, this.key) && spotOf(n) === spotOf(note) && n.comment === note.comment)) return null;
+    const kept = { ...note, ...this.key, id: newId() };
+    const problem = refusal(all, kept);
+    if (!problem) setShared(KEPT, keepNote(all, kept));
+    this.refresh();
+    return problem;
+  }
+
+  /** Drops those in `items`, as sent. One changed since hasn't been. */
+  drop(items) {
+    const sent = new Map(items.map((s) => [s.note.id, s.note.comment]));
+    setShared(KEPT, (shared(KEPT) ?? []).filter((n) => sent.get(n.id) !== n.comment));
+    this.refresh();
+  }
+
   remove(id, cx) {
     setShared(KEPT, (shared(KEPT) ?? []).filter((n) => n.id !== id));
     if (this.draft?.id === id) return this.cancel(cx);
@@ -149,9 +172,7 @@ export class NotesBar {
     this.run(cx, async () => {
       try {
         await sendNotes(this.repo, this.what, this.branch, items.map(({ note, line }) => ({ note, line })));
-        // One changed while this was sending hasn't been sent.
-        const sent = new Map(items.map((s) => [s.note.id, s.note.comment]));
-        setShared(KEPT, (shared(KEPT) ?? []).filter((n) => sent.get(n.id) !== n.comment));
+        this.drop(items);
         this.said = "Sent.";
       } finally {
         this.sending = false;
@@ -182,7 +203,7 @@ export class NotesBar {
       .child(v_flex().id("diffnotes-list").flex_1().min_h(0).overflow_y_scrollbar().py(4).children(this.shown.map((s) => this.row(t, s))))
       .children(this.draft ? [this.box(t)] : [])
       .children(said)
-      .children(this.shown.length ? [this.sendRow(t, busy)] : [])];
+      .children(this.shown.length ? this.sendRows(t, busy) : [])];
   }
 
   row(t, shownNote) {
@@ -210,14 +231,15 @@ export class NotesBar {
       .child(textButton(t, "diffnote-cancel", "Cancel", (_e, cx) => this.cancel(cx), { quiet: true }));
   }
 
-  sendRow(t, busy) {
+  sendRows(t, busy) {
     const count = this.shown.length;
     const whom = agentOn(this.repo, this.branch) ? "its agent" : "a new agent";
     const label = this.sending ? "Sending…" : `Send ${count} comment${count === 1 ? "" : "s"} to ${whom}`;
-    return h_flex().flex_none().px(8).py(6).justify_end()
-      .child(textButton(t, "diffnotes-send", label, (_e, cx) => this.send(cx), { primary: true, disabled: busy || this.isDirty() }));
+    return [h_flex().flex_none().px(8).py(6).justify_end()
+      .child(textButton(t, "diffnotes-send", label, (_e, cx) => this.send(cx), { primary: true, disabled: busy || this.isDirty() }))];
   }
 }
 
+const newId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const typed = () => shared(TYPING) ?? [];
 const sameDiff = (a, b) => a.checkout === b.checkout && a.what === b.what;

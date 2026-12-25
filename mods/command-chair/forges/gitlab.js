@@ -3,8 +3,9 @@
 
 import { cleanLog } from "../feedbackmodel.js";
 import { failedChecks } from "../prmodel.js";
+import { MAX_WAITING } from "../prreviewmodel.js";
 import { gitlab as tracker, projectApi } from "../trackers/gitlab.js";
-import { query } from "../trackers/http.js";
+import { api, query } from "../trackers/http.js";
 import { gitlabHosts } from "../trackers/index.js";
 import { readToken } from "../trackers/secrets.js";
 
@@ -23,7 +24,7 @@ async function connect({ remote }) {
 
 async function connectToWrite(repo) {
   const api = await connect(repo);
-  if (!api.token) throw new Error(`This needs a GitLab token. Press the sliders in Issues, choose GitLab and save one for ${api.host}. Nothing was sent.`);
+  if (!api.token) throw new Error(`This needs a GitLab token. Open Settings, then Issues and tracker, choose GitLab and save one for ${api.host}. Nothing was sent.`);
   return api;
 }
 
@@ -182,6 +183,23 @@ export const gitlab = {
       comments: all.filter(isOpen).map((discussion) => commentOf(repo, pr, discussion)),
       checks: failedChecks(pr).map((check) => failedCheck(repo, check)),
     };
+  },
+  // GitLab's list says neither the size nor the checks, and reviews aren't sent from here.
+  async waiting(repo) {
+    const { host, token, call } = await connect(repo);
+    if (!token) return null; // Without one nothing says who the person is.
+    const me = await api("GitLab", `https://${host}/api/v4`, { Authorization: `Bearer ${token}` })("GET", "/user");
+    const asked = { state: "opened", reviewer_username: me.username, order_by: "updated_at", per_page: MAX_WAITING + 1 };
+    return (await call("GET", `/merge_requests?${query(asked)}`)).map((mr) => ({
+      number: mr.iid, title: mr.title, author: mr.author.username, url: mr.web_url, createdAt: mr.created_at,
+      additions: null, deletions: null, checks: null, draft: mr.draft, head: mr.sha, base: null, baseRef: mr.target_branch,
+    }));
+  },
+  async prDiff(repo, { number, head }) {
+    const { call } = await connect(repo);
+    const text = await call("GET", `/merge_requests/${number}/raw_diffs`, undefined, String);
+    if ((await call("GET", `/merge_requests/${number}`)).sha !== head) throw new Error("It has new commits. Close this and open it again.");
+    return text ?? "";
   },
   async checkLog(repo, { id }) {
     const { call } = await connect(repo);

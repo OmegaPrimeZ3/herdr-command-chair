@@ -1,5 +1,5 @@
 // What the pipeline shows: the line about a run with what can be done to it,
-// its settings beside the checks', and the note where agents are started.
+// its section in Settings, and the note where agents are started.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -71,9 +71,18 @@ export class PipelineSetup {
   show(repo) {
     this.repo = repo;
     this.value = pipelineSettings(repo);
+    this.stored = this.value;
     this.choices = null;
     this.asked = false;
     this.said = null;
+  }
+
+  draft() {
+    return JSON.stringify(this.value) === JSON.stringify(this.stored) ? null : this.value;
+  }
+
+  restore(value) {
+    this.value = value;
   }
 
   /** Finds who could review. */
@@ -97,14 +106,16 @@ export class PipelineSetup {
 
   save(cx) {
     const why = refusal(this.value, settingsFor(this.repo).command);
-    if (!why) saveSetting(SETTINGS, this.repo, this.value);
+    if (!why) {
+      saveSetting(SETTINGS, this.repo, this.value);
+      this.stored = this.value;
+    }
     this.said = why ?? "Saved.";
     cx.notify();
   }
 
   render(t) {
-    const box = v_flex().px(12).pb(12).gap(8)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Carry issues through"));
+    const box = v_flex().flex_none().px(12).pb(12).gap(8);
     const note = (text) => div().whitespace_normal().text_size(12).text_color(t.dim).child(text);
     if (this.repo.on) return box.child(note("Open a checkout on this computer to carry issues through."));
     const v = this.value;
