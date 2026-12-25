@@ -92,3 +92,21 @@ export function chart(spaces, fleet, width, height) {
   }
   return { sectors, places };
 }
+
+/**
+ * The body nearest to `from` in a direction, [x, y] with a step on one axis. It
+ * stays where it is when there is none that way, and starts at the first body.
+ */
+export function neighbour(places, from, [dx, dy]) {
+  const here = places.get(from);
+  if (!here) return places.keys().next().value ?? null;
+  let best = { id: from, cost: Infinity };
+  for (const [id, { x, y }] of places) {
+    const along = (x - here.x) * dx + (y - here.y) * dy;
+    const aside = Math.abs((x - here.x) * dy) + Math.abs((y - here.y) * dx);
+    // Straight ahead beats near but off to the side.
+    const cost = along + aside * 2;
+    if (along > 1 && cost < best.cost) best = { id, cost };
+  }
+  return best.id;
+}
