@@ -16,8 +16,9 @@ const { BoardRole } = await import(`${mod}board.js`);
 const { readBoardTrees } = await import(`${mod}boardread.js`);
 const { IssuesPanel } = await import(`${mod}issuespanel.js`);
 const { findRepo, readDiff } = await import(`${mod}repo.js`);
-const { startedOn } = await import(`${mod}handoff.js`);
+const { startAgent, startedOn } = await import(`${mod}handoff.js`);
 const { github } = await import(`${mod}trackers/github.js`);
+const { sourceFor } = await import(`${mod}trackers/index.js`);
 
 const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 
@@ -25,7 +26,9 @@ const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8",
 async function setup(t) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  Object.assign(app, { agents: [], panes: [], spaces: [], focused: null, active: true, ran: [] });
+  Object.assign(app, { agents: [], panes: [], spaces: [], focused: null, active: true, layout: {}, ran: [], commands: [] });
+  for (const key of ["command-chair.demo", "command-chair.started"]) setShared(key, null);
+  process.env.HERDR_APP_HOME = dir;
   const root = join(dir, "a");
   const tree = join(dir, "five");
   run(dir, "init", "-q", "-b", "main", "a");
@@ -161,4 +164,110 @@ test("nothing is read while the board is hidden or the window is in the backgrou
     assert.deepEqual(app.ran, []);
   }
   app.layout = {};
+});
+
+/** Issue 6 gets a worktree without work, so that starting on it asks no remote for anything. */
+function treeForSix({ repo, tree }) {
+  run(repo.root, "worktree", "add", "-q", "-b", "issue/6/other", `${tree}-six`);
+  return `${tree}-six`;
+}
+const agentIn = (cwd) => {
+  app.agents = [{ address: "t2", status: "working", pane_name: "Claude", space: "s" }];
+  app.panes = [{ pane: "p2", terminal: "t2", cwd, branch: "issue/6/other" }];
+};
+/** `read` that waits until it's let go. */
+function slow() {
+  let release;
+  const released = new Promise((resolve) => { release = resolve; });
+  let asked = false;
+  const read = async (id) => {
+    asked = true;
+    await released;
+    return issue(id);
+  };
+  const reached = async () => {
+    while (!asked) await new Promise(setImmediate);
+  };
+  return { read, release, reached };
+}
+
+test("starting launches an agent once, then refuses while it's taking a moment to report", async (t) => {
+  const found = await setup(t);
+  treeForSix(found);
+  await board(t, found.repo);
+  const source = sourceFor(found.repo);
+  await startAgent(source, found.repo, issue(6));
+  await assert.rejects(startAgent(source, found.repo, issue(6)), /just started/);
+  assert.deepEqual(app.commands.map(([name]) => name), ["space.new"]);
+});
+
+test("an agent that appears while the issue is read isn't given company", async (t) => {
+  const found = await setup(t);
+  const six = treeForSix(found);
+  const wait = slow();
+  const { cx, role, press } = await board(t, found.repo, { read: wait.read });
+  press(`board-go-${six}`);
+  await wait.reached();
+  agentIn(six);
+  wait.release();
+  await cx.settle();
+  assert.equal(role.error, "It already has an agent.");
+  assert.deepEqual(app.commands, []);
+});
+
+test("the simulation going on or off leaves nothing of the other's to see, read or start", async (t) => {
+  const found = await setup(t);
+  const six = treeForSix(found);
+  const { cx, role } = await board(t, found.repo);
+  const pressed = byId(role.render(), `board-go-${six}`);
+  setShared("command-chair.demo", 0);
+  assert.equal(byId(role.render(), `board-card-${six}`), undefined);
+  assert.equal(byId(role.render(), "board-columns"), undefined);
+  app.ran = [];
+  role.reload(cx);
+  pressed.press({ ...cx, stop_propagation() {} });
+  await cx.settle();
+  assert.deepEqual([app.ran, app.commands], [[], []]);
+});
+
+test("turning the simulation on while a start is under way launches nothing", async (t) => {
+  const found = await setup(t);
+  const six = treeForSix(found);
+  t.after(() => { app.before = null; });
+  // By the time the worktrees are listed to make one, the agent has been picked.
+  const { cx, press } = await board(t, found.repo, {
+    read: async (id) => {
+      app.before = (line) => { if (line.includes("worktree list")) setShared("command-chair.demo", 0); };
+      return issue(id);
+    },
+  });
+  press(`board-go-${six}`);
+  await cx.settle();
+  assert.deepEqual(app.commands, []);
+});
+
+test("the simulation's repository gets no real agent after the simulation is over", async (t) => {
+  const { repo } = await setup(t);
+  const demo = { ...repo, main: "/x/data/command-chair/demo/storefront" };
+  await assert.rejects(startAgent(sourceFor(repo), demo, issue(6)), /simulation/);
+  assert.deepEqual(app.commands, []);
+});
+
+test("a card with an agent says who it is and what it's doing", async (t) => {
+  const found = await setup(t);
+  const six = treeForSix(found);
+  const { role } = await board(t, found.repo);
+  agentIn(six);
+  assert.match(textOf(byId(role.render(), `board-card-${six}`)), /Claude .*Working/);
+});
+
+test("a list that was cut says so under To do", async (t) => {
+  const { repo } = await setup(t);
+  const many = (n) => Array.from({ length: n }, (_, i) => issue(100 + i));
+  const said = async (n) => {
+    const { role } = await board(t, repo, { list: async () => many(n) });
+    return textOf(byId(role.render(), "board-column-todo")).includes("The newest 50 are shown.");
+  };
+  assert.equal(await said(49), false);
+  assert.equal(await said(50), true);
 });

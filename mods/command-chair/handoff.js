@@ -3,6 +3,7 @@
 // orders. It's told how to read the issue, or where a copy of it is.
 
 import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, run, setShared, shared, writeTextFile } from "herdr";
+import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
 import { briefName, briefText, taskFor } from "./handofftext.js";
 import { hcError } from "./messaging.js";
@@ -39,6 +40,12 @@ function refuseInDemo() {
   if (isDemo()) throw new Error("The simulation doesn't start or message real agents.");
 }
 
+/** Nothing real starts in the simulation, nor on its repository once it's over. */
+function checkMayStart(repo) {
+  refuseInDemo();
+  if (isDemoRoot(repo.main)) throw new Error("The simulation is over, so nothing was started.");
+}
+
 /** How to run the agent picked most often. */
 async function usualAgent(on) {
   refuseInDemo();
@@ -58,8 +65,10 @@ export async function send(address, text) {
 /**
  * An agent in a space on the issue's worktree, set up first if it's new. With
  * `background` the person stays where they are. `base` is worktreeFor()'s.
+ * Refuses when the issue has an agent already, or had one started a moment ago.
  */
 export async function startAgent(source, repo, issue, { background = false, base } = {}) {
+  checkMayStart(repo);
   const agent = await usualAgent(repo.on);
   const { command, copy } = setupFor(repo);
   const { path, branch, fresh } = await worktreeFor(repo, issue, copy, base);
@@ -67,6 +76,10 @@ export async function startAgent(source, repo, issue, { background = false, base
   const name = `${issue.key} ${issue.title}`.slice(0, 40);
   const first = { argv: fresh && command ? withSetup(command, agent) : agent, task, focus: !background };
   const space = spaceAt(path, repo.on);
+  // Getting here takes a while. Nothing is awaited between these checks and the launch.
+  checkMayStart(repo);
+  if (agentsOn({ ...repo, root: path }, branch).length) throw new Error("It already has an agent.");
+  if (startedOn(repo).has(issue.key)) throw new Error("An agent was just started on it. Give it a minute.");
   if (space) run("tab.new", { space: space.id, folder: path, name, ...first });
   else newSpace(path, repo.on, { name, tab: name, ...first });
   noteStarted(repo, issue.key);

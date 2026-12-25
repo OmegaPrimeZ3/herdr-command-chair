@@ -7,6 +7,7 @@ export const app = {
   ran: [], // Every program started, as one line each.
   saved: [], // The keys given to setShared().
   notices: [],
+  commands: [], // What Herdr was asked to run, as [name, args].
   before: null, // (line) => a promise to wait for before that program runs.
 };
 export async function exec(command, args, options) {
@@ -34,5 +35,7 @@ export const closeOverlay = () => {};
 export const layout = () => app.layout;
 export const terminals = () => [];
 export const theme = () => ({});
+export const knownAgents = async () => [{ installed: true, run: ["agent"] }];
+export const run = (name, args) => { app.commands.push([name, args]); };
 const unused = () => { throw new Error("Not in tests."); };
-export { unused as hc, unused as knownAgents, unused as nextCommand, unused as openOverlay, unused as run, unused as settings, unused as watchFolder };
+export { unused as hc, unused as nextCommand, unused as openOverlay, unused as settings, unused as watchFolder };

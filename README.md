@@ -105,13 +105,14 @@ repository as Git and Issues. Each open issue is a card, in the first column tha
 | Ready to review | Its worktree has commits or uncommitted changes | Shows everything changed since the default branch |
 | To do | None of those | Starts an agent, or goes to the one it has |
 
-- A card shows its key, title, labels, what its agent is doing, changed files and commits, and its
+- A card shows its key, title, labels, its agent and what that is doing, changed files and commits, and its
   pull request. Click the title to read the issue in Issues. Nothing is dragged or stored.
 - Worktrees that aren't for a listed issue have cards too: an issue's branch always, any other
   once it has an agent or changes. So a merged one stays until you remove it.
 - A diff to review doesn't list files Git doesn't track yet.
 - The board is read only while it's shown and the window is active: issues every minute,
-  worktrees every 15 seconds. A column draws 100 cards at most.
+  worktrees every 15 seconds. A column draws 100 cards at most. A tracker lists 50 issues at most,
+  Shortcut 25, and To do says when the list was cut.
 
 ## Git and issues
 
@@ -191,7 +192,9 @@ other's files or yours.
 - At most 3 agents run at once this way. The sliders icon in Issues has **Agents at once**, from 1
   to 10 for every repository. It counts agents working or waiting in the repository's issue
   worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
-  single issue always starts one.
+  single issue doesn't count them.
+- No issue gets a second agent this way: one that has an agent, or had one started under a
+  minute ago, is refused.
 - Starting again on the same issue goes back to its worktree. If you removed the worktree,
   its branch is still there and is checked out again, even if the issue has been renamed. If it's
   only on `origin`, it's fetched from there.
