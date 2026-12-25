@@ -9,7 +9,7 @@ import { join } from "node:path";
 
 const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
-const { expired, starts, refusal } = await import("../mods/command-chair/checkpointmodel.js");
+const { expired, starts, refusal, uncovering } = await import("../mods/command-chair/checkpointmodel.js");
 const { checkpoint, inspect, restore } = await import("../mods/command-chair/checkpoint.js");
 const { readDiff } = await import("../mods/command-chair/repo.js");
 
@@ -28,6 +28,11 @@ test("starts include helpers, and only the latest twenty within a week per check
   for (const status of ["working", "blocked"]) assert.ok(refusal(at, at, [{ status }]));
   assert.equal(refusal(at, at, [{ status: "idle" }]), "");
   assert.ok(refusal(at, { ...at, branch: "c" }, []));
+});
+
+test("the question names a few files and counts the rest", () => {
+  assert.match(uncovering([".env"]), /^Git ignores \.env now /);
+  assert.match(uncovering(["a", "b", "c", "d", "e", "f", "g"]), /a, b, c, d, e and 2 more now/);
 });
 
 function setup(t) {
@@ -121,7 +126,7 @@ test("linked worktrees, ordinary pushes, stale views, operations and ignored col
   rmSync(path(".git/MERGE_HEAD"));
   put(".gitignore", "b\n");
   put("b", "private");
-  await go(repo);
+  await go(repo, ["b"]);
   assert.equal(readFileSync(path("b"), "utf8"), "private");
   rmSync(path(".gitignore"), { force: true });
   put("a", "next");
@@ -194,9 +199,22 @@ function committed(t) {
   return files;
 }
 
-async function go(repo) {
+/** Goes back to the newest checkpoint, agreeing to uncover exactly these names. */
+async function go(repo, uncovers = []) {
   const view = await inspect(repo);
-  return restore(repo, view, view.rows[0], idle);
+  const asked = await restore(repo, view, view.rows[0], idle);
+  assert.deepEqual(asked?.names ?? [], uncovers);
+  if (asked) assert.equal(await restore(repo, view, view.rows[0], idle, asked.token), undefined);
+}
+
+/** Puts a `git` before the real one that runs `script` when its arguments match. */
+function intercept(t, pattern, script) {
+  const bin = mkdtempSync(join(tmpdir(), "chair-bin-"));
+  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
+  writeFileSync(join(bin, "git"), `#!/bin/sh\nreal='${real}'\ncase "$*" in ${pattern}) ${script};; esac\nexec "$real" "$@"\n`, { mode: 0o755 });
+  const before = process.env.PATH;
+  process.env.PATH = bin + ":" + before;
+  t.after(() => { process.env.PATH = before; rmSync(bin, { recursive: true }); });
 }
 
 for (const file of [".gitignore", "sub/.gitignore", ".git/info/exclude", ".git/global"]) {
@@ -455,7 +473,7 @@ for (const rules of [".gitignore", "sub/.gitignore"]) {
     put("sub/.env", "made later");
     put("sub/node_modules/x", "made later");
     put("a", "agent");
-    await go(repo);
+    await go(repo, ["sub/.env", "sub/node_modules/"]);
     assert.equal(readFileSync(path("a"), "utf8"), "base");
     await go(repo);
     assert.equal(readFileSync(path("a"), "utf8"), "agent");
@@ -474,7 +492,7 @@ test("a file ignored now is left as it is, unread", async (t) => {
   put(".gitignore", "b\n");
   put("b", "private");
   chmodSync(path("b"), 0o000);
-  await go(repo);
+  await go(repo, ["b"]);
   chmodSync(path("b"), 0o600);
   assert.equal(readFileSync(path("b"), "utf8"), "private");
 });
@@ -657,13 +675,8 @@ test("a file written while going back stops it, and is kept", async (t) => {
   put("a", "agent");
   put("b", "agent");
   const view = await inspect(repo);
-  const bin = mkdtempSync(join(tmpdir(), "chair-bin-"));
-  const real = execFileSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).trim();
   // Runs between the last look and the first write.
-  writeFileSync(join(bin, "git"), `#!/bin/sh\ncase "$*" in *"cat-file --batch") printf other > '${path("b")}';; esac\nexec '${real}' "$@"\n`, { mode: 0o755 });
-  const before = process.env.PATH;
-  process.env.PATH = bin + ":" + before;
-  t.after(() => { process.env.PATH = before; rmSync(bin, { recursive: true }); });
+  intercept(t, '*"cat-file --batch"', `printf other > '${path("b")}'`);
   await assert.rejects(restore(repo, view, view.rows[0], idle), /b changed while going back/);
   assert.equal(readFileSync(path("b"), "utf8"), "other");
   assert.equal(readFileSync(path("a"), "utf8"), "base");
@@ -731,4 +744,102 @@ test("other hard links keep their content, and a mode is never changed through o
   chmodSync(path("a"), 0o600);
   await assert.rejects(go(repo), /a has other hard links/);
   assert.equal(statSync(path(".git/other")).mode & 0o777, 0o600);
+});
+
+for (const was of ["there", "deleted"]) {
+  test(`a file ignored and untracked since, its file ${was} then, is never tracked again with new content`, async (t) => {
+    const { repo, git, put, path } = committed(t);
+    put("env", "public");
+    git("add", "env");
+    if (was === "deleted") rmSync(path("env"));
+    await checkpoint(repo, "First");
+    git("rm", "-q", "--cached", "env");
+    put(".git/info/exclude", "env\n");
+    put("env", "secret");
+    put("a", "later");
+    const state = git("status", "--porcelain");
+    await assert.rejects(go(repo), /track env again/);
+    assert.equal(git("status", "--porcelain"), state);
+    assert.equal(readFileSync(path("a"), "utf8"), "later");
+    assert.equal(readFileSync(path("env"), "utf8"), "secret");
+    assert.equal((await inspect(repo)).rows.length, 1);
+    renameSync(path("env"), path(".git/aside"));
+    await go(repo);
+    assert.equal(git("show", ":env"), "public");
+  });
+}
+
+test("a file only untracked and ignored since is tracked again as it was", async (t) => {
+  const { repo, git, put } = committed(t);
+  put("env", "public");
+  git("add", "env");
+  const state = git("status", "--porcelain");
+  await checkpoint(repo, "First");
+  git("rm", "-q", "--cached", "env");
+  put(".git/info/exclude", "env\n");
+  await go(repo);
+  assert.equal(git("status", "--porcelain"), state);
+});
+
+test("something staged right before the lock is kept, and nothing is touched", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  await checkpoint(repo, "First");
+  put("a", "agent");
+  const view = await inspect(repo);
+  put(".git/by-hand", "staged by hand");
+  // Runs once the present is kept, after what is staged was last read and before the lock.
+  intercept(t, '*"ls-tree -r -z"*', `(cd '${repo.root}' && [ -n "$GIT_OBJECT_DIRECTORY" ] && [ "$("$real" for-each-ref refs/command-chair | wc -l)" -eq 2 ] && unset GIT_OBJECT_DIRECTORY && "$real" update-index --add --cacheinfo 100644,$("$real" hash-object -w .git/by-hand),hand)`);
+  await assert.rejects(restore(repo, view, view.rows[0], idle), /changed/);
+  assert.equal(git("show", ":hand"), "staged by hand");
+  assert.equal(readFileSync(path("a"), "utf8"), "agent");
+  assert.throws(() => statSync(path(".git/index.lock")));
+});
+
+test("going back past new ignore rules names what they hid first", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  await checkpoint(repo, "First");
+  put(".gitignore", ".env\nnode_modules/\n");
+  put(".env", "secret");
+  mkdirSync(path("node_modules/deep"), { recursive: true });
+  put("node_modules/x", "");
+  put("node_modules/deep/y", "");
+  const view = await inspect(repo);
+  const objects = git("count-objects", "-v");
+  const asked = await restore(repo, view, view.rows[0], idle);
+  assert.deepEqual(asked.names, [".env", "node_modules/"]);
+  assert.equal(git("count-objects", "-v"), objects);
+  assert.equal(readFileSync(path(".gitignore"), "utf8"), ".env\nnode_modules/\n");
+  put("node_modules/secret", "newer than the question");
+  const again = await restore(repo, view, view.rows[0], idle, asked.token);
+  assert.notEqual(again.token, asked.token);
+  assert.equal((await inspect(repo)).rows.length, 1);
+  await restore(repo, view, view.rows[0], idle, again.token);
+  assert.throws(() => statSync(path(".gitignore")));
+  assert.equal(readFileSync(path(".env"), "utf8"), "secret");
+});
+
+test("only what the older rules leave open is named", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  mkdirSync(path("sub"));
+  put(".git/info/exclude", "local\n");
+  put(".gitignore", "*.log\n");
+  put("sub/.gitignore", "kept\n");
+  await checkpoint(repo, "First");
+  put(".gitignore", "*.log\n*.key\n");
+  for (const name of ["local", "x.log", "x.key", "sub/kept", "sub/y.key"]) put(name, "");
+  await go(repo, ["sub/y.key", "x.key"]);
+  // Back again, the rules only grow.
+  await go(repo);
+  assert.equal(git("status", "--porcelain", "-uall").includes(".key"), false);
+});
+
+test("an ignore file named in the settings and kept in the checkout counts too", async (t) => {
+  const { repo, git, put } = committed(t);
+  git("config", "core.excludesFile", "rules");
+  put("rules", "other\n");
+  await checkpoint(repo, "First");
+  put("rules", "other\nsecret\n");
+  put("other", "");
+  put("secret", "");
+  await go(repo, ["secret"]);
 });

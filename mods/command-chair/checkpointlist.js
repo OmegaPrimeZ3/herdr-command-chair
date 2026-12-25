@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, theme } from "herdr";
 import { inspect, restore } from "./checkpoint.js";
-import { refusal, when } from "./checkpointmodel.js";
+import { refusal, uncovering, when } from "./checkpointmodel.js";
 import { checkoutAgents, exclusive } from "./checkpoints.js";
 import { isDemo } from "./demoswitch.js";
 import { emptyNote, iconButton, notice, textButton } from "./kit.js";
@@ -26,8 +26,10 @@ export class CheckpointList {
   load(cx, row) {
     if (this.busy) return;
     const { repo } = this.asked;
+    const agreed = this.uncovers?.token;
     this.busy = true;
     this.confirm = null;
+    this.uncovers = null;
     this.error = null;
     cx.notify();
     cx.spawn(async (cx) => {
@@ -36,11 +38,12 @@ export class CheckpointList {
         if (this.demo) {
           this.view = { skipped: [], rows: [{ at: Date.now() - 60000, agent: "Storefront", count: row ? 0 : 1 }] };
         } else {
-          if (row) await exclusive(repo, () => restore(repo, this.view, row, () => this.agents()));
+          if (row) this.uncovers = await exclusive(repo, () => restore(repo, this.view, row, () => this.agents(), agreed));
           this.agents();
-          this.view = await inspect(repo);
+          if (this.uncovers) this.confirm = row;
+          else this.view = await inspect(repo);
         }
-        this.restored = !!row;
+        this.restored = !!row && !this.uncovers;
       } catch (e) {
         this.error = e.message;
       }
@@ -75,7 +78,7 @@ export class CheckpointList {
       .children(rows.map((row, i) => {
         const reason = operation || refusal(this.view, row, agents);
         const ask = this.confirm === row;
-        const change = (value) => (_e, cx) => { this.confirm = value; cx.notify(); };
+        const change = (value) => (_e, cx) => { this.confirm = value; this.uncovers = null; cx.notify(); };
         return v_flex().flex_none().py(6).gap(4)
           .child(h_flex().items_center().gap(8)
             .child(v_flex().id("checkpoint-diff-" + i).flex_1().min_w(0).cursor_pointer().hover((s) => s.bg(t.hover))
@@ -86,7 +89,8 @@ export class CheckpointList {
               textButton(t, "checkpoint-cancel", "Cancel", change(null)),
               textButton(t, "checkpoint-confirm", "Go back", (_e, cx) => this.load(cx, row), { primary: true }),
             ] : [textButton(t, "checkpoint-restore-" + i, "Go back to this", change(row))]))
-          .children(reason || ask ? [div().text_size(12).text_color(t.dim).child(reason || "Save now, then replace files and staged changes?")] : []);
+          .children(reason || ask ? [div().whitespace_normal().text_size(12).text_color(t.dim)
+            .child(reason || (this.uncovers ? uncovering(this.uncovers.names) : "Save now, then replace files and staged changes?"))] : []);
       })));
   }
 }

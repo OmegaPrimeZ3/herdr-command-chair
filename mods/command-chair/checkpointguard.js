@@ -36,6 +36,8 @@ plan() {
   g cat-file blob "$target:big" > "$tmp/then-big"
   g cat-file blob "$target:modes" > "$tmp/then-modes"
   g cat-file blob "$target:folders" > "$tmp/then-folders"
+  g cat-file blob "$target:seen" > "$tmp/then-seen"
+  g ls-tree -r -z --name-only "$target:staged" > "$tmp/then-staged"
 
   g diff-tree -r -z --no-renames "$files" "$tree_then" | lines > "$tmp/diff-lines"
   : > "$tmp/delete-all"; : > "$tmp/write-all"; : > "$tmp/about"; : > "$tmp/submodule"
@@ -149,15 +151,51 @@ plan() {
   g ls-tree -r -z "$files" > "$tmp/now-tree"
   perl "$tmp/files.pl" modes "$tmp"
   cat "$tmp/more" >> "$tmp/entries"
+  perl "$tmp/files.pl" tracked "$tmp"
+  uncover
+}
+
+# Files ignored now that older ignore rules would show to Git: a hash of them all in $uncovered.
+uncover() {
+  uncovered=
+  local shared rules=()
+  shared=$(g config --path core.excludesFile || :)
+  cp "$tmp/delete-lines" "$tmp/touched"
+  lines < "$tmp/entries" | awk '{ print substr($0, index($0, "\\t") + 1) }' >> "$tmp/touched"
+  if [ -n "$shared" ]; then
+    shared=\${shared#"$PWD/"}
+    if grep -qxF -e "$shared" "$tmp/touched"; then rules=(-c "core.excludesFile=$tmp/rules/$shared")
+    else
+      if [[ "$shared" != /* ]]; then rules=(-c "core.excludesFile=$PWD/$shared"); fi
+      shared=
+    fi
+  fi
+  if [ -z "$shared" ] && ! grep -qiE '(^|/)\\.gitignore$' "$tmp/touched"; then return 0; fi
+
+  # Git judges the names in a folder that has only the ignore files there will be.
+  perl "$tmp/files.pl" rules "$tmp" "$shared"
+  if ! (cd "$tmp/rules" && GIT_DIR="$dir" GIT_WORK_TREE="$tmp/rules" GIT_INDEX_FILE="$tmp/no-index" \\
+    g "\${rules[@]}" check-ignore --no-index -z --stdin < "$tmp/hidden" > "$tmp/still"); then
+    [ ! -s "$tmp/still" ] || fail "Cannot check ignore rules. Check the files first."
+  fi
+  lines < "$tmp/hidden" | folders | nuls > "$tmp/hidden-in"
+  g check-ignore --no-index -z --stdin < "$tmp/hidden-in" > "$tmp/hidden-folders" || [ "$?" = 1 ] ||
+    fail "Cannot check ignore rules. Check the files first."
+  perl "$tmp/files.pl" uncovered "$tmp"
+  if [ -s "$tmp/uncovered" ]; then uncovered=$(g hash-object --no-filters "$tmp/uncovered"); fi
 }
 
 apply() {
   local target=$1 then_stamp
-  [ "$base" = "$(g rev-parse --verify -q HEAD || echo unborn)" ] &&
-    [ "$refname" = "$(g symbolic-ref -q HEAD || echo detached)" ] || fail "The checkout changed. Open Checkpoints again."
   # Git's own lock: nothing else stages while files change.
   (set -C; : > "$dir/index.lock") 2>/dev/null || fail "Finish the Git operation first."
   locked=1
+  # Until the lock, anything could still be staged, committed or switched.
+  [ -z "$(operation)" ] || fail "Finish the Git operation first."
+  g ls-files -s -z | cmp -s - "$tmp/staged" &&
+    [ "$base" = "$(g rev-parse --verify -q HEAD || echo unborn)" ] &&
+    [ "$refname" = "$(g symbolic-ref -q HEAD || echo detached)" ] || fail "The checkout changed. Open Checkpoints again."
+  perl "$tmp/files.pl" tracked "$tmp"
 
   # The bytes as stored: no filter or line ending setting has a say.
   lines < "$tmp/entries" | awk '{ print $2 }' | g cat-file --batch > "$tmp/blobs"

@@ -568,6 +568,37 @@ test("turns in subfolders respect the checkpoint switch and restore asks twice",
   assert.equal(dialog.view.rows.length, 2);
 });
 
+test("going back past ignore rules asks again with the names, and Cancel forgets the answer", async (t) => {
+  const { checkpoint } = await import(`${mod}checkpoint.js`);
+  const { CheckpointList } = await import(`${mod}checkpointlist.js`);
+  const { root, found } = makeRepo(folder(t), "uncover");
+  const repo = await found();
+  await checkpoint(repo, "Test");
+  writeFileSync(join(root, ".gitignore"), "secret\n");
+  writeFileSync(join(root, "secret"), "mine");
+  app.panes = [];
+  app.props = { repo };
+  const cx = context();
+  const dialog = new CheckpointList();
+  dialog.init(cx);
+  await cx.settle();
+  const press = async (id) => { byId(dialog.render(), id).press(cx); await cx.settle(); };
+  const asks = () => /Git ignores secret now/.test(textOf(dialog.render()));
+  await press("checkpoint-restore-0");
+  assert.ok(!asks());
+  await press("checkpoint-confirm");
+  assert.ok(asks());
+  await press("checkpoint-cancel");
+  await press("checkpoint-restore-0");
+  await press("checkpoint-confirm");
+  assert.ok(asks());
+  assert.ok(existsSync(join(root, ".gitignore")));
+  await press("checkpoint-confirm");
+  assert.match(textOf(dialog.render()), /Restored/);
+  assert.ok(!existsSync(join(root, ".gitignore")));
+  assert.ok(existsSync(join(root, "secret")));
+});
+
 test("a timeout is logged once, and simulated turns and restores start no program", async (t) => {
   const { watchStarts } = await import(`${mod}checkpoints.js`);
   const { CheckpointList } = await import(`${mod}checkpointlist.js`);

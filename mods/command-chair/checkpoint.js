@@ -64,6 +64,7 @@ quoted() {
 operation() {
   local file
   for file in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_START rebase-apply rebase-merge sequencer index.lock; do
+    if [ "$file" = index.lock ] && [ -n "$locked" ]; then continue; fi
     if [ -e "$dir/$file" ]; then echo "Finish the Git operation first."; return; fi
   done
   if [ -n "$(g ls-files -u | head -c 1)" ]; then echo "Finish the Git operation first."; fi
@@ -77,6 +78,7 @@ snapshot() {
   g ls-files --others --exclude-standard -z > "$tmp/others" & local b=$!
   g ls-files --others --ignored --exclude-standard -z > "$tmp/ignored" & local c=$!
   wait $a; wait $b; wait $c
+  cp "$tmp/ignored" "$tmp/hidden"
   # What others can't read is left out, and like an ignored file never touched.
   perl "$tmp/files.pl" private "$tmp"
   cat "$tmp/private" >> "$tmp/ignored"
@@ -175,6 +177,7 @@ snapshot() {
   big=$(g hash-object -w --no-filters "$tmp/big")
   modes=$(g hash-object -w --no-filters "$tmp/modes")
   dirs_saved=$(g hash-object -w --no-filters "$tmp/folders")
+  seen=$(g hash-object -w --no-filters "$tmp/seen")
   # The saved index only names what is staged. This tree keeps those objects from being cleaned up.
   g hash-object -w --stdin < /dev/null > /dev/null
   rm -f "$tmp/held-index"
@@ -188,13 +191,14 @@ whole() {
     printf '040000 tree %s\\tfiles\\n040000 tree %s\\tstaged\\n' "$files" "$held"
     printf '100644 blob %s\\tignored\\n' "$ignored"
     printf '100644 blob %s\\tbig\\n100644 blob %s\\tmodes\\n' "$big" "$modes"
-    printf '100644 blob %s\\tfolders\\n' "$dirs_saved"
+    printf '100644 blob %s\\tfolders\\n100644 blob %s\\tseen\\n' "$dirs_saved" "$seen"
     if [ -n "$saved_index" ]; then printf '100644 blob %s\\tindex\\n' "$saved_index"; fi
   } | g mktree
 }
 `;
 
 // $1: list, save, check, apply or diff. $2: the checkpoint. $3: the present as it was shown, or lines of context.
+// $4: the question about uncovered files that was agreed to.
 const READ = SNAPSHOT + PERL + RESTORE + `
 # Only saving stores anything. The rest makes its objects in a folder that goes away.
 real=$(g rev-parse --path-format=absolute --git-path objects)
@@ -212,6 +216,12 @@ if [ "$1" = check ] || [ "$1" = apply ]; then
   [ "$key" = "$3" ] || fail "The checkout changed. Open Checkpoints again."
   [ -z "$(operation)" ] || fail "Finish the Git operation first."
   plan "$2"
+  if [ -n "$uncovered" ] && [ "$uncovered" != "$4" ]; then
+    [ "$1" = check ] || fail "The checkout changed. Open Checkpoints again."
+    cat "$tmp/uncovered-names"
+    printf '\\0uncovers %s\\n' "$uncovered"
+    exit 0
+  fi
   if [ "$1" = apply ]; then apply "$2"; exit 0; fi
   # It can be done: now keep the present.
   unset GIT_OBJECT_DIRECTORY
@@ -256,6 +266,7 @@ async function read(repo, args, deadline) {
   const parts = (await run(repo, READ, args, remaining(deadline))).split("\0");
   const output = parts.pop();
   if (!output.endsWith("\n")) throw new Error("The checkpoint list was cut short. Try again.");
+  if (output.startsWith("uncovers ")) return { uncovers: { names: parts.filter(Boolean), token: output.slice(9).trim() } };
   const [header, ...lines] = output.trimEnd().split("\n");
   const [id, head, tree, branch, key, ignored, stampAndWhole, operation] = header.split("\t");
   const [stamp, whole] = stampAndWhole.split(" ");
@@ -300,7 +311,11 @@ export async function checkpoint(repo, agent) {
   return view;
 }
 
-export async function restore(repo, view, row, agents) {
+/**
+ * Goes back to `row`. When that would show Git files it ignores now, nothing is done and their
+ * `names` are returned with a `token`: pass it as `agreed` to go ahead with exactly those.
+ */
+export async function restore(repo, view, row, agents, agreed = "") {
   const check = () => {
     const reason = view.operation || refusal(view, row, agents());
     if (reason) throw new Error(reason);
@@ -308,7 +323,8 @@ export async function restore(repo, view, row, agents) {
   check();
   const end = Date.now() + LIMIT;
   // A dry run first: a refusal leaves no new checkpoint behind.
-  const now = await read(repo, ["check", row.hash, view.key], end);
+  const now = await read(repo, ["check", row.hash, view.key, agreed], end);
+  if (now.uncovers) return now.uncovers;
   check();
   if (now.id !== view.id || !now.rows.some((r) => r.ref === row.ref && r.hash === row.hash)) {
     throw new Error("The checkout changed. Open Checkpoints again.");
@@ -316,7 +332,7 @@ export async function restore(repo, view, row, agents) {
   const at = await save(repo, now, null, end);
   check();
   try {
-    await run(repo, READ, ["apply", row.hash, now.key]);
+    await run(repo, READ, ["apply", row.hash, now.key, agreed]);
   } catch (e) {
     throw new Error(`Before restore at ${when(at)} holds your files. ${e.message}`);
   }

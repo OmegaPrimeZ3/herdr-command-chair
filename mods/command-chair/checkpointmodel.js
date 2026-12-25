@@ -20,4 +20,10 @@ export function refusal(now, saved, agents) {
   return "";
 }
 
+/** The question before Git gets to see files it ignores now. */
+export function uncovering(names) {
+  const shown = names.slice(0, 5).join(", ") + (names.length > 5 ? ` and ${names.length - 5} more` : "");
+  return `Git ignores ${shown} now and won't after going back, so an agent could commit what's inside. Go back anyway?`;
+}
+
 export const when = (at) => new Date(at).toLocaleString();

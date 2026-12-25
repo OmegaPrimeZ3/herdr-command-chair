@@ -372,6 +372,12 @@ is staged, as Git objects in the repository.
   **Before restore**, and never one that is ignored now or was when the checkpoint was made. If
   a file that isn't saved is in the way, it names it and changes nothing. A file that is
   ignored now and wasn't just saved is left as it is.
+- If older ignore rules would show Git files it ignores now, it names them and asks again before
+  doing anything. Files unchanged since the checkpoint, when Git could see them too, aren't named.
+- It refuses if a file you have since stopped tracking would be tracked again with content that
+  isn't saved. Move that file aside first.
+- What's staged, the commit and the branch are checked again once Git's index is locked. If
+  something was staged in the meantime, nothing is touched.
 - Each file is replaced by a new one, never written in place, so its other hard links keep the
   old content. If a file changes while going back, it stops there and names it: what was put
   back stays, and **Before restore** holds the rest.

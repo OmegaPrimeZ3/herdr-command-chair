@@ -52,6 +52,64 @@ if ($what eq "look") {
 }
 
 my %seen = records("seen");
+my %before = records("then-seen");
+# The very file the checkpoint saw, untouched since. Told without reading it.
+sub same { my $is = sig($_[0]); defined $is && defined $before{$_[0]} && unchanged($is, $before{$_[0]}) }
+
+# The old index must not take in a file that nobody tracks now and whose content isn't saved.
+if ($what eq "tracked") {
+  my %now = map { ((split /\t/, $_, 2)[1] => 1) } records("staged");
+  # By inode: a name may differ in case only.
+  my %saved = map { ((split / /, $_)[0] => 1) } values %seen;
+  for my $path (map { s{^\d/}{}r } records("then-staged")) {
+    next if $now{$path} || grep { -l $_ } parents($path);
+    my $is = sig($path);
+    next if !defined $is || (!-l $path && -d _) || $saved{(split / /, $is)[0]} || same($path);
+    die "Going back would track $path again, with what's in it now. Move it aside first.\n";
+  }
+  exit;
+}
+
+# The ignore files as they will be, alone in a folder.
+if ($what eq "rules") {
+  my $shared = $ARGV[2];
+  my $rule = sub { $_[0] =~ m{(^|/)\.gitignore\z}i || $_[0] eq $shared };
+  my %new = map { my ($about, $path) = split /\t/, $_, 2; ($path => $about) } records("entries");
+  my %gone = map { $_ => 1 } records("delete");
+  mkdir "$tmp/rules" or die "Cannot check ignore rules.\n";
+  my %all = map { $_ => 1 } grep { $rule->($_) } records("regular"), records("ignored"), keys %new;
+  for my $path (sort keys %all) {
+    my $in;
+    if ($new{$path}) {
+      my ($mode, $sha) = split / /, $new{$path};
+      next if $mode eq "120000";
+      open $in, "-|", "git", "cat-file", "blob", $sha or die "The checkpoint lacks $path.\n";
+    } else {
+      next if $gone{$path} || -l $path || !open $in, "<:raw", $path;
+    }
+    mkdir "$tmp/rules/$_" for parents($path);
+    my $to = out("rules/$path");
+    { local $/; print $to scalar(<$in>) // "" }
+    close $in or die "Cannot check ignore rules.\n";
+  }
+  exit;
+}
+
+if ($what eq "uncovered") {
+  my %still = map { $_ => 1 } records("still");
+  my %folder = map { $_ => 1 } records("hidden-folders");
+  my ($all, %names) = (out("uncovered"));
+  # One that Git could see at the checkpoint too, and hasn't changed since, is no news.
+  for my $path (grep { !$still{$_} && !same($_) } records("hidden")) {
+    print $all "$path\0";
+    my ($folder) = grep { $folder{$_} } parents($path);
+    $names{defined $folder ? "$folder/" : $path} = 1;
+  }
+  # Single files first: a secret is more likely one than a folder of packages.
+  my $names = out("uncovered-names");
+  print $names join "\0", sort { ($a =~ m{/\z}) <=> ($b =~ m{/\z}) || $a cmp $b } keys %names;
+  exit;
+}
 
 # A change of mode alone is a new file too: never a chmod of one that may have other names.
 if ($what eq "modes") {
