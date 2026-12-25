@@ -24,6 +24,7 @@ const state = ({ value: text = "" } = {}) => {
     value: () => text,
     set_value: (value) => { text = value; },
     focus() {},
+    blur() {},
     /** What a person's typing does. */
     type(value, cx) {
       text = value;

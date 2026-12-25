@@ -274,3 +274,30 @@ test("a renamed issue goes on with the branch it has, here or on the remote", as
   assert.equal(fresh.branch, branchFor({ key: "#8", title: "Again" }));
   assert.equal(git(fresh.path, "log", "-1", "--format=%s"), "Add first");
 });
+
+test("task worktrees use fresh trunk, copy setup files and never reuse a branch", async (t) => {
+  const { taskWorktree } = await import("../mods/command-chair/worktrees.js");
+  const { repo, save } = setup(t);
+  save("local");
+  writeFileSync(join(repo.root, ".env"), "sample");
+  const tree = await taskWorktree(repo, "task/check", [".env"]);
+  assert.equal(git(tree.path, "branch", "--show-current"), "task/check");
+  assert.equal(existsSync(join(tree.path, "local")), false);
+  assert.equal(readFileSync(join(tree.path, ".env"), "utf8"), "sample");
+  await assert.rejects(taskWorktree(repo, "task/check", []));
+});
+
+test("a failed task copy releases the branch for retry unless it advanced", async (t) => {
+  const { taskWorktree } = await import("../mods/command-chair/worktrees.js");
+  const { dir, repo, me } = setup(t);
+  const cp = join(dir, "bin/cp");
+  writeFileSync(join(repo.root, "local-only"), "copy me");
+  writeFileSync(cp, "#!/bin/sh\nexit 1\n");
+  chmodSync(cp, 0o755);
+  await assert.rejects(taskWorktree(repo, "task/retry", ["first", "local-only"]));
+  assert.equal(me("branch", "--list", "task/retry"), "");
+  await taskWorktree(repo, "task/retry", []);
+  writeFileSync(cp, '#!/bin/sh\ngit -C "$(dirname "$3")" commit --allow-empty -qm saved\nexit 1\n');
+  await assert.rejects(taskWorktree(repo, "task/keep", ["local-only"]));
+  assert.equal(me("log", "-1", "--format=%s", "task/keep"), "saved");
+});
