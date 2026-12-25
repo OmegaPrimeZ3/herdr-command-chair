@@ -10,7 +10,7 @@ const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const { commitsSince, readBranches, readDiff, readRepo } = await import("../mods/command-chair/repo.js");
 const { finishMerge, merge, previewMerge, readMerge } = await import("../mods/command-chair/merge.js");
-const { heldAmong, stage, unstage } = await import("../mods/command-chair/staging.js");
+const { heldAmong, stage, stageShown, unstage } = await import("../mods/command-chair/staging.js");
 const { readSides } = await import("../mods/command-chair/operation.js");
 const { readConflict } = await import("../mods/command-chair/conflictfile.js");
 const { linesOf, movable, moveHunk } = await import("../mods/command-chair/stagehunk.js");
@@ -43,7 +43,7 @@ function setup(t) {
   const repo = { root: cwd, main: cwd, on: null };
   const stops = (...args) => assert.notEqual(spawnSync("git", args, { cwd }).status, 0);
   const staged = async () => (await readRepo(repo)).staged.map((f) => f.path);
-  const start = async (name, message = `Merge ${name} into main`) => merge(repo, await previewMerge(repo, (await readBranches(repo)).find((b) => b.name === name)), message);
+  const start = async (name, message = `Merge ${name} into main`) => merge(repo, await previewMerge(repo, (await readBranches(repo)).find((b) => b.name === name), "main"), message);
   const hook = (name, script) => writeFileSync(join(cwd, ".git/hooks", name), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
   return { dir, cwd, git, write, save, repo, stops, staged, start, hook };
 }
@@ -225,7 +225,7 @@ test("checked signatures don't end up among the commits", async (t) => {
   const [tree] = await readWorktrees(repo, [{ path: repo.root, branch: "y", head: git("rev-parse", "HEAD") }]);
   assert.deepEqual([tree.at > 0, tree.progress], [true, "open"]);
   git("switch", "-q", "main");
-  assert.deepEqual((await previewMerge(repo, branch)).commits.map((c) => c.subject), ["Signed"]);
+  assert.deepEqual((await previewMerge(repo, branch, "main")).commits.map((c) => c.subject), ["Signed"]);
   writeFileSync(join(repo.root, "y.txt"), "later\n");
   await stash(repo, "later");
   assert.deepEqual((await readStashes(repo)).map((s) => s.name), ["later"]);
@@ -281,4 +281,36 @@ test("Git's notes stay out of the message, whatever they start with", async (t) 
     }
     git("config", "--unset", key);
   }
+});
+
+test("staging the listed files leaves conflicts without markers alone", async (t) => {
+  const { git, write, repo, start } = setup(t);
+  for (const [branch, byte] of [["y", 1], ["main", 2]]) {
+    git("switch", "-q", ...(branch === "y" ? ["-c"] : []), branch);
+    write("pic.bin", Buffer.from([0, byte, 0]));
+    git("add", ".");
+    git("commit", "-qm", branch);
+  }
+  await start("y");
+  write("other.txt", "mine\n");
+  const listed = (await readRepo(repo)).unstaged.filter((f) => f.mark !== "U").map((f) => f.path);
+  assert.deepEqual(listed, ["other.txt"]);
+  await stageShown(repo, listed);
+  assert.deepEqual((await readRepo(repo)).unstaged.map((f) => f.path), ["pic.bin"]);
+  // It was listed as an ordinary change before the merge.
+  await assert.rejects(stageShown(repo, ["pic.bin"]), /Nothing was staged\. There are conflicts now in: pic\.bin/);
+  assert.equal((await readRepo(repo)).unstaged[0].mark, "U");
+});
+
+test("after a stash came back cleanly, a file about conflict markers can be staged", async (t) => {
+  const { git, write, repo, staged } = setup(t);
+  write("a.txt", "edit\n");
+  await stash(repo, "");
+  await restoreStash(repo, (await readStashes(repo))[0].hash);
+  write("docs.md", "Git writes\n<<<<<<< HEAD\n");
+  await stage(repo, ["docs.md"]);
+  assert.deepEqual(await staged(), ["docs.md"]);
+  git("prune", "--expire=now"); // Takes away what AUTO_MERGE points at.
+  await stage(repo, ["a.txt"]);
+  assert.deepEqual((await staged()).sort(), ["a.txt", "docs.md"]);
 });

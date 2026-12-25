@@ -89,7 +89,7 @@ test("only the branch asked for is pushed, even with another checked out", async
   assert.equal(me("rev-parse", "--abbrev-ref", "feat@{upstream}"), "origin/feat");
 });
 
-test("the remote is the one the branch follows, else the one set for pushing, else origin, and has to exist", async (t) => {
+test("the remote is the one set for pushing, else the one the branch follows, else origin, and has to exist", async (t) => {
   const { dir, me, save, on, repo } = setup(t);
   for (const name of ["mine", "theirs"]) {
     git(dir, "init", "-q", "--bare", "-b", "main", `${name}.git`);
@@ -97,10 +97,12 @@ test("the remote is the one the branch follows, else the one set for pushing, el
   }
   me("switch", "-qc", "a");
   me("push", "-qu", "theirs", "a");
-  me("config", "remote.pushDefault", "mine");
   save("more a");
   await push(repo, "a");
   assert.equal(on("theirs.git", "a"), "Add more a");
+  me("config", "remote.pushDefault", "mine");
+  await push(repo, "a");
+  assert.equal(on("mine.git", "a"), "Add more a");
   me("switch", "-qc", "b", "origin/main");
   await push(repo, "b");
   assert.equal(on("mine.git", "b"), "Add first");
@@ -273,6 +275,21 @@ test("a renamed issue goes on with the branch it has, here or on the remote", as
   const fresh = await worktreeFor(repo, { key: "#8", title: "Again" });
   assert.equal(fresh.branch, branchFor({ key: "#8", title: "Again" }));
   assert.equal(git(fresh.path, "log", "-1", "--format=%s"), "Add first");
+
+  // Merged work under this number may be about another issue, from before a change of trackers.
+  me("switch", "-q", "main");
+  me("branch", "issue/9/long-done");
+  me("commit", "-q", "--allow-empty", "-m", "Later");
+  me("push", "-q");
+  assert.match((await worktreeFor(repo, { key: "#9", title: "Something new" })).branch, /^issue\/9\/something-new$/);
+
+  // Merged on the remote, which this clone hasn't heard of.
+  me("switch", "-qc", "issue/10/theirs");
+  save("ten");
+  me("push", "-q", "origin", "issue/10/theirs:main");
+  me("switch", "-q", "main");
+  me("update-ref", "refs/remotes/origin/main", "main");
+  assert.equal((await worktreeFor(repo, { key: "#10", title: "Other" })).branch, "issue/10/other");
 });
 
 test("task worktrees use fresh trunk, copy setup files and never reuse a branch", async (t) => {
