@@ -86,6 +86,26 @@
               }
             },
             {
+              "id": "log",
+              "type": "block",
+              "size": {
+                "px": 220
+              },
+              "min": 120,
+              "background": "surface",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10,
+              "content": {
+                "mod": "mothership",
+                "props": {
+                  "role": "log"
+                }
+              }
+            },
+            {
               "id": "vitals",
               "type": "block",
               "size": {
@@ -119,52 +139,24 @@
                 "px": 320
               },
               "min": 180,
-              "gap": 8,
+              "corners": {
+                "radii": [
+                  11,
+                  11,
+                  11,
+                  11
+                ],
+                "outside": "chrome"
+              },
               "children": [
                 {
-                  "id": "map-frame",
-                  "type": "row",
-                  "corners": {
-                    "radii": [
-                      11,
-                      11,
-                      11,
-                      11
-                    ],
-                    "outside": "chrome"
-                  },
-                  "children": [
-                    {
-                      "id": "map",
-                      "type": "block",
-                      "background": "canvas",
-                      "content": {
-                        "mod": "mothership",
-                        "props": {
-                          "role": "map"
-                        }
-                      }
-                    }
-                  ]
-                },
-                {
-                  "id": "log",
+                  "id": "map",
                   "type": "block",
-                  "size": {
-                    "px": 260
-                  },
-                  "min": 180,
-                  "max": 420,
-                  "background": "surface",
-                  "border": {
-                    "width": 1,
-                    "color": "border"
-                  },
-                  "radius": 10,
+                  "background": "canvas",
                   "content": {
                     "mod": "mothership",
                     "props": {
-                      "role": "log"
+                      "role": "map"
                     }
                   }
                 }

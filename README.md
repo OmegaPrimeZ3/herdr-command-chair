@@ -5,13 +5,17 @@ glowing bodies on a live star map, with the helpers they launch in orbit around 
 
 ![Mothership](layouts/mothership.png)
 
+The map expanded, with `mothership.expand`:
+
+![The map expanded](docs/expanded.png)
+
 - **Every space is a sector** and every agent a body in it. Helpers started with
   `hc run` are linked to the agent that launched them.
 - **Status is color and motion.** Working is cyan and turning, needs you is red and
   pulsing, finished is green, idle is grey.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
-- **Status panes around the map:** the agent roster, the selected agent, and a log.
+- **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **An alert in the title bar** takes you to the agent that has waited longest.
 - **Git beside the terminals.** Stage, commit, switch or create a branch, fetch, pull and
   push, read any diff, and see the branch's pull request with its checks.

@@ -98,7 +98,7 @@ export class IssuesPanel extends RepoPanel {
       .children(status)
       .child(iconButton("issues-refresh", art("refresh"), "Refresh", false, (_e, cx) => this.reload(cx)))
       .child(iconButton("issues-setup", art("tune"), `${this.source.tracker.name}: tracker settings`, false, (_e, cx) => this.open(cx, { view: "setup" })))
-      .child(textButton(t, "issues-new", "New issue", (_e, cx) => this.open(cx, { view: "new" }), { primary: true }));
+      .child(textButton(t, "issues-new", "New", (_e, cx) => this.open(cx, { view: "new" }), { primary: true }));
   }
 
   list(t) {
