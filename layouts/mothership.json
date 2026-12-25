@@ -1,8 +1,8 @@
 {
   "id": "root",
   "type": "column",
-  "title": "Orrery",
-  "preview": "layouts/orrery.png",
+  "title": "Mothership",
+  "preview": "layouts/mothership.png",
   "titlebar": "none",
   "traffic_lights": [
     14,
@@ -25,6 +25,8 @@
     "muted": "#9fb0cf",
     "dim": "#6f81a3",
     "accent": "#4cc9ff",
+    "solid": "#4cc9ff",
+    "solid_foreground": "#04121f",
     "selection": "#1f4a78",
     "working": "#4cc9ff",
     "blocked": "#ff5470",
@@ -42,7 +44,7 @@
       },
       "window_drag": true,
       "content": {
-        "mod": "orrery",
+        "mod": "mothership",
         "props": {
           "role": "bar"
         }
@@ -77,7 +79,7 @@
               },
               "radius": 10,
               "content": {
-                "mod": "orrery",
+                "mod": "mothership",
                 "props": {
                   "role": "roster"
                 }
@@ -97,7 +99,7 @@
               },
               "radius": 10,
               "content": {
-                "mod": "orrery",
+                "mod": "mothership",
                 "props": {
                   "role": "vitals"
                 }
@@ -137,7 +139,7 @@
                       "type": "block",
                       "background": "canvas",
                       "content": {
-                        "mod": "orrery",
+                        "mod": "mothership",
                         "props": {
                           "role": "map"
                         }
@@ -160,7 +162,7 @@
                   },
                   "radius": 10,
                   "content": {
-                    "mod": "orrery",
+                    "mod": "mothership",
                     "props": {
                       "role": "log"
                     }
@@ -198,6 +200,27 @@
               }
             }
           ]
+        },
+        {
+          "id": "dock",
+          "type": "block",
+          "size": {
+            "px": 320
+          },
+          "min": 260,
+          "max": 620,
+          "background": "surface",
+          "border": {
+            "width": 1,
+            "color": "border"
+          },
+          "radius": 10,
+          "content": {
+            "mod": "mothership",
+            "props": {
+              "role": "dock"
+            }
+          }
         }
       ]
     },

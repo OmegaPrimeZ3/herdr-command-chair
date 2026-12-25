@@ -2,7 +2,7 @@
 // a theme color, so one file serves every status. Run with `npm run art`.
 import { writeFileSync } from "node:fs";
 
-const OUT = new URL("../mods/orrery/art/", import.meta.url);
+const OUT = new URL("../mods/mothership/art/", import.meta.url);
 const save = (name, svg) => writeFileSync(new URL(`${name}.svg`, OUT), `${svg.trim()}\n`);
 const mask = (size, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none">${body}</svg>`;
@@ -44,3 +44,8 @@ save("shrink", icon(`<path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/>`));
 save("pause", icon(`<path d="M9 5v14M15 5v14"/>`));
 save("play", icon(`<path d="M7 5l12 7-12 7z"/>`));
 save("logo", icon(`<circle cx="12" cy="12" r="2.5"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/>`));
+save("branch", icon(`<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3.5-11 6"/>`));
+save("issue", icon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.5"/>`));
+save("refresh", icon(`<path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/>`));
+save("plus", icon(`<path d="M12 5v14M5 12h14"/>`));
+save("minus", icon(`<path d="M5 12h14"/>`));

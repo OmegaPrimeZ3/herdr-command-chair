@@ -1,0 +1,11 @@
+{
+  "place": "none",
+  "title": "Mothership",
+  "palette": [
+    { "title": "Mothership: expand or shrink the map", "command": "mothership.expand", "group": "Mothership", "words": "map full screen agents" },
+    { "title": "Mothership: show or hide Git", "command": "mothership.git", "group": "Mothership", "words": "branch commit push pull diff" },
+    { "title": "Mothership: show or hide issues", "command": "mothership.issues", "group": "Mothership", "words": "github tickets tracker" },
+    { "title": "Mothership: turn motion on or off", "command": "mothership.motion", "group": "Mothership", "words": "animation cpu battery" },
+    { "title": "Mothership: start or stop the simulation", "command": "mothership.demo", "group": "Mothership", "words": "demo fake agents" }
+  ]
+}

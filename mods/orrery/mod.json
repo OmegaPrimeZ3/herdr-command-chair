@@ -1,9 +1,0 @@
-{
-  "place": "none",
-  "title": "Orrery",
-  "palette": [
-    { "title": "Orrery: expand or shrink the map", "command": "orrery.expand", "group": "Orrery", "words": "map full screen agents" },
-    { "title": "Orrery: turn motion on or off", "command": "orrery.motion", "group": "Orrery", "words": "animation cpu battery" },
-    { "title": "Orrery: start or stop the simulation", "command": "orrery.demo", "group": "Orrery", "words": "demo fake agents" }
-  ]
-}

@@ -8,12 +8,12 @@ import { demoFleet, demoSpaces } from "./demo.js";
 const STRIP_PX = 320;
 const LOG_LIMIT = 40;
 
-export const demoStep = () => shared("orrery.demo") ?? null;
+export const demoStep = () => shared("mothership.demo") ?? null;
 export const isDemo = () => demoStep() !== null;
-export const setDemoStep = (step) => setShared("orrery.demo", step);
+export const setDemoStep = (step) => setShared("mothership.demo", step);
 
-export const motionOn = () => shared("orrery.motion") !== false;
-export const toggleMotion = () => setShared("orrery.motion", !motionOn());
+export const motionOn = () => shared("mothership.motion") !== false;
+export const toggleMotion = () => setShared("mothership.motion", !motionOn());
 
 export function currentFleet() {
   return isDemo() ? demoFleet(demoStep(), Date.now()) : buildFleet(agents(), terminals());
@@ -32,7 +32,7 @@ export function focusedId(fleet) {
 
 // ---- log
 
-export const logEntries = () => shared("orrery.log") ?? [];
+export const logEntries = () => shared("mothership.log") ?? [];
 
 export function record(events, fleet) {
   const names = new Map(fleet.map((b) => [b.id, b.name]));
@@ -44,14 +44,14 @@ export function record(events, fleet) {
     name: body.name,
     parent: names.get(body.parent) ?? null,
   }));
-  setShared("orrery.log", [...fresh.reverse(), ...logEntries()].slice(0, LOG_LIMIT));
+  setShared("mothership.log", [...fresh.reverse(), ...logEntries()].slice(0, LOG_LIMIT));
 }
 
-export const clearLog = () => setShared("orrery.log", []);
+export const clearLog = () => setShared("mothership.log", []);
 
 // ---- the map's size
 
-function findNode(node, id) {
+export function findNode(node, id) {
   if (!node) return null;
   if (node.id === id) return node;
   for (const child of node.children ?? []) {
@@ -69,12 +69,28 @@ export function isExpanded() {
 export function toggleExpanded() {
   if (isExpanded()) {
     run("layout.show", { id: "main" });
-    run("layout.resize", { id: "strip", px: shared("orrery.strip") ?? STRIP_PX });
+    run("layout.resize", { id: "strip", px: shared("mothership.strip") ?? STRIP_PX });
     return;
   }
-  setShared("orrery.strip", findNode(layout(), "strip")?.size?.px ?? STRIP_PX);
+  setShared("mothership.strip", findNode(layout(), "strip")?.size?.px ?? STRIP_PX);
   run("layout.hide", { id: "main" });
   run("layout.resize", { id: "strip", weight: 1 });
+}
+
+// ---- the dock
+
+export const DOCK = "dock";
+export const dockTab = () => shared("mothership.dock") ?? "git";
+export const dockShows = (tab) => dockTab() === tab && !findNode(layout(), DOCK)?.hidden;
+
+/** Opens the dock on a tab, or closes it when that tab already shows. */
+export function toggleDock(tab) {
+  if (dockShows(tab)) {
+    run("layout.hide", { id: DOCK });
+    return;
+  }
+  setShared("mothership.dock", tab);
+  run("layout.show", { id: DOCK });
 }
 
 // ---- going places

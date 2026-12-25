@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFleet, countByStatus, diffFleet, elapsed, tripFor } from "../mods/orrery/fleet.js";
+import { buildFleet, countByStatus, diffFleet, elapsed, tripFor } from "../mods/mothership/fleet.js";
 
 const agent = (address, extra = {}) => ({ address, title: address, status: "working", space: "s1", since: 0, ...extra });
 const term = (address, extra = {}) => ({ address, parent: null, state: "live", status: "working", ...extra });

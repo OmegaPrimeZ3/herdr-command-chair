@@ -22,7 +22,7 @@ export class RosterRole {
     // Next and previous agent follow the order shown here.
     if (!isDemo()) setAgentOrder(groups.flatMap((g) => g.crew).filter((b) => b.hasPane).map((b) => b.id));
     return panel("Agents", String(fleet.length),
-      v_flex().id("orrery-roster").flex_1().min_h(0).overflow_y_scrollbar().py(6)
+      v_flex().id("mothership-roster").flex_1().min_h(0).overflow_y_scrollbar().py(6)
         .children(groups.flatMap(({ space, crew }) => [
           this.heading(t, space),
           ...crew.map((b) => this.row(t, b, b.id === here)),
@@ -32,7 +32,7 @@ export class RosterRole {
 
   heading(t, space) {
     return div()
-      .id(`orrery-space-${space.id}`)
+      .id(`mothership-space-${space.id}`)
       .flex_none()
       .px(12)
       .pt(8)
@@ -49,7 +49,7 @@ export class RosterRole {
 
   row(t, b, isHere) {
     return h_flex()
-      .id(`orrery-row-${b.id}`)
+      .id(`mothership-row-${b.id}`)
       .flex_none()
       .pl(12 + Math.min(b.depth, 3) * 14)
       .pr(12)

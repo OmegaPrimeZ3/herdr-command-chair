@@ -25,7 +25,7 @@ export class LogRole {
     const entries = logEntries();
     const fleet = new Map(currentFleet().map((b) => [b.id, b]));
     return panel("Log", "", entries.length
-      ? v_flex().id("orrery-log").flex_1().min_h(0).overflow_y_scrollbar().py(6)
+      ? v_flex().id("mothership-log").flex_1().min_h(0).overflow_y_scrollbar().py(6)
         .children(entries.map((e, i) => this.entry(t, e, i, fleet.get(e.id))))
       : emptyNote("Launches, finishes and calls for help show up here."));
   }
@@ -33,7 +33,7 @@ export class LogRole {
   entry(t, e, index, body) {
     const kind = KINDS[e.kind];
     const row = h_flex()
-      .id(`orrery-log-${index}`)
+      .id(`mothership-log-${index}`)
       .flex_none()
       .px(12)
       .py(4)

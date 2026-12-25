@@ -4,7 +4,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
 
-export const art = (name) => `mods/orrery/art/${name}.svg`;
+export const art = (name) => `mods/mothership/art/${name}.svg`;
 export const MONO = "JetBrains Mono";
 
 export const STATUS_LABEL = {
@@ -60,7 +60,35 @@ export function own(el) {
   return el.on_mouse_down("left", stop).on_mouse_down("right", stop);
 }
 
-export function iconButton(id, name, hint, active, onClick) {
+/** What went wrong, or what to do next. */
+export function notice(t, text, color = "muted") {
+  return div().flex_none().mx(8).my(6).px(8).py(6).max_h(120).overflow_hidden().rounded(6).bg(t.raised).text_size(12).text_color(t[color]).child(text);
+}
+
+export function heading(t, text, ...aside) {
+  return h_flex().flex_none().h(30).pl(12).pr(6).items_center().justify_between()
+    .child(div().text_size(12).font_semibold().text_color(t.muted).child(text))
+    .children(aside);
+}
+
+/** The frame around a text input. */
+export function field(t, id, input, height = 28) {
+  return div().id(id).flex_1().min_w(0).flex_shrink_0().h(height).min_h(height).px(8).py(height > 28 ? 6 : 0).flex().items_center().rounded(6)
+    .border(1).border_color(t.input).bg(t.background)
+    .child(input.size_full().text_size(12).text_color(t.foreground));
+}
+
+/** `quiet` has no frame, for rows and filters; `primary` is the one to press. */
+export function textButton(t, id, label, onClick, { primary, quiet, active, disabled } = {}) {
+  const button = div().id(id).flex_none().h(28).px(10).flex().items_center().rounded(6).text_size(12).truncate()
+    .border(1).border_color(quiet || primary ? "#00000000" : t.input)
+    .bg(primary && !disabled ? t.solid ?? t.accent : active ? t.selected : "#00000000")
+    .text_color(disabled ? t.dim : primary ? t.solid_foreground ?? t.background : quiet && !active ? t.muted : t.foreground)
+    .child(label);
+  return disabled ? button : button.cursor_pointer().hover((s) => (primary ? s.opacity(0.88) : s.bg(t.hover))).on_click(onClick);
+}
+
+export function iconButton(id, name, hint, active, onClick, size = 16) {
   const t = theme();
   return own(div())
     .id(id)
@@ -72,5 +100,5 @@ export function iconButton(id, name, hint, active, onClick) {
     .hover((s) => s.bg(t.hover).text_color(t.foreground))
     .tooltip(hint)
     .on_click(onClick)
-    .child(svg(name).size(16));
+    .child(svg(name).size(size));
 }

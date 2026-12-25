@@ -5,7 +5,7 @@ import { h_flex } from "gpui-base";
 import { openOverlay, run, spaces, theme, window as win } from "herdr";
 import { countByStatus } from "./fleet.js";
 import { art, dot, iconButton, own, statusColor } from "./kit.js";
-import { currentFleet, isExpanded, motionOn, openBody, toggleExpanded, toggleMotion } from "./state.js";
+import { currentFleet, dockShows, isExpanded, motionOn, openBody, toggleDock, toggleExpanded, toggleMotion } from "./state.js";
 
 export class BarRole {
   render() {
@@ -23,24 +23,26 @@ export class BarRole {
       .child(
         h_flex().flex_none().gap(8).items_center()
           .child(svg(art("logo")).size(18).text_color(t.accent))
-          .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Orrery")),
+          .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Mothership")),
       )
       .child(
         h_flex().flex_1().min_w(0).gap(4).items_center()
           .children((space?.tabs ?? []).map((tab) => this.tab(t, tab, space)))
-          .child(iconButton("orrery-new", "mods/workspace-chrome/plus.svg", "New tab", false,
+          .child(iconButton("mothership-new", "mods/workspace-chrome/plus.svg", "New tab", false,
             () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))),
       )
       .children(this.alert(t, fleet))
       .child(this.counts(t, fleet))
-      .child(iconButton("orrery-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
-      .child(iconButton("orrery-expand", art(isExpanded() ? "shrink" : "expand"),
+      .child(iconButton("mothership-git", art("branch"), "Git", dockShows("git"), () => toggleDock("git")))
+      .child(iconButton("mothership-issues", art("issue"), "Issues", dockShows("issues"), () => toggleDock("issues")))
+      .child(iconButton("mothership-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
+      .child(iconButton("mothership-expand", art(isExpanded() ? "shrink" : "expand"),
         isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded));
   }
 
   tab(t, tab, space) {
     return own(h_flex())
-      .id(`orrery-tab-${tab.id}`)
+      .id(`mothership-tab-${tab.id}`)
       .h(28)
       .max_w(200)
       .px(12)
@@ -64,7 +66,7 @@ export class BarRole {
     const waiting = fleet.filter((b) => b.status === "blocked").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
     if (waiting.length === 0) return [];
     const button = own(h_flex())
-      .id("orrery-alert")
+      .id("mothership-alert")
       .flex_none()
       .h(28)
       .px(12)
