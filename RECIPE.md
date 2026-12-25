@@ -2,7 +2,7 @@
 
 A dark, sci-fi window for running many coding agents at once. In the middle, over the terminals, is a
 live star map: every agent is a glowing body and the helpers it launches orbit it. The same place can
-show a board of the work or a timeline instead. Around it are the agents, a log, Git and issues, so an
+show a board of the work, a timeline, or a wall of every agent's screen instead. Around it are the agents, a log, Git and issues, so an
 issue can go from "to do" to "merged" without leaving the window.
 
 ![Command Chair](preview.png)
@@ -11,7 +11,8 @@ issue can go from "to do" to "merged" without leaving the window.
 
 - **Title bar**, 44px, drawn by the layout and dragging the window: the logo and "Command Chair", a pill
   for each tab, a red "1 agent needs you" when one waits, counts by state, then icon buttons for the
-  view (map, board, timeline), starting an agent, Git, issues, motion, expanding, and help.
+  view (map, board, timeline, wall), finding anything, starting an agent, Git, issues, expanding,
+  settings and help. Where the system draws no window buttons, they come last.
 - **Left column**, 252px (200 to 420): **Agents** (by space, helpers indented, each with its state, what
   it's doing and for how long), **Log** (220px), **Selected agent** (204px).
 - **Middle**, two halves of equal weight with 8px between: the view on top (at least 140px high, 11px
@@ -38,7 +39,10 @@ issue can go from "to do" to "merged" without leaving the window.
   answer can't be sent any, since text could approve something.
 - **The board** has To do, Working, Needs you, Ready to review, In review and Merged. Cards move by
   themselves, from the agent's state, its worktree and its pull request. Each has one button: the next step.
+  An issue can carry itself: its agent, the repository's checks, a second agent's review, and the fixes,
+  until it's ready. Issues past the number allowed at once wait in a queue at the top of To do.
 - **The timeline** has a row for each agent and colors its time by state. The waits stand out.
+- **The wall** has a tile of read-only text for each agent, those waiting first.
 - **Git** stages, commits, stashes, switches, fetches, pulls, pushes and merges, reads any diff and takes
   comments on its lines, and follows the pull request to its merge. Anything that could lose work checks
   the state again right before and refuses with a sentence.
@@ -53,8 +57,8 @@ issue can go from "to do" to "merged" without leaving the window.
   `sidebar` (roster, log, vitals), `center` and `side` (git, issues). In `center`, the row `strip` clips
   the corners of a `stack` named `stage` with the views as children, over the block `main` with the active tab.
 - One mod, `command-chair`, drawing every block by its `role` prop: `bar`, `roster`, `log`, `vitals`,
-  `map`, `board`, `timeline`, `git`, `issues`; and in overlays `reply`, `message`, `launch`, `diff`,
-  `conflict`, `review`, `checks`, `feedback`, `keys`, `looks`. The shipped `pane` mod draws pane headers.
+  `map`, `board`, `timeline`, `wall`, `git`, `issues`; and in overlays `reply`, `message`, `launch`, `find`,
+  `settings`, `diff`, `conflict`, `review`, `prdiff`, `checks`, `feedback`, `summary`, `keys`. The shipped `pane` mod draws pane headers.
 - From `herdr`: `agents()`, `terminals()` (helpers, and the true state of one with an error), `panes()`,
   `spaces()`, `focused()`, `layout()`, `shared()`/`setShared()`, `run()`, `openOverlay()`, `exec()`, `hc()`,
   `fetch()`, `nextCommand()`.
@@ -72,7 +76,9 @@ issue can go from "to do" to "merged" without leaving the window.
 - Commands reach only blocks that are shown, so every view in the stack listens for them.
 - A block starts when it's first shown. The map writes the log, so it's shown for a moment at the start
   even if another view was left open.
-- Type into an agent only through `hc send`, never forced.
+- Type into an agent only through `hc send`, never forced. A closed dialog's unfinished work is dropped,
+  so the map, which is never closed, does the sending and the starting.
+- A helper started with `hc run` has no pane: only its folder in `terminals()` says where it works.
 - An issue's or a reviewer's words aren't given to an agent as its orders. It's told where to read them.
 - Where `window().buttons` is true the bar has to draw them. Not tested on Linux and Windows. Trackers other than GitHub need macOS for their tokens.
 
