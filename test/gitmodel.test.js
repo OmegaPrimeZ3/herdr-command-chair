@@ -4,10 +4,10 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG_FORMAT, avatarOf, failingChecks, isPast, parseLog, parseRemote, parseStatus, pickTrunk, prMessage, prState, reviewedSince } from "../mods/mothership/gitmodel.js";
+import { LOG_FORMAT, avatarOf, failingChecks, isPast, parseLog, parseRemote, parseStatus, pickTrunk, prMessage, prState, reviewedSince } from "../mods/command-chair/gitmodel.js";
 
 test("status and log read what real git prints", () => {
-  const dir = mkdtempSync(join(tmpdir(), "mothership-"));
+  const dir = mkdtempSync(join(tmpdir(), "command-chair-"));
   const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: dir, encoding: "utf8" });
   const status = () => parseStatus(git("status", "--porcelain=v2", "--branch", "-z", "--no-renames", "--untracked-files=all"));
   try {

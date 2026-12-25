@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chart, grid } from "../mods/mothership/chart.js";
+import { chart, grid } from "../mods/command-chair/chart.js";
 
 const lead = (id, space) => ({ id, space, root: id, depth: 0 });
 const helper = (id, root, space) => ({ id, space, root, depth: 1 });

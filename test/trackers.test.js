@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { briefText, taskFor } from "../mods/mothership/handofftext.js";
-import { gitlab } from "../mods/mothership/trackers/gitlab.js";
-import { cleanHost, reason } from "../mods/mothership/trackers/http.js";
-import { base64, jira, toMarkdown } from "../mods/mothership/trackers/jira.js";
-import { shortcut } from "../mods/mothership/trackers/shortcut.js";
+import { briefText, taskFor } from "../mods/command-chair/handofftext.js";
+import { gitlab } from "../mods/command-chair/trackers/gitlab.js";
+import { cleanHost, reason } from "../mods/command-chair/trackers/http.js";
+import { base64, jira, toMarkdown } from "../mods/command-chair/trackers/jira.js";
+import { shortcut } from "../mods/command-chair/trackers/shortcut.js";
 
 /** Answers fetch from `routes` ("GET /path" without its query) and records the calls. */
 function serve(t, routes) {

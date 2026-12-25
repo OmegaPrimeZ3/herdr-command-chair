@@ -1,11 +1,11 @@
-# Mothership
+# Command Chair
 
 A sci-fi layout for the [Herdr](https://herdr.dev) app. Your coding agents become
 glowing bodies on a live star map, with the helpers they launch in orbit around them.
 
-![Mothership](layouts/mothership.png)
+![Command Chair](layouts/command-chair.png)
 
-The map expanded, with `mothership.expand`:
+The map expanded, with `command-chair.expand`:
 
 ![The map expanded](docs/expanded.png)
 
@@ -33,43 +33,47 @@ logged in (`gh auth login`). GitLab, Jira and Shortcut need an API token, and ma
 ## Install
 
 ```sh
-git clone https://github.com/OmegaPrimeZ3/herdr-mothership
-cd herdr-mothership
+git clone https://github.com/OmegaPrimeZ3/herdr-command-chair
+cd herdr-command-chair
 tools/install.sh
-herdr-app do layout.switch --name mothership
+herdr-app do layout.switch --name command-chair
 ```
 
 Run `tools/install.sh` again after pulling or editing: Herdr only reloads real files
 inside its own folder, so the script copies them there.
 
-To remove it, switch to another layout, then delete `layouts/mothership.json` and
-`mods/mothership/` from `~/.config/herdr-app`.
+This used to be called Mothership. If you installed it then, install it again as above, change
+`mothership` to `command-chair` in your `keys.json`, and delete `layouts/mothership.json`,
+`layouts/mothership.png` and `mods/mothership/`. Settings and tokens have to be entered again.
+
+To remove it, switch to another layout, then delete `layouts/command-chair.json` and
+`mods/command-chair/` from `~/.config/herdr-app`.
 
 ## Controls
 
-These are in the title bar and the command palette (search "Mothership"):
+These are in the title bar and the command palette (search "Command Chair"):
 
 | Command | What it does |
 |---|---|
-| `mothership.expand` | Fills the window with the map, or brings the terminals back |
-| `mothership.reply` | Opens the agent that has waited longest, to answer it |
-| `mothership.fit` | Lets the map size itself again after you dragged it |
-| `mothership.git` | Shows or hides Git |
-| `mothership.issues` | Shows or hides issues |
-| `mothership.motion` | Turns animation off or on |
-| `mothership.demo` | Runs a labelled simulation, to see the map without agents. It clears the log |
+| `command-chair.expand` | Fills the window with the map, or brings the terminals back |
+| `command-chair.reply` | Opens the agent that has waited longest, to answer it |
+| `command-chair.fit` | Lets the map size itself again after you dragged it |
+| `command-chair.git` | Shows or hides Git |
+| `command-chair.issues` | Shows or hides issues |
+| `command-chair.motion` | Turns animation off or on |
+| `command-chair.demo` | Runs a labelled simulation, to see the map without agents. It clears the log |
 
 They have no keys by default. To add some, put this in `~/.config/herdr-app/keys.json`:
 
 ```json
-"layout:mothership": { "cmd-shift-m": "mothership.expand" }
+"layout:command-chair": { "cmd-shift-m": "command-chair.expand" }
 ```
 
 ### Making room
 
 - **The map sizes itself.** It's a strip with a few agents and grows as more start or launch
   helpers. It shrinks back after two quiet minutes. Drag its edge and it keeps your size
-  until you run `mothership.fit`.
+  until you run `command-chair.fit`.
 - **Click a panel's title to fold it.** Git and Issues share a column, so folding one opens
   the other. Agents always stays open.
 - **Agents** are listed by who needs you: blocked, finished, working, then idle.
@@ -99,7 +103,7 @@ to both and is kept for the space. Click its name to pick another.
 - Typing in **Find an issue** narrows the ones loaded. Enter searches the whole tracker, inside
   issues too.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
-  command. For the others it's a copy in `~/.config/herdr-app/data/mothership/issues`.
+  command. For the others it's a copy in `~/.config/herdr-app/data/command-chair/issues`.
 
 ### Merging
 
@@ -165,7 +169,7 @@ sliders icon. The choice is kept for that repository; **Follow the remote** undo
 | Shortcut | A search filter and a workflow, both optional | API token |
 
 **Save token** opens a terminal that asks for the token and puts it in your macOS Keychain,
-under `herdr-mothership`. Herdr's own files never hold it. GitLab and Jira tokens are kept
+under `herdr-command-chair`. Herdr's own files never hold it. GitLab and Jira tokens are kept
 per host, and sent only to that host.
 
 "Close" in Jira takes the first step of the project's workflow that ends in a done status,
@@ -187,10 +191,10 @@ and in Shortcut the first done state.
 
 ```sh
 npm test       # the logic, in Node, with real Git repositories
-npm run art    # redraws mods/mothership/art from tools/build-art.mjs
+npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 ```
 
-| File in `mods/mothership` | Its job |
+| File in `mods/command-chair` | Its job |
 |---|---|
 | `fleet.js` | Who the agents are, who launched whom, what changed. Pure |
 | `chart.js` | Where everything sits on the map. Pure |

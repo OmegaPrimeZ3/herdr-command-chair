@@ -121,7 +121,7 @@ export class MapRole {
   render() {
     const t = theme();
     const root = div()
-      .id("mothership-map")
+      .id("command-chair-map")
       .relative()
       .size_full()
       .overflow_hidden()

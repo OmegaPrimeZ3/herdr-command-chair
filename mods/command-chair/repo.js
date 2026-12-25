@@ -17,7 +17,7 @@ export async function must(command, args, options) {
 }
 
 const activeSpace = () => spaces().find((s) => s.active);
-const pickKey = (space) => `mothership.repo.${space?.id}`;
+const pickKey = (space) => `command-chair.repo.${space?.id}`;
 export const pickRepo = (root) => setShared(pickKey(activeSpace()), root);
 
 /** What settings are kept under: the same for all of a repository's worktrees. */

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chart, fitHeight } from "../mods/mothership/chart.js";
-import { byUrgency } from "../mods/mothership/fleet.js";
-import { matchingIssues } from "../mods/mothership/issuesearch.js";
-import { addEntries, byAgent } from "../mods/mothership/logbook.js";
+import { chart, fitHeight } from "../mods/command-chair/chart.js";
+import { byUrgency } from "../mods/command-chair/fleet.js";
+import { matchingIssues } from "../mods/command-chair/issuesearch.js";
+import { addEntries, byAgent } from "../mods/command-chair/logbook.js";
 
 const body = (id, space, status, lead) => ({ id, space, status, root: lead ?? id, depth: lead ? 1 : 0 });
 

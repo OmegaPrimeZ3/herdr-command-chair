@@ -1,8 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { conflictTask, fixTask } from "../mods/mothership/handofftext.js";
-import { parsePaths, withSetup } from "../mods/mothership/setupscript.js";
+import { conflictTask, fixTask } from "../mods/command-chair/handofftext.js";
+import { parsePaths, withSetup } from "../mods/command-chair/setupscript.js";
 
 const start = (command, input = "") => {
   const [program, ...args] = withSetup(command, ["printf", "agent:%s|", "a b"]);

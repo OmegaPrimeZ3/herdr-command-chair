@@ -25,7 +25,7 @@ const ROLES = {
   vitals: () => new VitalsRole(),
 };
 
-export default class Mothership extends View {
+export default class CommandChair extends View {
   init(_props, cx) {
     this.role = (ROLES[props()?.role] ?? ROLES.map)();
     this.role.init?.(cx);

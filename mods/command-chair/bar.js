@@ -23,26 +23,26 @@ export class BarRole {
       .child(
         h_flex().flex_none().gap(8).items_center()
           .child(svg(art("logo")).size(18).text_color(t.accent))
-          .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Mothership")),
+          .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Command Chair")),
       )
       .child(
         h_flex().flex_1().min_w(0).gap(4).items_center()
           .children((space?.tabs ?? []).map((tab) => this.tab(t, tab, space)))
-          .child(iconButton("mothership-new", "mods/workspace-chrome/plus.svg", "New tab", false,
+          .child(iconButton("command-chair-new", "mods/workspace-chrome/plus.svg", "New tab", false,
             () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))),
       )
       .children(this.alert(t, fleet))
       .child(this.counts(t, fleet))
-      .child(iconButton("mothership-git", art("branch"), "Git", panelShows("git"), () => togglePanel("git")))
-      .child(iconButton("mothership-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
-      .child(iconButton("mothership-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
-      .child(iconButton("mothership-expand", art(isExpanded() ? "shrink" : "expand"),
+      .child(iconButton("command-chair-git", art("branch"), "Git", panelShows("git"), () => togglePanel("git")))
+      .child(iconButton("command-chair-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
+      .child(iconButton("command-chair-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
+      .child(iconButton("command-chair-expand", art(isExpanded() ? "shrink" : "expand"),
         isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded));
   }
 
   tab(t, tab, space) {
     return own(h_flex())
-      .id(`mothership-tab-${tab.id}`)
+      .id(`command-chair-tab-${tab.id}`)
       .h(28)
       .max_w(200)
       .px(12)
@@ -66,7 +66,7 @@ export class BarRole {
     const asking = waiting(fleet);
     if (asking.length === 0) return [];
     const button = own(h_flex())
-      .id("mothership-alert")
+      .id("command-chair-alert")
       .flex_none()
       .h(28)
       .px(12)

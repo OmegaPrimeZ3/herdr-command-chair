@@ -2,7 +2,7 @@
 // a theme color, so one file serves every status. Run with `npm run art`.
 import { writeFileSync } from "node:fs";
 
-const OUT = new URL("../mods/mothership/art/", import.meta.url);
+const OUT = new URL("../mods/command-chair/art/", import.meta.url);
 const save = (name, svg) => writeFileSync(new URL(`${name}.svg`, OUT), `${svg.trim()}\n`);
 const mask = (size, body) =>
   `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none">${body}</svg>`;

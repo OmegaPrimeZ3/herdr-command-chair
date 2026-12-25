@@ -1,0 +1,13 @@
+{
+  "place": "none",
+  "title": "Command Chair",
+  "palette": [
+    { "title": "Command Chair: expand or shrink the map", "command": "command-chair.expand", "group": "Command Chair", "words": "map full screen agents" },
+    { "title": "Command Chair: answer the agent that has waited longest", "command": "command-chair.reply", "group": "Command Chair", "words": "blocked permission question respond" },
+    { "title": "Command Chair: show or hide Git", "command": "command-chair.git", "group": "Command Chair", "words": "branch commit push pull diff" },
+    { "title": "Command Chair: show or hide issues", "command": "command-chair.issues", "group": "Command Chair", "words": "github tickets tracker" },
+    { "title": "Command Chair: let the map size itself", "command": "command-chair.fit", "group": "Command Chair", "words": "height automatic resize" },
+    { "title": "Command Chair: turn motion on or off", "command": "command-chair.motion", "group": "Command Chair", "words": "animation cpu battery" },
+    { "title": "Command Chair: start or stop the simulation", "command": "command-chair.demo", "group": "Command Chair", "words": "demo fake agents" }
+  ]
+}

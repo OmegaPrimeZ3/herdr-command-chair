@@ -7,7 +7,7 @@ import { ghJson } from "./github.js";
 import { must } from "./repo.js";
 
 const RETRY_MS = 600000;
-const FOLDER = "data/mothership/avatars";
+const FOLDER = "data/command-chair/avatars";
 // Pairs of a file and its address. A picture that can't be had is skipped.
 const FETCH = `
 mkdir -p "$1" && cd "$1" || exit 1

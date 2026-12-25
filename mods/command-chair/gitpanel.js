@@ -154,7 +154,7 @@ export class GitPanel extends RepoPanel {
 
   diff(title, what) {
     openOverlay({
-      mod: "mothership", kind: "dialog", width: 0.7, height: 0.8,
+      mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8,
       props: { role: "diff", title, repo: this.repo, what },
     });
   }

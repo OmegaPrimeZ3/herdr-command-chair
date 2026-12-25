@@ -24,7 +24,7 @@ import { shortcut } from "./shortcut.js";
 import { readToken } from "./secrets.js";
 
 export const TRACKERS = [github, gitlab, jira, shortcut];
-const SAVED = "mothership.trackers";
+const SAVED = "command-chair.trackers";
 
 const byId = (id) => TRACKERS.find((t) => t.id === id);
 const saved = () => shared(SAVED) ?? {};

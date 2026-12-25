@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFleet, waiting } from "../mods/mothership/fleet.js";
-import { parseWorktrees } from "../mods/mothership/gitmodel.js";
-import { taskFor } from "../mods/mothership/handofftext.js";
-import { branchFor, issueKeyOf } from "../mods/mothership/issuebranch.js";
+import { buildFleet, waiting } from "../mods/command-chair/fleet.js";
+import { parseWorktrees } from "../mods/command-chair/gitmodel.js";
+import { taskFor } from "../mods/command-chair/handofftext.js";
+import { branchFor, issueKeyOf } from "../mods/command-chair/issuebranch.js";
 
 test("a branch gives back the key of the issue it was made for", () => {
   assert.equal(branchFor({ key: "#12", title: "Fix: the Café login (again)!" }), "issue/12/fix-the-cafe-login-again");

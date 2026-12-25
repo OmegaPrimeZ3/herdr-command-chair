@@ -9,7 +9,7 @@ import { checkbox, emptyNote, heading, notice, textButton } from "./kit.js";
 import { previewMerge } from "./merge.js";
 import { MessageFields } from "./messagefields.js";
 
-const SETTING = "mothership.mergeMessage";
+const SETTING = "command-chair.mergeMessage";
 const writesMessage = () => shared(SETTING) !== false;
 
 export class MergeForm {

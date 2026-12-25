@@ -5,7 +5,7 @@ import { layout, run, setShared, shared } from "herdr";
 import { FOLDED_PX } from "./kit.js";
 import { findNode, hidden } from "./layouttree.js";
 
-const SIZES = "mothership.sizes"; // What each folded panel goes back to.
+const SIZES = "command-chair.sizes"; // What each folded panel goes back to.
 // These two share a column with nothing else to fill it: one of them has to.
 const PARTNER = { git: "issues", issues: "git" };
 

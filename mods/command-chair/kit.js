@@ -4,7 +4,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
 
-export const art = (name) => `mods/mothership/art/${name}.svg`;
+export const art = (name) => `mods/command-chair/art/${name}.svg`;
 export const MONO = "JetBrains Mono";
 export const HEADER_PX = 34;
 export const FOLDED_PX = HEADER_PX + 2; // Its border too.

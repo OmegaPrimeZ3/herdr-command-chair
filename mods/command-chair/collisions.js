@@ -6,7 +6,7 @@ import { agents, panes, setShared, shared } from "herdr";
 import { collide } from "./fleet.js";
 import { READ, findRepo, git, trunkOf } from "./repo.js";
 
-const SAVED = "mothership.collisions";
+const SAVED = "command-chair.collisions";
 
 /** [{ a, b, files }]: two agents' ids and the files both change, or null files for one checkout. */
 export const collisions = () => shared(SAVED) ?? [];

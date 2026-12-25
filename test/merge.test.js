@@ -5,18 +5,18 @@ import { appendFileSync, chmodSync, mkdtempSync, readFileSync, realpathSync, rmS
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mergeMessage, switchable } from "../mods/mothership/gitmodel.js";
+import { mergeMessage, switchable } from "../mods/command-chair/gitmodel.js";
 
 const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
-const repoGit = await import("../mods/mothership/repo.js");
-const { abortMerge, finishMerge, merge, previewMerge, readMerge } = await import("../mods/mothership/merge.js");
-const { createPr } = await import("../mods/mothership/github.js");
-const { dropStash, readStashes, restoreStash, stash } = await import("../mods/mothership/stash.js");
+const repoGit = await import("../mods/command-chair/repo.js");
+const { abortMerge, finishMerge, merge, previewMerge, readMerge } = await import("../mods/command-chair/merge.js");
+const { createPr } = await import("../mods/command-chair/github.js");
+const { dropStash, readStashes, restoreStash, stash } = await import("../mods/command-chair/stash.js");
 
 /** A repository on `main` with a remote, and a second clone standing in for a colleague. */
 function setup(t) {
-  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mothership-")));
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
   t.after(() => rmSync(dir, { recursive: true }));
   const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
   const own = (name) => {
@@ -217,7 +217,7 @@ test("a branch is reviewed and proposed against the remote's trunk, without its 
 });
 
 test("a pull request is made with exactly the message written", async (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "mothership-"));
+  const dir = mkdtempSync(join(tmpdir(), "command-chair-"));
   const path = process.env.PATH;
   t.after(() => {
     process.env.PATH = path;

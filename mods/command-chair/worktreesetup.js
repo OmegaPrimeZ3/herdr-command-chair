@@ -8,7 +8,7 @@ import { field, notice, textButton } from "./kit.js";
 import { repoKey } from "./repo.js";
 import { parsePaths } from "./setupscript.js";
 
-const SAVED = "mothership.setup";
+const SAVED = "command-chair.setup";
 
 /** { command, copy: [path] } */
 export const setupFor = (repo) => shared(SAVED)?.[repoKey(repo)] ?? { command: "", copy: [] };

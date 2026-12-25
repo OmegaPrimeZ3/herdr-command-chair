@@ -10,7 +10,7 @@ import { setupFor } from "./worktreesetup.js";
 
 /** Trackers no command line reads get a copy of the issue in a file. */
 async function writeBrief(tracker, issue) {
-  const folder = `${appHome()}/data/mothership/issues`;
+  const folder = `${appHome()}/data/command-chair/issues`;
   await exec("mkdir", ["-p", folder]);
   const path = `${folder}/${tracker.id}-${String(issue.key).replace(/[^\w-]/g, "")}.md`;
   await writeTextFile(path, briefText(tracker.name, issue), await readTextFile(path));

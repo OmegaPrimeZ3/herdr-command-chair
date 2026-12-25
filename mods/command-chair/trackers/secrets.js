@@ -3,7 +3,7 @@
 
 import { exec, run } from "herdr";
 
-const SERVICE = "herdr-mothership";
+const SERVICE = "herdr-command-chair";
 
 /** The token, or null when none is saved (or this isn't a Mac). */
 export async function readToken(account) {

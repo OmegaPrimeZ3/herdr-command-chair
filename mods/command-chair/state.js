@@ -10,12 +10,12 @@ import { addEntries } from "./logbook.js";
 
 const STRIP_PX = 320;
 
-export const demoStep = () => shared("mothership.demo") ?? null;
+export const demoStep = () => shared("command-chair.demo") ?? null;
 export const isDemo = () => demoStep() !== null;
-export const setDemoStep = (step) => setShared("mothership.demo", step);
+export const setDemoStep = (step) => setShared("command-chair.demo", step);
 
-export const motionOn = () => shared("mothership.motion") !== false;
-export const toggleMotion = () => setShared("mothership.motion", !motionOn());
+export const motionOn = () => shared("command-chair.motion") !== false;
+export const toggleMotion = () => setShared("command-chair.motion", !motionOn());
 
 export function currentFleet() {
   return isDemo() ? demoFleet(demoStep(), Date.now()) : buildFleet(agents(), terminals(), panes());
@@ -34,7 +34,7 @@ export function focusedId(fleet) {
 
 // ---- log
 
-export const logEntries = () => shared("mothership.log") ?? [];
+export const logEntries = () => shared("command-chair.log") ?? [];
 
 export function record(events, fleet) {
   const names = new Map(fleet.map((b) => [b.id, b.name]));
@@ -46,10 +46,10 @@ export function record(events, fleet) {
     name: body.name,
     parent: names.get(body.parent) ?? null,
   }));
-  setShared("mothership.log", addEntries(logEntries(), fresh.reverse()));
+  setShared("command-chair.log", addEntries(logEntries(), fresh.reverse()));
 }
 
-export const clearLog = () => setShared("mothership.log", []);
+export const clearLog = () => setShared("command-chair.log", []);
 
 // ---- the map's size
 
@@ -61,15 +61,15 @@ export function isExpanded() {
 export function toggleExpanded() {
   if (isExpanded()) {
     run("layout.show", { id: "main" });
-    run("layout.resize", { id: "strip", px: shared("mothership.strip") ?? STRIP_PX });
+    run("layout.resize", { id: "strip", px: shared("command-chair.strip") ?? STRIP_PX });
     return;
   }
-  setShared("mothership.strip", findNode(layout(), "strip")?.size?.px ?? STRIP_PX);
+  setShared("command-chair.strip", findNode(layout(), "strip")?.size?.px ?? STRIP_PX);
   run("layout.hide", { id: "main" });
   run("layout.resize", { id: "strip", weight: 1 });
 }
 
-const FITTED = "mothership.fitted"; // The height last given to the map here.
+const FITTED = "command-chair.fitted"; // The height last given to the map here.
 const stripPx = () => findNode(layout(), "strip")?.size?.px;
 
 /** Gives the map this height, unless the person has dragged it to one of their own. */
@@ -123,7 +123,7 @@ export function openReply(body) {
     layout: {
       type: "column",
       children: [
-        { type: "block", size: { px: 40 }, content: { mod: "mothership", props: { role: "reply", terminal: body.id } } },
+        { type: "block", size: { px: 40 }, content: { mod: "command-chair", props: { role: "reply", terminal: body.id } } },
         { type: "block", content: { terminal: body.id } },
       ],
     },

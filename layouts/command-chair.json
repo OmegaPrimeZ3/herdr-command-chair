@@ -1,8 +1,8 @@
 {
   "id": "root",
   "type": "column",
-  "title": "Mothership",
-  "preview": "layouts/mothership.png",
+  "title": "Command Chair",
+  "preview": "layouts/command-chair.png",
   "titlebar": "none",
   "traffic_lights": [
     14,
@@ -44,7 +44,7 @@
       },
       "window_drag": true,
       "content": {
-        "mod": "mothership",
+        "mod": "command-chair",
         "props": {
           "role": "bar"
         }
@@ -79,7 +79,7 @@
               },
               "radius": 10,
               "content": {
-                "mod": "mothership",
+                "mod": "command-chair",
                 "props": {
                   "role": "roster"
                 }
@@ -99,7 +99,7 @@
               },
               "radius": 10,
               "content": {
-                "mod": "mothership",
+                "mod": "command-chair",
                 "props": {
                   "role": "log"
                 }
@@ -119,7 +119,7 @@
               },
               "radius": 10,
               "content": {
-                "mod": "mothership",
+                "mod": "command-chair",
                 "props": {
                   "role": "vitals"
                 }
@@ -154,7 +154,7 @@
                   "type": "block",
                   "background": "canvas",
                   "content": {
-                    "mod": "mothership",
+                    "mod": "command-chair",
                     "props": {
                       "role": "map"
                     }
@@ -214,7 +214,7 @@
               },
               "radius": 10,
               "content": {
-                "mod": "mothership",
+                "mod": "command-chair",
                 "props": {
                   "role": "git"
                 }
@@ -231,7 +231,7 @@
               },
               "radius": 10,
               "content": {
-                "mod": "mothership",
+                "mod": "command-chair",
                 "props": {
                   "role": "issues"
                 }
