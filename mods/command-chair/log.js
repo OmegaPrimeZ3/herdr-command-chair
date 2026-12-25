@@ -17,6 +17,9 @@ const KINDS = {
   error: { color: "blocked", mark: "error", text: () => "hit an error" },
   finish: { color: "done", mark: "done", text: (e) => (e.parent ? `finished for ${e.parent}` : "finished") },
   leave: { color: "dim", mark: "idle", text: () => "exited" },
+  ready: { color: "done", mark: "done", text: (e) => e.note },
+  waiting: { color: "blocked", mark: "blocked", text: (e) => e.note },
+  stopped: { color: "blocked", mark: "error", text: (e) => e.note },
 };
 
 export class LogRole {

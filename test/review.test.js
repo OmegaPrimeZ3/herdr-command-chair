@@ -383,3 +383,14 @@ test("all of a long finding can be read before it's sent", async (t) => {
   const text = textOf(view.render());
   for (const end of ["TITLE-END", "DETAIL-END", "PATH-END"]) assert.ok(text.includes(end), end);
 });
+
+test("two started at the same moment don't overwrite each other's launch", async (t) => {
+  const r = await repository(t);
+  const start = () => startReview({ repo: r.repo, branch: "feat/x", choice, what: "branch", look: "", space: "s" });
+  const [first, second] = await Promise.allSettled([start(), start()]);
+  assert.deepEqual([first.status, second.status].sort(), ["fulfilled", "rejected"]);
+  runPending({ spawn: (work) => work() });
+  await (first.value ?? second.value).done;
+  r.made.push(reviewFor(r.repo).folder);
+  assert.equal(app.started.length, 1);
+});

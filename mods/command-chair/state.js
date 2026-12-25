@@ -11,6 +11,7 @@ import { fillFor, isFolded, unfold } from "./folding.js";
 import { findNode, hidden } from "./layouttree.js";
 import { askForIssue } from "./issuefocus.js";
 import { addEntries } from "./logbook.js";
+import { DEMO_RUN } from "./pipelineruns.js";
 import { newSpace, spaceAt } from "./worktrees.js";
 
 const EVEN = { weight: 1 }; // Half each: the terminals weigh the same.
@@ -49,6 +50,7 @@ export function record(events, fleet) {
     status: body.status,
     issue: body.issue,
     inside: body.inside,
+    note: body.note,
   }));
   setShared("command-chair.log", addEntries(logEntries(), fresh.reverse()));
 }
@@ -74,6 +76,7 @@ export async function toggleDemo() {
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
   setShared("command-chair.demo-checks", []);
+  setShared(DEMO_RUN, null);
   setDemoStep(0);
 }
 

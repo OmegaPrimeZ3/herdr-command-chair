@@ -16,6 +16,8 @@ import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./hando
 import { noteIssues } from "./known.js";
 import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
+import { runFor } from "./pipelineruns.js";
+import { cardRun, carryNote } from "./pipelineview.js";
 import { PrLookup } from "./prlookup.js";
 import { repoKey } from "./repo.js";
 import { RepoFinder } from "./repofinder.js";
@@ -133,7 +135,8 @@ export class BoardRole extends RepoPanel {
       const { pr, merged } = this.prs.get(tree);
       return pr ? [[tree.path, { pr, landed: merged }]] : [];
     }));
-    return cards(issues ?? [], this.trees, this.agents(), prs, startedOn(this.repo));
+    const runOf = (key, tree) => runFor({ root: tree?.path, key });
+    return cards(issues ?? [], this.trees, this.agents(), prs, startedOn(this.repo), runOf);
   }
 
   // ---- what a card leads to
@@ -263,7 +266,9 @@ export class BoardRole extends RepoPanel {
       .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : [])
       .children(pr ? [h_flex().gap(6).items_center().text_size(11)
         .child(div().flex_none().font_family(MONO).text_color(t.dim).child(`${forgeFor(this.repo).mark}${pr.pr.number}`))
-        .child(div().flex_1().min_w(0).truncate().text_color(t[pr.state.color]).child(pr.state.text))] : []);
+        .child(div().flex_1().min_w(0).truncate().text_color(t[pr.state.color]).child(pr.state.text))] : [])
+      .children(cardRun(t, card))
+      .children(next?.starts && !card.tree ? carryNote(t, this.repo) : []);
     if (!next) return box;
     return box.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(press(next.go))
       // As wide as the card and no wider, however narrow that is.

@@ -82,3 +82,11 @@ test("changes and commits are said in words, and nothing when there are none", (
   assert.equal(factsText(tree(1, { changed: 3 })), "+3 files");
   assert.equal(factsText(tree(1, { changed: null, commits: 1 })), "1 commit");
 });
+
+test("work the pipeline carries stays with the agents until it's ready", () => {
+  const trees = [tree(1, { commits: 1, progress: "open" }), tree(2, { commits: 1, progress: "open" }), tree(3, { commits: 1, progress: "open" }), tree(4)];
+  const agents = [agent(1, "idle"), agent(2, "done"), agent(3, "blocked"), agent(4, "idle")];
+  const state = { "#1": "going", "#2": "ready", "#3": "going", "#4": "stopped" };
+  const got = columns([1, 2, 3, 4].map((n) => issue(n)), trees, agents, none, new Set(), (key) => ({ state: state[key] }));
+  assert.deepEqual(got, { ...empty, working: ["#1"], ready: ["#2"], needs: ["#3"], todo: ["#4"] });
+});
