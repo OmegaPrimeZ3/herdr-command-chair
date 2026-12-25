@@ -9,9 +9,13 @@ const isWaiting = (check) => WAITING.includes(resultOf(check));
 const isFailing = (check) => !PASSED.includes(resultOf(check)) && !isWaiting(check);
 const nameOf = (check) => check.name || check.context || "a check";
 
-export function failingChecks(pr) {
-  return (pr.statusCheckRollup ?? []).filter(isFailing).map(nameOf);
-}
+// Whoever reports a check picks its address, so only web pages are opened.
+const webUrl = (url) => (/^https?:\/\//.test(url ?? "") ? url : null);
+
+/** The failed ones as [{ name, url }]. */
+export const failedChecks = (pr) => (pr.statusCheckRollup ?? []).filter(isFailing).map((check) => ({ name: nameOf(check), url: webUrl(check.url) }));
+
+export const failingChecks = (pr) => failedChecks(pr).map((check) => check.name);
 
 const RESULT = {
   SUCCESS: "Passed", NEUTRAL: "Neutral", SKIPPED: "Skipped", PENDING: "Running", EXPECTED: "Waiting", FAILURE: "Failed", ERROR: "Failed",
@@ -24,8 +28,7 @@ export function checkList(pr) {
   return [...(pr.statusCheckRollup ?? [])].sort((a, b) => rank(a) - rank(b)).map((check) => {
     const result = resultOf(check);
     const color = ["blocked", "working", result === "SUCCESS" ? "done" : "dim"][rank(check)];
-    // Whoever reports a check picks its address, so only web pages are opened.
-    return { name: nameOf(check), url: /^https?:\/\//.test(check.url ?? "") ? check.url : null, text: RESULT[result] ?? "Failed", color };
+    return { name: nameOf(check), url: webUrl(check.url), text: RESULT[result] ?? "Failed", color };
   });
 }
 

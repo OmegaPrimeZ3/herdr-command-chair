@@ -18,6 +18,26 @@ const byBranch = new Map([
   })],
 ]);
 
+const comment = (id, author, path, line, text) => ({ id, author, path, line, text, url: page, resolved: false, read: null });
+const FEEDBACK = {
+  comments: [
+    comment("1", "sam-ortiz", "src/pay.js", 2, "What happens when saving fails? The card has been charged by then.\n\nReply by dana-reyes:\nGood point. It needs to be refunded, or saved first."),
+    comment("2", "kim-lee", "src/pay.test.js", 1, "This imports pay but never calls it. Can we test a refused card?"),
+  ],
+  checks: [{ id: "unit-tests", name: "Unit tests", url: page, read: null }],
+};
+const LOG = `> storefront@1.0.0 test
+> node --test
+
+not ok 1 - a refused card isn't charged
+  Expected values to be strictly equal: 0 !== 1
+  at src/pay.test.js:8:10
+
+# tests 4
+# pass 3
+# fail 1
+Error: Process completed with exit code 1.`;
+
 export const demo = {
   name: "the simulation",
   noun: "pull request",
@@ -31,4 +51,6 @@ export const demo = {
     byBranch.set(branch, { ...merged, state: "MERGED", closedAt: new Date().toISOString() });
   },
   howToRead: () => ({ checks: "", comments: "" }),
+  feedback: async (_repo, { number }) => (number === 140 ? FEEDBACK : { comments: [], checks: [] }),
+  checkLog: async () => LOG,
 };

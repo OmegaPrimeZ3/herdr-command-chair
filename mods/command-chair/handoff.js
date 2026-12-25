@@ -133,8 +133,11 @@ async function worksIn(repo, { address }) {
   return top?.code === 0 && top.stdout.replace(/\r?\n$/, "") === repo.root;
 }
 
-/** Gives a job to that agent, or to a new one in a tab named `name`. */
-export async function assign(repo, branch, name, task) {
+/**
+ * Gives a job to that agent, or to a new one in a tab named `name`. With `to`, an
+ * address or null for a new one, only if that's still who would get it.
+ */
+export async function assign(repo, branch, name, task, { to } = {}) {
   const first = agentOn(repo, branch);
   let agent = null;
   for (const a of first ? new Set([first, ...agentsOn(repo, branch)]) : []) {
@@ -146,6 +149,9 @@ export async function assign(repo, branch, name, task) {
   const argv = agent ? null : await usualAgent(repo.on);
   // Looking took a moment, in which another branch can have been checked out.
   await mustBeOn(repo, branch, "Nothing was sent.");
+  if (to !== undefined && [agent, agentOn(repo, branch)].some((a) => (a?.address ?? null) !== to)) {
+    throw new Error("The agent on this branch isn't the one the button named. Nothing was sent. Look again, then send.");
+  }
   if (agent) await send(agent.address, task);
   else run("tab.new", { name, folder: repo.root, argv, task });
 }

@@ -15,7 +15,7 @@ const issueOf = (i) => ({
   open: i.state === "opened",
 });
 
-/** `call(method, path, body)` on one project, with that host's token or none. */
+/** `call(method, path, body, as)` on one project, with that host's token or none. */
 export const projectApi = ({ host, project }, token) =>
   api("GitLab", `https://${host}/api/v4/projects/${encodeURIComponent(project)}`, token ? { Authorization: `Bearer ${token}` } : {});
 
