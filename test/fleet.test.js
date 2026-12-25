@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFleet, collide, collisionLabel, countByStatus, diffFleet, elapsed, tripFor } from "../mods/command-chair/fleet.js";
+import { buildFleet, byUrgency, collide, collisionLabel, countByStatus, diffFleet, elapsed, tripFor, waiting } from "../mods/command-chair/fleet.js";
 
 const agent = (address, extra = {}) => ({ address, title: address, status: "working", space: "s1", since: 0, ...extra });
 const term = (address, extra = {}) => ({ address, parent: null, state: "live", status: "working", ...extra });
@@ -36,6 +36,32 @@ test("an unfamiliar status is unknown", () => {
   assert.equal(countByStatus(fleet).unknown, 1);
 });
 
+test("an error is seen on agents, helpers and sub-agents", () => {
+  // Herdr's agents() says "blocked" for an error; terminals() keeps the word.
+  const fleet = buildFleet([agent("t1", { status: "blocked" }), agent("t3", { status: "blocked" })], [
+    term("t1", { status: "error", records: { x: { state: "error" } } }),
+    term("t2", { parent: "t1", status: "error" }),
+    term("t3", { status: "blocked" }),
+  ]);
+  assert.deepEqual(fleet.map((b) => [b.id, b.status]), [["t1", "error"], ["t2", "error"], ["t1#x", "error"], ["t3", "blocked"]]);
+  assert.deepEqual(waiting(fleet).map((b) => b.id), ["t3"], "an error isn't a question");
+});
+
+test("an error sorts after who needs an answer, and counts as finished", () => {
+  const fleet = ["unknown", "idle", "working", "done", "error", "blocked"].map((status) => ({ id: status, root: status, depth: 0, space: "s", status }));
+  const [{ crew }] = byUrgency([{ id: "s" }], fleet);
+  assert.deepEqual(crew.map((b) => b.id), ["blocked", "error", "done", "working", "idle", "unknown"]);
+  assert.deepEqual(countByStatus(fleet), { working: 1, blocked: 1, done: 2, idle: 1, unknown: 1 });
+});
+
+test("hitting an error is an event of its own, once", () => {
+  const to = (was, now) => kinds(diffFleet([{ id: "a", status: was }], [{ id: "a", status: now }]));
+  for (const was of ["working", "blocked", "idle", "unknown"]) assert.deepEqual(to(was, "error"), ["error:a"], was);
+  assert.deepEqual(to("error", "error"), []);
+  assert.deepEqual(to("error", "idle"), []);
+  assert.deepEqual(to("error", "working"), ["start:a"]);
+});
+
 test("diff reports launches, finishes, blocks, starts and departures", () => {
   const before = [
     { id: "a", status: "working" },
@@ -65,6 +91,8 @@ test("light travels out on a launch and back on a finish or an exit", () => {
   const trip = (kind, status, parent = "lead") => tripFor({ kind, body: { id: "h", parent, status } });
   assert.deepEqual(trip("launch", "working"), { from: "lead", to: "h" });
   assert.deepEqual(trip("finish", "done"), { from: "h", to: "lead" });
+  assert.deepEqual(trip("error", "error"), { from: "h", to: "lead" });
+  assert.equal(trip("leave", "error"), null, "its error already made the trip");
   assert.deepEqual(trip("leave", "unknown"), { from: "h", to: "lead" });
   assert.equal(trip("leave", "done"), null, "its finish already made the trip");
   assert.equal(trip("start", "working"), null);

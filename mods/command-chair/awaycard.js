@@ -13,7 +13,7 @@ import { currentFleet, logEntries, openBody, openReply } from "./state.js";
 const WATCH_MS = 1000;
 const AWAY = "command-chair.away"; // Kept, so an app restart in between doesn't lose it.
 const TITLE = "While you were away";
-const COLOR = { blocked: "blocked", finish: "done", leave: "dim" };
+const COLOR = { blocked: "blocked", error: "blocked", finish: "done", leave: "dim" };
 
 const away = () => shared(AWAY) ?? HERE;
 const close = () => setShared(AWAY, { ...away(), open: null });
@@ -69,7 +69,7 @@ export class AwayCard {
       .child(dot(t[COLOR[line.kind]]))
       .children(line.issue ? [div().flex_none().text_size(11).font_family(MONO).text_color(t.accent).child(line.issue)] : [])
       .child(div().flex_1().min_w(0).truncate().text_color(line.body ? t.foreground : t.muted).child(line.name))
-      .child(div().flex_none().text_size(11).text_color(line.kind === "blocked" ? t.blocked : t.muted).child(line.text));
+      .child(div().flex_none().text_size(11).text_color(["blocked", "error"].includes(line.kind) ? t.blocked : t.muted).child(line.text));
     return line.body ? row.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(() => openLine(line)) : row;
   }
 }

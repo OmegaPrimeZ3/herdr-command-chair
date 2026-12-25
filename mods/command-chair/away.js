@@ -22,15 +22,17 @@ export function look(state, active, now) {
 // By the status it had last. One that was idle had nothing left to do.
 const EXITED = { working: "exited while working", blocked: "exited unanswered", unknown: "exited" };
 const RUNNING = new Set(["working", "blocked"]);
-const ORDER = ["blocked", "finish", "leave", "exit"];
+const ORDER = ["blocked", "error", "finish", "leave", "exit"];
 
 /** What to say about one agent, or null when nothing worth it happened or it's no longer true. */
 function told({ latest: e, earlier }, body) {
   if (body) {
     // One can already be waiting when the log first sees it, so its kind isn't enough.
     if (e.status === "blocked" && body.status === "blocked") return { rank: "blocked", text: "needs you" };
+    if (e.status === "error" && body.status === "error") return { rank: "error", text: "hit an error" };
     return e.kind === "finish" && !RUNNING.has(body.status) ? { rank: "finish", text: "finished" } : null;
   }
+  if (e.status === "error") return { rank: "error", text: "hit an error, exited" };
   if (e.kind === "finish" || (e.kind === "leave" && earlier[0]?.kind === "finish")) return { rank: "finish", text: "finished, exited" };
   if (e.kind !== "leave") return null;
   // A sub-agent inside another just goes when it's done: its last status says nothing.
@@ -41,7 +43,7 @@ function told({ latest: e, earlier }, body) {
 /**
  * One line per agent, from the log's entries of that absence and the fleet as it
  * is now: [{ id, name, issue, kind, text, body }]. Whoever waits comes first,
- * the longest wait on top; the rest is latest first. `body` is null for one that's gone.
+ * the longest wait on top, then errors; the rest is latest first. `body` is null for one that's gone.
  */
 export function linesFor(entries, { from, to }, fleet) {
   const bodies = new Map(fleet.map((b) => [b.id, b]));

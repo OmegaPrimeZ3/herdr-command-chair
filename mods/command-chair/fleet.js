@@ -3,7 +3,7 @@
 
 import { issueKeyOf } from "./issuebranch.js";
 
-const STATUSES = new Set(["working", "blocked", "done", "idle"]);
+const STATUSES = new Set(["working", "blocked", "error", "done", "idle"]);
 const RUNNING = new Set(["working", "blocked"]);
 
 /** A status word the UI can color. Programs that report nothing are "unknown". */
@@ -11,12 +11,17 @@ function statusOf(word) {
   return STATUSES.has(word) ? word : "unknown";
 }
 
+/** An agent's status. Herdr's agents() calls an error "blocked"; only terminals() has the agent's own word. */
+function agentStatus(a, terminal) {
+  return statusOf(terminal?.status === "error" ? "error" : a.status);
+}
+
 function fromAgent(a, terminal, pane) {
   return {
     id: a.address,
     terminal: a.address,
     name: a.pane_name || a.title || a.program?.name || a.address,
-    status: statusOf(a.status),
+    status: agentStatus(a, terminal),
     since: a.since,
     activity: terminal?.report?.msg ?? "",
     program: a.program ?? null,
@@ -110,10 +115,10 @@ export function buildFleet(agents, terminals, panes = []) {
   return ordered;
 }
 
-const URGENCY = ["blocked", "done", "working", "idle", "unknown"];
+const URGENCY = ["blocked", "error", "done", "working", "idle", "unknown"];
 
 /**
- * [{ space, crew }], who needs the person first: blocked, finished, working, idle.
+ * [{ space, crew }], who needs the person first: blocked, hit an error, finished, working, idle.
  * A lead counts as urgently as its most urgent helper, and keeps its helpers under it.
  */
 export function byUrgency(spaces, fleet) {
@@ -136,6 +141,7 @@ export function diffFleet(before, after) {
     if (!was) events.push({ kind: "launch", body: b });
     else if (was.status === b.status) continue;
     else if (b.status === "blocked") events.push({ kind: "blocked", body: b });
+    else if (b.status === "error") events.push({ kind: "error", body: b });
     else if (b.status === "working") events.push({ kind: "start", body: b });
     // done -> idle only means someone looked at it.
     else if (RUNNING.has(was.status)) events.push({ kind: "finish", body: b });
@@ -152,7 +158,7 @@ export function diffFleet(before, after) {
 export function tripFor({ kind, body }) {
   if (!body.parent) return null;
   if (kind === "launch") return { from: body.parent, to: body.id };
-  const returned = kind === "finish" || (kind === "leave" && (RUNNING.has(body.status) || body.status === "unknown"));
+  const returned = kind === "finish" || kind === "error" || (kind === "leave" && (RUNNING.has(body.status) || body.status === "unknown"));
   return returned ? { from: body.id, to: body.parent } : null;
 }
 
@@ -181,9 +187,10 @@ export function waiting(fleet) {
   return fleet.filter((b) => b.status === "blocked").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
 }
 
+/** How many have each status. One that hit an error has stopped too, so it counts as done. */
 export function countByStatus(fleet) {
   const counts = { working: 0, blocked: 0, done: 0, idle: 0, unknown: 0 };
-  for (const b of fleet) counts[b.status] += 1;
+  for (const b of fleet) counts[b.status === "error" ? "done" : b.status] += 1;
   return counts;
 }
 

@@ -12,13 +12,15 @@ export const FOLDED_PX = HEADER_PX + 2; // Its border too.
 export const STATUS_LABEL = {
   working: "Working",
   blocked: "Needs you",
+  error: "Hit an error",
   done: "Finished",
   idle: "Idle",
   unknown: "Running",
 };
 
+/** Themes have no color for an error: it's red like one that needs you. */
 export function statusColor(t, status) {
-  return t[status] ?? t.unknown;
+  return t[status === "error" ? "blocked" : status] ?? t.unknown;
 }
 
 export function programIcon(program, size, fallback) {

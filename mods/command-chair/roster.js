@@ -66,7 +66,7 @@ export class RosterRole {
       .child(
         v_flex().flex_1().min_w(0)
           .child(div().truncate().text_size(13).text_color(t.foreground).child(b.name))
-          .child(div().truncate().text_size(11).text_color(b.status === "blocked" ? t.blocked : t.dim)
+          .child(div().truncate().text_size(11).text_color(["blocked", "error"].includes(b.status) ? t.blocked : t.dim)
             .child(b.activity || STATUS_LABEL[b.status])),
       )
       .child(div().flex_none().text_size(11).font_family(MONO).text_color(t.dim).child(elapsed(b.since, Date.now())))
