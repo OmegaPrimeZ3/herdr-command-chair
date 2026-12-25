@@ -17,6 +17,8 @@ const REDRAW_MS = 5000;
 const ROW_PX = 26;
 const NAME_PX = 150;
 const MARK_PX = 40;
+// What the person has to see is at full strength.
+const CALM_OPACITY = 0.55;
 const GAP_OPACITY = 0.25; // Nothing was watching: faint, so it can't pass for work.
 const RANGES = [
   { id: "15m", label: "15 min", ms: 15 * 60000 },
@@ -130,6 +132,7 @@ export class TimelineRole {
       .left(`${left.toFixed(3)}%`).w(`${(this.percent(view, s.to) - left).toFixed(3)}%`).min_w(2).top(7).h(12)
       .bg(statusColor(t, s.status))
       .tooltip(`${STATUS_LABEL[s.status] ?? "Not recorded"}, ${duration(s.length)}, from ${clock(s.start)}`);
-    return gap ? box.opacity(GAP_OPACITY) : box;
+    if (gap) return box.opacity(GAP_OPACITY);
+    return ["blocked", "error"].includes(s.status) ? box : box.opacity(CALM_OPACITY).hover((el) => el.opacity(1));
   }
 }
