@@ -12,13 +12,13 @@ The map expanded, with `command-chair.expand`:
 - **Every space is a sector** and every agent a body in it. Helpers started with
   `hc run`, and sub-agents an agent runs inside itself, are linked to the agent that launched them.
 - **Status is color and motion.** Working is cyan and turning, needs you is a red
-  beacon, finished is green, idle is grey.
+  beacon, hit an error is red without the beacon, finished is green, idle is grey.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
-- **Come back to a summary.** After 3 minutes or more in another app, the log says who needs you, who finished
-  and who exited meanwhile. Click a line to go there.
-- **Answer from the map.** Click a red body, or the alert in the title bar, and that agent's
+- **Come back to a summary.** After 3 minutes or more in another app, the log says who needs you, who hit
+  an error, who finished and who exited meanwhile. Click a line to go there.
+- **Answer from the map.** Click a red beacon, or the alert in the title bar, and that agent's
   live terminal opens over whatever you're doing. It closes once the agent has its answer.
 - **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
   says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
@@ -85,7 +85,7 @@ the map is expanded.
   grows as agents start or launch helpers, and shrinks back after two quiet minutes.
 - **Click a panel's title to fold it.** Git and Issues share a column, so folding one opens
   the other. Agents always stays open.
-- **Agents** are listed by who needs you: blocked, finished, working, then idle.
+- **Agents** are listed by who needs you: blocked, hit an error, finished, working, then idle.
 - **The log** has one row per agent. The number on the right opens what it did before.
 
 ## Git and issues

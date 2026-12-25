@@ -6,7 +6,7 @@ const LEFT = 1000;
 const BACK = LEFT + AWAY_MS;
 const ABSENCE = { from: LEFT, to: BACK };
 
-const STATUS = { launch: "working", start: "working", blocked: "blocked", finish: "done", leave: "working" };
+const STATUS = { launch: "working", start: "working", blocked: "blocked", error: "error", finish: "done", leave: "working" };
 const entry = (at, id, kind, extra = {}) => ({ at: LEFT + at, id, kind, name: id, status: STATUS[kind], issue: null, ...extra });
 const body = (id, status, extra = {}) => ({ id, name: id, status, issue: null, ...extra });
 /** The lines for entries given oldest first, as "id: text". */
@@ -59,6 +59,14 @@ test("who waits comes first, the longest on top, then who finished, then who exi
     "asks1: needs you", "asks2: needs you", "done2: finished", "done1: finished",
     "dead: exited while working", "last: exited", "quiet: exited",
   ]);
+});
+
+test("an error is said after who waits, until the agent goes on", () => {
+  const error = entry(1, "a", "error");
+  assert.deepEqual(said([error, entry(2, "b", "finish"), entry(3, "c", "blocked")], [body("a", "error"), body("b", "done"), body("c", "blocked")]),
+    ["c: needs you", "a: hit an error", "b: finished"]);
+  assert.deepEqual(said([error], [body("a", "working")]), []);
+  for (const inside of [false, true]) assert.deepEqual(said([error, entry(2, "a", "leave", { status: "error", inside })], []), ["a: hit an error, exited"]);
 });
 
 test("only what happened during the absence counts", () => {

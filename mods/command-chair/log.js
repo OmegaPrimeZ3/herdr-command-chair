@@ -14,6 +14,7 @@ const KINDS = {
   launch: { color: "accent", text: (e) => (e.parent ? `launched by ${e.parent}` : "came online") },
   start: { color: "working", text: () => "started working" },
   blocked: { color: "blocked", text: () => "needs you" },
+  error: { color: "blocked", text: () => "hit an error" },
   finish: { color: "done", text: (e) => (e.parent ? `finished for ${e.parent}` : "finished") },
   leave: { color: "dim", text: () => "exited" },
 };

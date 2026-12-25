@@ -113,7 +113,7 @@ export class MapRole {
         key: `flight-${(this.flightCount += 1)}`,
         // A helper that exited is off the map by now: leave from its last spot.
         lastSpot: this.lastSpots.get(event.body.id),
-        status: event.kind === "launch" ? "working" : "done",
+        status: { launch: "working", error: "error" }[event.kind] ?? "done",
         moving: false,
       }];
     });
