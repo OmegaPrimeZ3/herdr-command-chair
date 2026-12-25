@@ -12,6 +12,7 @@ import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { runPending } from "./launcher.js";
 import { MapKeys } from "./mapkeys.js";
+import { followReviews } from "./review.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
   currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openLaunch, openMessage, openReply,
@@ -38,6 +39,7 @@ export class MapRole {
     this.seen = currentFleet();
     this.seenDemo = isDemo();
     cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
+    cx.timer.every(1000, (cx) => followReviews(cx));
     cx.timer.every(STEP_MS, () => {
       if (isDemo()) setDemoStep(demoStep() + 1);
     });

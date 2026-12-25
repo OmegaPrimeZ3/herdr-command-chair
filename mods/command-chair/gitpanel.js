@@ -20,6 +20,7 @@ import { PrForm } from "./prform.js";
 import { createPr } from "./propose.js";
 import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
+import { openReview, reviewRow } from "./reviewview.js";
 import { stash } from "./stash.js";
 import { StashTab } from "./stashtab.js";
 import { WorktreeOverview } from "./worktreeoverview.js";
@@ -174,6 +175,7 @@ export class GitPanel extends RepoPanel {
     const problem = this.error ?? this.readError;
     return v_flex().flex_1().min_h(0)
       .child(this.branchRow(t, s))
+      .children(reviewRow(t, this.repo, s.head))
       .children(this.opened === "branches" ? [this.picker.render(t)] : [])
       .children(this.opened === "more" && !this.merging ? [this.menu(t, s)] : [])
       .children(this.pullRequest.render(t, this.repo, s))
@@ -249,6 +251,7 @@ export class GitPanel extends RepoPanel {
       .children(s.trunk && s.hasHead && s.branch !== s.trunk.name
         ? [item("review", `Review what's new since ${s.trunk.name}`, () => this.diff(`${s.branch ?? "This commit"}, since ${s.trunk.name}`, { since: s.trunk.ref }))]
         : [])
+      .children(s.hasHead ? [item("reviewed", "Have it reviewed…", () => openReview(this.repo, true))] : [])
       .children(this.pullRequest.canCreate(s) ? [item("pr", `Create a ${forgeFor(this.repo).noun}…`, (cx) => this.open(cx, "pr"))] : [])
       .child(item("worktrees", counted(t, "Worktrees", this.worktrees.length), (cx) => this.open(cx, "worktrees")))
       .children(dirty ? [item("stash", name ? `Stash changes as "${name}"` : "Stash changes", (cx) => this.stash(cx))] : []);

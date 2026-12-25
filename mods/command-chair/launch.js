@@ -4,7 +4,7 @@ import { div } from "gpui-kit";
 import { Input, InputState, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, props, setShared, shared, theme } from "herdr";
 import { isDemo } from "./demoswitch.js";
-import { checkbox, field, iconButton, textButton } from "./kit.js";
+import { choiceRow, field, iconButton, textButton } from "./kit.js";
 import { enqueue, menu, pendingLaunch } from "./launcher.js";
 import { plan } from "./launchplan.js";
 
@@ -94,11 +94,8 @@ export class LaunchRole {
       Object.assign(this, change, { error: null });
       cx.notify();
     };
-    const option = (id, label, detail, on, change) => {
-      const body = v_flex().flex_1().min_w(0).child(div().truncate().child(label));
-      if (detail) body.child(note(detail).whitespace_normal().max_h(32).overflow_hidden().tooltip(detail));
-      return checkbox(t, "launch-" + id, body, on, pick(change), { disabled: Boolean(this.job) }).py(5);
-    };
+    const option = (id, label, detail, on, change) =>
+      choiceRow(t, "launch-" + id, label, detail, on, pick(change), { disabled: Boolean(this.job) });
     const rows = v_flex().id("launch-list").flex_1().min_h(0).overflow_y_scrollbar();
     for (const template of [false, true]) {
       const group = shown.filter(c => Boolean(c.template) === template);

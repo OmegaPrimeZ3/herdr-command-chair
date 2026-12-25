@@ -32,6 +32,8 @@ The map expanded, with `command-chair.expand`:
   pull, push and merge, read any diff, send an agent comments on its lines, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
+- **Have another agent review the branch.** Its findings come back as a list, and the ones you tick
+  go to the agent that did the work.
 - **A red line joins two agents changing the same files.** Point at its label to see which.
 - **Click any other body** to go to its terminal. A helper without a pane opens as a peek.
 
@@ -108,7 +110,7 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   or pull request message. The commits listed in one are brought up to date when you open it again.
 - An action goes on when you leave its repository. If it fails there, a notification says so.
 - The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
-  review, pull request, worktrees and stash.
+  review, having another agent review it, pull request, worktrees and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
 - A diff of several files lists them on the left, with lines added and removed. Click one to
@@ -214,6 +216,29 @@ and the age of its last commit.
   A new branch without commits isn't marked.
 - **Open** goes to its space, or makes one. **Remove…** opens Herdr's own dialog. The main
   checkout and locked worktrees have no **Remove…**.
+
+### A second opinion
+
+**Have it reviewed…** in the **…** menu starts another agent on the branch checked out.
+
+- Pick an installed agent or an `hc` template. One that runs a different program than the agent on
+  the branch is suggested first, and review templates before the rest.
+- Have it look at the branch's commits since the default branch, or at the uncommitted changes, and
+  say what to look for if you like. It starts in a new tab in this checkout, and you stay where you are.
+- It's told to change nothing and commit nothing, and to write its findings to one file in a new
+  temporary folder outside the repository. While it's at it, that file is looked for every 5 seconds.
+  It's deleted once read, with the folder. One that isn't in the set form, is over 200 KB or has over
+  50 findings is refused and left where it is.
+- A line under the branch says who is reviewing, or how many findings there are. It opens the list,
+  worst first, blockers ticked. Click a finding's file to see its diff.
+- **Send** gives the ticked ones to the agent on the branch, or to a new one, as opinions to check.
+  Nothing is sent otherwise. The reviewer is never taken for the agent on the branch.
+- A review says which commit it was about, and that it's **old** once the branch moves, or the
+  uncommitted changes it looked at do. If that happens while you read it, nothing is sent.
+- If the reviewer stops or its terminal closes without findings, you're told. **Open its terminal**
+  goes there. Only you close it.
+- Each checkout keeps its latest review, also through a restart, for the newest 20 checkouts.
+  Starting another stops waiting for the one before.
 
 ### Finishing a branch
 
@@ -329,6 +354,10 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `worktreemodel.js` | Telling merged branches from new ones; the order of worktrees. Pure |
 | `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
 | `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
+| `review.js`, `reviewview.js` | A second agent's review: starting and following it; its dialog and the line in Git |
+| `reviewmodel.js` | What the reviewer is told and may write back, whom to suggest, what's old. Pure |
+| `reviewers.js` | Which terminals hold reviewers, so none is given work |
+| `fingerprint.js` | A checkout's commit, branch and uncommitted work, to tell whether it has moved |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
@@ -337,6 +366,6 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `forges/` | One module per place pull requests live. `index.js` says what one must have |
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
-The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security` and `bash`. It reaches the
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `mktemp`, `rm`, `rmdir`, `xargs`, `readlink`, `sh`, `grep`, `curl`, `security` and `bash`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.
