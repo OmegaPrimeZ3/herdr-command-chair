@@ -19,6 +19,7 @@ const rowOf = (file) => Math.min(file.at, MAX_LINES);
 
 export class DiffRole {
   init(cx) {
+    this.asked = props(); // { title, repo, what, overlay }
     this.scroll = VirtualListScrollHandle.new();
     this.top = 0; // The first line on screen.
     this.bottom = 0;
@@ -27,7 +28,7 @@ export class DiffRole {
 
   /** Does `action`, then reads the diff, whether or not it worked. */
   run(cx, action) {
-    const { repo, what } = props();
+    const { repo, what } = this.asked;
     this.busy = true;
     cx.spawn(async (cx) => {
       this.problem = await failure(action(repo, what));
@@ -47,7 +48,7 @@ export class DiffRole {
 
   render() {
     const t = theme();
-    const { title, overlay } = props();
+    const { title, overlay } = this.asked;
     return v_flex().size_full().bg(t.popover)
       .child(
         h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
@@ -61,7 +62,7 @@ export class DiffRole {
   content(t) {
     if (this.error) return notice(t, this.error, "blocked");
     if (!this.lines) return emptyNote("Reading…");
-    const { file, staged } = props().what;
+    const { file, staged } = this.asked.what;
     if (!this.lines.length) return emptyNote(file ? `Nothing left to ${staged ? "unstage" : "stage"}.` : "No text changes.");
     // The list of files comes second, on the left: by then the lines have said which are on screen.
     return div().flex().flex_row_reverse().flex_1().min_h(0)
