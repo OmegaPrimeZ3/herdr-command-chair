@@ -93,3 +93,9 @@ test("the message says what was read, where each line is, and what to do with it
   assert.match(writeTask({ stash: "abc" }, one), /stash[^]*Commit nothing/);
   assert.match(writeTask({ file: { path: "a" }, staged: true }, one), /staged/);
 });
+
+test("a branch with its uncommitted changes is another diff than its commits", () => {
+  const since = "refs/remotes/origin/main";
+  assert.notEqual(diffKey({ since }, "x"), diffKey({ since, work: true }, "x"));
+  assert.match(writeTask({ since, work: true }, []), /this branch's changes, committed or not, since origin\/main/);
+});

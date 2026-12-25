@@ -3,10 +3,9 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agentLimit } from "./agentlimit.js";
-import { issueAgents, startAgent } from "./handoff.js";
+import { issueAgents, openIssue, startAgent } from "./handoff.js";
 import { checkbox, textButton } from "./kit.js";
 import { once, planFor, planText, progressText, resultText, standing, startEach } from "./startplan.js";
-import { clientFor } from "./trackers/index.js";
 import { freshBase, issueWorktrees } from "./worktrees.js";
 
 export class StartSeveral {
@@ -62,8 +61,7 @@ export class StartSeveral {
     const { taken, running } = this.standing(await issueWorktrees(this.repo));
     if (taken.has(key)) throw new Error("It already has an agent.");
     if (running >= agentLimit()) throw new Error("There's no room for another agent now.");
-    const issue = await (await clientFor(source)).read(id); // The list has only a summary.
-    if (!issue.open) throw new Error("It has been closed.");
+    const issue = await openIssue(source, id); // The list has only a summary.
     await startAgent(source, this.repo, issue, options);
     this.note(issue);
   }

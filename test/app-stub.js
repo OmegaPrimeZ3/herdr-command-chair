@@ -3,7 +3,7 @@ import * as stub from "./herdr-stub.js";
 
 export * from "./herdr-stub.js";
 export const app = {
-  agents: [], panes: [], spaces: [], focused: null, props: {}, active: true,
+  agents: [], panes: [], spaces: [], focused: null, props: {}, active: true, layout: {}, checking: false,
   ran: [], // Every program started, as one line each.
   saved: [], // The keys given to setShared().
   notices: [],
@@ -32,9 +32,9 @@ export const props = () => app.props;
 export const window = () => ({ active: app.active });
 export const notify = (notice) => { app.notices.push(notice); };
 export const home = () => app.launch?.home ?? "/home/nobody";
-export const checking = () => false;
+export const checking = () => app.checking;
 export const closeOverlay = () => {};
-export const layout = () => ({});
+export const layout = () => app.layout;
 export const terminals = () => [];
 export const theme = () => ({});
 export const settings = () => ({});

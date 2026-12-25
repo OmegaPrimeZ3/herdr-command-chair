@@ -33,6 +33,9 @@ printf 'export const refund = (order) => Math.round(order.total * 100) / 100;\\n
 save "Refund to the cent"
 git switch -q main; git merge -q --no-ff -m "Merge issue/117/refund-to-the-cent" issue/117/refund-to-the-cent; git push -q
 git worktree add -q "$1/refund-to-the-cent" issue/117/refund-to-the-cent
+git worktree add -q -b issue/126/show-tax-before-the-last-step "$1/show-tax" main
+printf 'export const shown = true;\\n' > "$1/show-tax/src/total.js"
+git -C "$1/show-tax" add -A; git -C "$1/show-tax" commit -qm "Show the tax early"
 git switch -qc feat/tax
 printf 'export const tax = 0.0825;\\nexport const rounded = (n) => Math.round(n * 100) / 100;\\n' > src/tax.js
 save "Round the tax to a cent"; git push -qu origin feat/tax

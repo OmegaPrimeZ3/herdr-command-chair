@@ -3,6 +3,7 @@
 import { api, cleanHost, query } from "./http.js";
 
 const FIELDS = "summary,labels,assignee,updated,status";
+const LIMIT = 50;
 
 /** Enough of Jira's markup for a description to read well as Markdown. */
 export function toMarkdown(text) {
@@ -42,6 +43,7 @@ export const jira = {
   id: "jira",
   name: "Jira",
   markup: "Jira markup",
+  limit: LIMIT,
   fields: [
     { key: "host", label: "Site", placeholder: "e.g. company.atlassian.net" },
     { key: "email", label: "Email", placeholder: "The email you log in with" },
@@ -73,7 +75,7 @@ export const jira = {
     return {
       async list(mine, words) {
         const jql = `project = "${project}" AND statusCategory != Done${mine ? " AND assignee = currentUser()" : ""}${matching(words)} ORDER BY updated DESC`;
-        const { issues } = await call("GET", `/search/jql?${query({ jql, maxResults: 50, fields: FIELDS })}`);
+        const { issues } = await call("GET", `/search/jql?${query({ jql, maxResults: LIMIT, fields: FIELDS })}`);
         // A wrong or expired token gets an empty list too; only this call refuses it.
         if (!issues.length) await call("GET", "/myself");
         return issues.map(issueOf);

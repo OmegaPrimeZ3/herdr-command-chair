@@ -15,6 +15,7 @@ The map expanded, with `command-chair.expand`:
   beacon, hit an error is red without the beacon, finished is green, idle is grey.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
+- **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **Come back to a summary.** After 3 minutes or more in another app, the log says who needs you, who hit
   an error, who finished and who exited meanwhile. Click a line to go there.
@@ -62,6 +63,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | Command | What it does |
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
+| `command-chair.board` | Shows the board in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
 | `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
@@ -94,6 +96,30 @@ the map is expanded.
   the other. Agents always stays open.
 - **Agents** are listed by who needs you: blocked, hit an error, finished, working, then idle.
 - **The log** has one row per agent. The number on the right opens what it did before.
+
+## The board
+
+The columns icon in the title bar, or `command-chair.board`, shows the board where the map was.
+The choice is kept over restarts, and making room works the same for both. It's about the same
+repository as Git and Issues. Each open issue is a card, in the first column that fits:
+
+| Column | A card is here when | Clicking it |
+|---|---|---|
+| Merged | Its worktree or pull request is merged | Opens Herdr's **Remove worktree** dialog |
+| In review | It has an open pull request | Opens its page |
+| Needs you | Its agent is waiting for an answer or hit an error | Opens the agent to answer it |
+| Working | Its agent is working, or was started under a minute ago | Goes to the agent |
+| Ready to review | Its worktree has commits or uncommitted changes | Shows everything changed since the default branch |
+| To do | None of those | Starts an agent, or goes to the one it has |
+
+- A card shows its key, title, labels, its agent and what that is doing, changed files and commits, and its
+  pull request. Click the title to read the issue in Issues. Nothing is dragged or stored.
+- Worktrees that aren't for a listed issue have cards too: an issue's branch always, any other
+  once it has an agent or changes. So a merged one stays until you remove it.
+- A diff to review doesn't list files Git doesn't track yet.
+- The board is read only while it's shown and the window is active: issues every minute,
+  worktrees every 15 seconds. A column draws 100 cards at most. A tracker lists 50 issues at most,
+  Shortcut 25, and To do says when the list was cut.
 
 ## Git and issues
 
@@ -187,7 +213,9 @@ other's files or yours.
 - At most 3 agents run at once this way. The sliders icon in Issues has **Agents at once**, from 1
   to 10 for every repository. It counts agents working or waiting in the repository's issue
   worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
-  single issue always starts one.
+  single issue doesn't count them.
+- No issue gets a second agent this way: one that has an agent, or had one started under a
+  minute ago, is refused.
 - Starting again on the same issue goes back to its worktree. If you removed the worktree,
   its branch is still there and is checked out again, even if the issue has been renamed. If it's
   only on `origin`, it's fetched from there.
@@ -292,7 +320,13 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `state.js` | Reads Herdr and runs its commands for every pane |
 | `mapkeys.js` | The map's keyboard |
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
-| `panelframe.js` | The frame around Git and around Issues: finds the repository |
+| `panelframe.js` | The frame around Git and around Issues |
+| `repofinder.js` | Which repository the panels and the board are about |
+| `board.js`, `boardread.js` | The board; reading its worktrees |
+| `boardmodel.js` | Which column each card is in. Pure |
+| `stage.js` | Whether the map or the board is shown |
+| `commands.js` | The commands both of those answer |
+| `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
 | `awaycard.js`, `away.js` | What happened while you were away: its card in the log; what to say. The second is pure |
@@ -327,6 +361,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `worktrees.js`, `issuebranch.js` | Worktrees for tasks and issues, and issue branch names |
 | `worktreeoverview.js`, `worktreestate.js` | The list of worktrees; reading how each stands |
 | `worktreemodel.js` | Telling merged branches from new ones; the order of worktrees. Pure |
+| `prlookup.js` | Pull requests of worktree branches, not asked for too often |
 | `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
 | `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
