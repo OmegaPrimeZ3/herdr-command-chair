@@ -1,8 +1,8 @@
 # Working on Command Chair
 
 A layout and a mod for the [Herdr](https://herdr.dev) desktop app. The mod is plain JavaScript
-drawn with gpui-kit and run in QuickJS inside the app. `README.md` says what everything does and
-has a table of what each file is for: read both before changing anything.
+drawn with gpui-kit and run in QuickJS inside the app. `docs/manual.md` says what everything does and
+`docs/developing.md` what each file is for: read both before changing anything.
 
 ## Commands
 
@@ -32,7 +32,7 @@ were told the window is yours.
 
 - SOLID, DRY, KISS, YAGNI. Small modules, each starting with a comment that says what it's for.
   Other comments only say what the code can't.
-- Decisions go in modules without Herdr imports ("Pure" in the README's table), tested in `test/`.
+- Decisions go in modules without Herdr imports ("Pure" in the table of `docs/developing.md`), tested in `test/`.
   Anything that runs Git is tested on real repositories. See `test/merge.test.js` for how `herdr` is
   replaced, and `test/panelwork.test.js` for testing whole panels.
 - A fix starts with a test that fails.
