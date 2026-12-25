@@ -4,6 +4,7 @@
 
 import { agents, panes, setShared, shared } from "herdr";
 import { collide } from "./fleet.js";
+import { isReviewer } from "./reviewers.js";
 import { BRANCH_FORMAT, TRUNK_REFS, pickTrunk } from "./gitmodel.js";
 import { READ, checkoutKey, findRepo, git, readStatus } from "./repo.js";
 
@@ -66,7 +67,7 @@ export async function readCollisions() {
       const cwd = at.get(a.address);
       const on = a.address.includes("/") ? a.address.split("/")[0] : null;
       const repo = cwd && await repoAt(on, cwd).catch(() => null);
-      if (repo) found.push({ id: a.address, live: ["working", "blocked"].includes(a.status), project: JSON.stringify([on, repo.main]), repo });
+      if (repo) found.push({ id: a.address, live: ["working", "blocked"].includes(a.status) && !isReviewer(a), project: JSON.stringify([on, repo.main]), repo });
     }
   }
   const roots = new Map();
