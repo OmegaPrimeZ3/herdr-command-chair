@@ -47,19 +47,18 @@ export function hook() {
 }
 
 export function listen(cx) {
-  let done = 0; // When the last order this copy dealt with was given.
   cx.timer.every(150, (cx) => {
     cx.spawn(async (cx) => {
       const text = await readTextFile(`${ORDERS()}/order.json`).catch(() => null);
       const { press, type, value, at } = text ? JSON.parse(text) : { at: 0 };
       // What it asks for may only be drawn after the last press, so keep looking.
-      if (at <= done || Date.now() - at > 2500) return;
+      if (at <= (pressed.done ?? 0) || Date.now() - at > 2500) return;
       let said = null;
       if (press === "?") said = [...pressed.keys()].join("\n");
       else if (pressed.has(press)) said = "pressed";
       else if (fields.has(type)) said = "typed";
       if (said === null) return; // Not here yet, or another copy has it.
-      done = at;
+      pressed.done = at; // Every pane shares these, and only one of them may press.
       // Outside the simulation these are the person's own repository and agents.
       if (press !== "?" && !isDemo()) said = "refused";
       await exec("sh", ["-c", 'printf %s "$1" > "$2"', "drill", said, `${ORDERS()}/answer-${at}`]);
