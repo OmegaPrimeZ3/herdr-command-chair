@@ -88,12 +88,14 @@ if ($what eq "aliases") {
 # The old index must not take in a file that nobody tracks now and whose content isn't saved.
 if ($what eq "tracked") {
   my %now = map { ((split /\t/, $_, 2)[1] => 1) } records("staged");
-  # By inode: a name may differ in case only.
+  # By inode: a name may differ in case only. Not when the file has more names than one.
   my %saved = map { ((split / /, $_)[0] => 1) } values %seen;
   for my $path (map { s{^\d/}{}r } records("then-staged")) {
     next if $now{$path} || grep { -l $_ } parents($path);
     my $is = sig($path);
-    next if !defined $is || (!-l $path && -d _) || $saved{(split / /, $is)[0]} || same($path);
+    next if !defined $is || (!-l $path && -d _) || $seen{$path} || same($path);
+    my ($inode, $links) = (split / /, $is)[0, 5];
+    next if $links == 1 && $saved{$inode};
     die "Going back would track $path again, with what's in it now. Move it aside first.\n";
   }
   exit;

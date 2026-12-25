@@ -950,3 +950,16 @@ test("names like Git's own path patterns block nothing", async (t) => {
   await go(repo, ["x"]);
   assert.throws(() => statSync(path(":!a")));
 });
+
+test("a file ignored since is not taken for saved because another name has its content", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  put("env", "public");
+  git("add", "env");
+  await checkpoint(repo, "First");
+  git("rm", "-q", "--cached", "env");
+  put(".git/info/exclude", "env\n");
+  rmSync(path("env"));
+  put("copy", "secret");
+  linkSync(path("copy"), path("env"));
+  await assert.rejects(go(repo), /track env again/);
+});
