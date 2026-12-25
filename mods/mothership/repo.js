@@ -1,7 +1,7 @@
 // Which repository the dock is about, and every git command it runs.
 
 import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
-import { LOG_FORMAT, githubSlug, parseLog, parseStatus } from "./gitmodel.js";
+import { LOG_FORMAT, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
 
 const NETWORK_MS = 120000;
 const LOG_COUNT = 12;
@@ -39,8 +39,8 @@ export async function findRepo({ tries, on }) {
     const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }).catch(() => null);
     if (top?.code !== 0) continue;
     const root = top.stdout.replace(/\r?\n$/, "");
-    const remote = await exec("git", ["remote", "get-url", "origin"], { cwd: root, on });
-    return { root, on, name: root.split("/").pop(), slug: remote.code === 0 ? githubSlug(remote.stdout) : null };
+    const origin = await exec("git", ["remote", "get-url", "origin"], { cwd: root, on });
+    return { root, on, name: root.split("/").pop(), remote: origin.code === 0 ? parseRemote(origin.stdout) : null };
   }
   return null;
 }

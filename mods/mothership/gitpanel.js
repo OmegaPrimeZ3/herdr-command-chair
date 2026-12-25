@@ -14,6 +14,7 @@ const READ_MS = 4000;
 const PR_MS = 60000;
 const MAX_ROWS = 200;
 const TRUNKS = ["main", "master"];
+const onGitHub = (repo) => repo.remote?.host === "github.com";
 const MARK_COLOR = { A: "done", D: "blocked", U: "blocked" };
 
 export class GitPanel extends RepoPanel {
@@ -44,14 +45,14 @@ export class GitPanel extends RepoPanel {
 
   refreshPr(cx) {
     const { repo, status } = this;
-    if (!repo.slug || !status?.branch) return;
+    if (!onGitHub(repo) || !status?.branch) return;
     const branch = status.branch;
     if (this.prFor === branch && Date.now() - this.prAt < PR_MS) return;
     if (this.prFor !== branch) this.pr = undefined;
     this.prFor = branch;
     this.prAt = Date.now();
     cx.spawn(async (cx) => {
-      const pr = await branchPr(repo.slug, branch).catch(() => undefined);
+      const pr = await branchPr(repo.remote.path, branch).catch(() => undefined);
       if (repo !== this.repo || this.prFor !== branch) return;
       this.pr = pr;
       cx.notify();
@@ -142,12 +143,12 @@ export class GitPanel extends RepoPanel {
   }
 
   prRow(t, s) {
-    if (!this.repo.slug || !s.branch || this.pr === undefined) return [];
+    if (!onGitHub(this.repo) || !s.branch || this.pr === undefined) return [];
     const row = (id, url, children) => h_flex().id(id).flex_none().mx(8).mb(8).px(8).py(6).gap(8).items_center().rounded(6)
       .bg(t.raised).cursor_pointer().text_size(12).hover((el) => el.bg(t.selected)).on_click((_e, cx) => cx.open_url(url)).children(children);
     if (!this.pr) {
       if (TRUNKS.includes(s.branch) || !s.upstream) return [];
-      return [row("git-new-pr", newPrUrl(this.repo.slug, s.branch), [div().text_color(t.accent).child("Open a pull request on GitHub")])];
+      return [row("git-new-pr", newPrUrl(this.repo.remote.path, s.branch), [div().text_color(t.accent).child("Open a pull request on GitHub")])];
     }
     const state = prState(this.pr);
     return [row("git-pr", this.pr.url, [

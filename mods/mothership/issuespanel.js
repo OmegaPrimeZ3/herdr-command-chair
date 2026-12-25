@@ -1,13 +1,15 @@
-// The Issues panel: list, read, write, and hand an issue to an agent.
+// The Issues panel: list, read, write, and hand an issue to an agent. It knows
+// no tracker by name: `source` says which one this repository uses.
 
 import { div } from "gpui-kit";
 import { Input, InputState, TextView, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
-import { agents, focused, hc, knownAgents, run, theme } from "herdr";
+import { theme } from "herdr";
 import { elapsed } from "./fleet.js";
-import { issueTask } from "./gitmodel.js";
-import * as tracker from "./github.js";
+import { selectedAgent, sendToAgent, startAgent } from "./handoff.js";
 import { MONO, art, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
+import { clientFor, sourceFor } from "./trackers/index.js";
+import { TrackerSetup } from "./trackersetup.js";
 
 const READ_MS = 60000;
 
@@ -16,27 +18,34 @@ export class IssuesPanel extends RepoPanel {
     this.mine = false;
     this.title = InputState.new({ placeholder: "Title" });
     this.title.on("change", (_e, cx) => cx.notify());
-    this.body = TextareaState.new({ placeholder: "Describe it (Markdown)", rows: 8 });
+    this.body = TextareaState.new({ placeholder: "Describe it", rows: 8 });
     this.reply = TextareaState.new({ placeholder: "Write a comment", rows: 3 });
     this.reply.on("change", (_e, cx) => cx.notify());
+    this.setup = new TrackerSetup((cx) => {
+      this.source = sourceFor(this.repo);
+      this.issues = null;
+      this.open(cx, { view: "list" });
+    });
     super.init(cx);
   }
 
   show(repo) {
     super.show(repo);
     this.issues = null;
-    this.go({ view: "list" });
+    this.source = repo && sourceFor(repo);
+    this.go({ view: repo && !this.source ? "setup" : "list" });
     this.title.set_value("");
     this.body.set_value("");
   }
 
-  /** view: "list", "issue" (with its number) or "new". */
+  /** view: "list", "issue" (with its id), "new" or "setup". */
   go(at) {
     this.at = at;
     this.issue = null;
     this.error = null;
     this.restart();
     this.reply.set_value("");
+    if (at.view === "setup") this.setup.show(this.repo);
   }
 
   open(cx, at) {
@@ -46,19 +55,24 @@ export class IssuesPanel extends RepoPanel {
   }
 
   tick(cx) {
-    const { slug } = this.repo;
-    const { at, mine } = this;
-    if (!slug || at.view === "new") return;
-    this.refresh(cx, READ_MS, async () => (at.view === "issue"
-      ? { issue: await tracker.readIssue(slug, at.number) }
-      : { issues: await tracker.listIssues(slug, mine) }));
+    const { at, mine, source } = this;
+    if (at.view === "setup") this.setup.tick(cx);
+    if (!["list", "issue"].includes(at.view)) return;
+    this.refresh(cx, READ_MS, async () => {
+      const client = await clientFor(source);
+      return at.view === "issue" ? { issue: await client.read(at.id) } : { issues: await client.list(mine) };
+    });
+  }
+
+  /** Runs `change(client)` on the tracker, then reads again. */
+  change(cx, label, change, done) {
+    this.act(cx, label, async () => change(await clientFor(this.source)), done);
   }
 
   render() {
     const t = theme();
-    if (!this.repo.slug) return emptyNote("Issues come from GitHub, and this repository's origin isn't there.");
     const problem = this.error ?? this.readError;
-    const views = { list: () => this.list(t), issue: () => this.detail(t), new: () => this.form(t) };
+    const views = { list: () => this.list(t), issue: () => this.detail(t), new: () => this.form(t), setup: () => this.setup.render(t) };
     return v_flex().flex_1().min_h(0)
       .child(this.toolbar(t))
       .children(problem ? [notice(t, problem, "blocked")] : [])
@@ -68,6 +82,7 @@ export class IssuesPanel extends RepoPanel {
   toolbar(t) {
     const bar = h_flex().flex_none().px(8).py(8).gap(6).items_center();
     const status = this.busy ? [div().text_size(11).text_color(t.working).child(`${this.busy}…`)] : [];
+    if (!this.source) return div();
     if (this.at.view !== "list") {
       return bar.child(textButton(t, "issues-back", "All issues", (_e, cx) => this.open(cx, { view: "list" }))).child(div().flex_1()).children(status);
     }
@@ -82,6 +97,7 @@ export class IssuesPanel extends RepoPanel {
       .child(div().flex_1())
       .children(status)
       .child(iconButton("issues-refresh", art("refresh"), "Refresh", false, (_e, cx) => this.reload(cx)))
+      .child(iconButton("issues-setup", art("tune"), `${this.source.tracker.name}: tracker settings`, false, (_e, cx) => this.open(cx, { view: "setup" })))
       .child(textButton(t, "issues-new", "New issue", (_e, cx) => this.open(cx, { view: "new" }), { primary: true }));
   }
 
@@ -90,86 +106,65 @@ export class IssuesPanel extends RepoPanel {
     if (!this.issues.length) return emptyNote(this.mine ? "No open issues assigned to you." : "No open issues.");
     return v_flex().id("issues-list").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
       .children(this.issues.map((issue) =>
-        h_flex().id(`issue-${issue.number}`).flex_none().px(12).py(6).gap(8).items_start().cursor_pointer()
-          .hover((el) => el.bg(t.hover)).on_click((_e, cx) => this.open(cx, { view: "issue", number: issue.number }))
-          .child(div().flex_none().pt(1).text_size(11).font_family(MONO).text_color(t.accent).child(`#${issue.number}`))
+        h_flex().id(`issue-${issue.id}`).flex_none().px(12).py(6).gap(8).items_start().cursor_pointer()
+          .hover((el) => el.bg(t.hover)).on_click((_e, cx) => this.open(cx, { view: "issue", id: issue.id }))
+          .child(div().flex_none().pt(1).text_size(11).font_family(MONO).text_color(t.accent).child(issue.key))
           .child(
             v_flex().flex_1().min_w(0).gap(2)
               .child(div().truncate().text_size(12).text_color(t.foreground).child(issue.title))
               .child(div().truncate().text_size(11).text_color(t.dim)
-                .child([...issue.labels.map((l) => l.name), ...issue.assignees.map((a) => `@${a.login}`)].join("  ") || "No labels")),
+                .child([...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ") || "No labels")),
           )
-          .child(div().flex_none().pt(1).text_size(11).text_color(t.dim).child(elapsed(Date.parse(issue.updatedAt), Date.now())))));
+          .child(div().flex_none().pt(1).text_size(11).text_color(t.dim).child(elapsed(Date.parse(issue.updated), Date.now())))));
   }
 
   detail(t) {
     const { issue } = this;
     if (!issue) return this.readError ? div() : emptyNote("Reading the issue…");
-    const { slug } = this.repo;
-    const open = issue.state === "OPEN";
+    const { source } = this;
+    const { open } = issue;
+    const agent = selectedAgent();
     const prose = (id, author, text) => v_flex().gap(4)
-      .child(div().text_size(11).text_color(t.dim).child(author?.login ?? "ghost"))
+      .child(div().text_size(11).text_color(t.dim).child(author))
       .child(div().text_size(12).text_color(t.muted).child(TextView.markdown(id, text || "No description.").raw_html(false).selectable(true)));
     return v_flex().id("issue-detail").flex_1().min_h(0).overflow_y_scrollbar().px(12).pb(12).gap(12)
       .child(
         v_flex().gap(4)
           .child(div().text_size(14).font_semibold().text_color(t.foreground).child(issue.title))
           .child(div().text_size(11).text_color(open ? t.done : t.dim)
-            .child([`#${issue.number}`, open ? "Open" : "Closed", ...issue.labels.map((l) => l.name)].join("  "))),
+            .child([issue.key, open ? "Open" : "Closed", ...issue.labels].join("  "))),
       )
       .child(
         h_flex().flex_wrap().gap(6)
-          .child(textButton(t, "issue-start", "Start an agent", (_e, cx) => this.startAgent(cx, issue), { primary: true }))
-          .children(this.selectedAgent() ? [textButton(t, "issue-send", "Send to selected agent", (_e, cx) => this.sendToAgent(cx, issue))] : [])
-          .child(textButton(t, "issue-web", "Open on GitHub", (_e, cx) => cx.open_url(issue.url)))
+          .child(textButton(t, "issue-start", "Start an agent", (_e, cx) =>
+            this.act(cx, "Starting", (repo) => startAgent(source, repo, issue)), { primary: true }))
+          .children(agent ? [textButton(t, "issue-send", "Send to selected agent", (_e, cx) =>
+            this.act(cx, "Sending", (repo) => sendToAgent(agent, source, repo, issue)))] : [])
+          .child(textButton(t, "issue-web", `Open in ${source.tracker.name}`, (_e, cx) => cx.open_url(issue.url)))
           .child(textButton(t, "issue-state", open ? "Close issue" : "Reopen issue", (_e, cx) =>
-            this.act(cx, open ? "Closing" : "Reopening", () => tracker.setIssueOpen(slug, issue.number, !open)))),
+            this.change(cx, open ? "Closing" : "Reopening", (client) => client.setOpen(issue.id, !open)))),
       )
       .child(prose("issue-body", issue.author, issue.body))
       .children(issue.comments.map((c, i) => prose(`issue-comment-${i}`, c.author, c.body)))
       .child(field(t, "issue-reply", Textarea.new(this.reply), 72))
       .child(h_flex().justify_end().child(textButton(t, "issue-comment", "Comment", (_e, cx) => {
         const text = this.reply.value().trim();
-        this.act(cx, "Commenting", () => tracker.commentOn(slug, issue.number, text), () => this.reply.set_value(""));
+        this.change(cx, "Commenting", (client) => client.comment(issue.id, text), () => this.reply.set_value(""));
       }, { disabled: !this.reply.value().trim() })));
   }
 
   form(t) {
     return v_flex().px(12).gap(8)
       .child(field(t, "issue-title", Input.new(this.title)))
+      .child(div().text_size(11).text_color(t.dim).child(`The description takes ${this.source.tracker.markup}.`))
       .child(field(t, "issue-text", Textarea.new(this.body), 180))
       .child(h_flex().justify_end().child(textButton(t, "issue-create", "Create issue", (_e, cx) => {
         const title = this.title.value().trim();
-        this.act(cx, "Creating", (repo) => tracker.createIssue(repo.slug, title, this.body.value()), () => {
+        this.change(cx, "Creating", (client) => client.create(title, this.body.value()), () => {
           this.title.set_value("");
           this.body.set_value("");
           this.go({ view: "list" });
         });
       }, { primary: true, disabled: !this.title.value().trim() })));
-  }
-
-  // ---- agents
-
-  selectedAgent() {
-    const at = focused()?.terminal;
-    return agents().find((a) => a.address === at) ?? null;
-  }
-
-  /** A new tab with the agent picked most often, in this repository. */
-  startAgent(cx, issue) {
-    this.act(cx, "Starting", async (repo) => {
-      const agent = (await knownAgents({ on: repo.on })).find((a) => a.installed);
-      if (!agent) throw new Error("No coding agent is installed.");
-      run("tab.new", { name: `#${issue.number} ${issue.title}`.slice(0, 40), folder: repo.root, argv: agent.run, task: issueTask(repo.slug, issue.number) });
-    });
-  }
-
-  sendToAgent(cx, issue) {
-    const agent = this.selectedAgent();
-    if (!agent) return;
-    this.act(cx, "Sending", async (repo) => {
-      const r = await hc(["send", agent.address, issueTask(repo.slug, issue.number)]);
-      if (r.code !== 0) throw new Error(r.stderr.trim());
-    });
   }
 }

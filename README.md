@@ -15,14 +15,14 @@ glowing bodies on a live star map, with the helpers they launch in orbit around 
 - **An alert in the title bar** takes you to the agent that has waited longest.
 - **Git beside the terminals.** Stage, commit, switch or create a branch, fetch, pull and
   push, read any diff, and see the branch's pull request with its checks.
-- **GitHub issues beside the terminals.** Read, write, comment, close, and start an agent
+- **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one, or send it to the selected agent.
 - **Click a body** to go to its terminal. A helper without a pane opens as a peek.
 
 ## Needs
 
-`git`, and the [`gh`](https://cli.github.com) command line logged in (`gh auth login`) for
-issues and pull requests.
+`git`. For GitHub issues and pull requests, the [`gh`](https://cli.github.com) command line
+logged in (`gh auth login`). GitLab, Jira and Shortcut need an API token, and macOS to keep it.
 
 ## Install
 
@@ -65,14 +65,34 @@ Click its name to pick another.
 
 - Pull only fast-forwards, and nothing force-pushes or discards changes.
 - "Open a pull request" opens GitHub's form; you send it from there.
-- An agent is given the issue's number and address, not its text, and reads it with `gh`.
+- An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
+  command. For the others it's a copy in `~/.config/herdr-app/data/mothership/issues`.
 - A started agent works in the repository's own folder. For a separate checkout, make a
   worktree from Herdr's + menu first and start it from there.
 
+### Choosing a tracker
+
+A GitHub or GitLab remote sets its own tracker. To use another, open Issues and press the
+sliders icon. The choice is kept for that repository; **Follow the remote** undoes it.
+
+| Tracker | Asks for | Token |
+|---|---|---|
+| GitHub | Repository | None: uses `gh` |
+| GitLab | Host, project | Personal access token with the `api` scope. Public projects can be read without one |
+| Jira Cloud | Site, email, project key, type of new issues | API token |
+| Shortcut | A search filter and a workflow, both optional | API token |
+
+**Save token** opens a terminal that asks for the token and puts it in your macOS Keychain,
+under `herdr-mothership`. Herdr's own files never hold it. GitLab and Jira tokens are kept
+per host, and sent only to that host.
+
+"Close" in Jira takes the first step of the project's workflow that ends in a done status,
+and in Shortcut the first done state.
+
 ## Limits
 
-- Issues come from github.com only. Another tracker is another module with the functions
-  in `github.js`.
+- Jira Data Center isn't supported, nor two Shortcut workspaces at once.
+- Pull requests in the Git panel are GitHub's only: there are no GitLab merge requests.
 
 - Herdr reports who launched a helper, but not messages between agents, so the map
   doesn't show messages.
@@ -97,10 +117,13 @@ npm run art    # redraws mods/mothership/art from tools/build-art.mjs
 | `dock.js` | Finds the repository and holds the two panels |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `diff.js` | The diff dialog |
-| `repo.js`, `github.js` | Every `git` and `gh` command |
+| `trackers/` | One module per issue tracker. `index.js` says what one must have |
+| `trackersetup.js` | The tracker settings |
+| `handoff.js`, `handofftext.js` | Giving an issue to an agent |
+| `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
 | `gitmodel.js` | Reads what they print. Pure |
 | `kit.js` | Shared drawing pieces |
 | `demo.js` | The simulation's script |
 
-The mod runs `git`, `gh`, `hc` and `find`. It reaches the network only through `git` and
-`gh`, with your own login.
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `security` and `bash`. It reaches the
+network through `git` and `gh`, and calls the API of the tracker you choose.

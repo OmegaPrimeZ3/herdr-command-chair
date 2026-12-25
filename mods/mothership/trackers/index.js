@@ -1,0 +1,62 @@
+// Which tracker a repository's issues live in. A tracker is an object with:
+//
+//   id, name          what it's called
+//   fields            what a person fills in: [{ key, label, placeholder, optional }]
+//   markup            what its descriptions are written in
+//   suggest(remote)   its settings for a remote it recognizes, else null
+//   clean(config)     the settings tidied up; throws what's wrong with them
+//   token(config)     { account, page }: the token it needs, or null
+//   client(config, token)
+//     list(mine)      open issues, latest change first
+//     read(id)        one issue, with author, body and comments
+//     create(title, body), comment(id, body), setOpen(id, open)
+//   command(config, id)  how an agent reads an issue itself, if a tool can
+//
+// Issues all have one shape: { id, key, title, labels, people, updated, url, open },
+// and when read also { author, body, comments: [{ author, body }] }, in Markdown.
+
+import { setShared, shared } from "herdr";
+import { github } from "./github.js";
+import { gitlab } from "./gitlab.js";
+import { jira } from "./jira.js";
+import { shortcut } from "./shortcut.js";
+import { readToken } from "./secrets.js";
+
+export const TRACKERS = [github, gitlab, jira, shortcut];
+const SAVED = "mothership.trackers";
+
+const byId = (id) => TRACKERS.find((t) => t.id === id);
+const saved = () => shared(SAVED) ?? {};
+const repoKey = (repo) => JSON.stringify([repo.on, repo.root]);
+
+/** { tracker, config, chosen } for a repository, or null when none is set up. */
+export function sourceFor(repo) {
+  const own = saved()[repoKey(repo)];
+  if (own && byId(own.tracker)) return { tracker: byId(own.tracker), config: own.config, chosen: true };
+  for (const tracker of TRACKERS) {
+    const config = tracker.suggest(repo.remote);
+    if (config) return { tracker, config, chosen: false };
+  }
+  return null;
+}
+
+/** `null` goes back to following the remote. Holds no tokens. */
+export function saveSource(repo, source) {
+  const all = { ...saved() };
+  delete all[repoKey(repo)];
+  if (source) all[repoKey(repo)] = { tracker: source.tracker.id, config: source.config };
+  setShared(SAVED, all);
+}
+
+/** What to fill the form with: this repo's settings, its remote's, or the last ones used. */
+export function draftFor(repo, tracker) {
+  const now = sourceFor(repo);
+  if (now?.tracker === tracker) return now.config;
+  const last = Object.values(saved()).filter((s) => s.tracker === tracker.id).pop();
+  return tracker.suggest(repo.remote) ?? last?.config ?? {};
+}
+
+export async function clientFor({ tracker, config }) {
+  const need = tracker.token(config);
+  return tracker.client(config, need ? await readToken(need.account) : null);
+}

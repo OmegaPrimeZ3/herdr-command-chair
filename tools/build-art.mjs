@@ -47,5 +47,6 @@ save("logo", icon(`<circle cx="12" cy="12" r="2.5"/><ellipse cx="12" cy="12" rx=
 save("branch", icon(`<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3.5-11 6"/>`));
 save("issue", icon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.5"/>`));
 save("refresh", icon(`<path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/>`));
+save("tune", icon(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`));
 save("plus", icon(`<path d="M12 5v14M5 12h14"/>`));
 save("minus", icon(`<path d="M5 12h14"/>`));

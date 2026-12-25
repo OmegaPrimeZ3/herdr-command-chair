@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG_FORMAT, githubSlug, issueTask, parseLog, parseStatus, prState } from "../mods/mothership/gitmodel.js";
+import { LOG_FORMAT, parseLog, parseRemote, parseStatus, prState } from "../mods/mothership/gitmodel.js";
 
 test("status and log read what real git prints", () => {
   const dir = mkdtempSync(join(tmpdir(), "mothership-"));
@@ -45,12 +45,13 @@ test("status reads upstream, conflicts and a detached head", () => {
   assert.deepEqual(s.unstaged, [{ path: "my file", mark: "U" }]);
 });
 
-test("githubSlug takes GitHub remotes only", () => {
-  for (const url of ["https://github.com/o/r.git", "git@github.com:o/r.git\n", "ssh://git@github.com/o/r", "https://token@github.com/o/r/"]) {
-    assert.equal(githubSlug(url), "o/r", url);
+test("parseRemote finds the host and path", () => {
+  for (const url of ["https://github.com/o/r.git", "git@github.com:o/r.git\n", "ssh://git@github.com:22/o/r", "https://token@GitHub.com/o/r/"]) {
+    assert.deepEqual(parseRemote(url), { host: "github.com", path: "o/r" }, url);
   }
-  assert.equal(githubSlug("git@github.com:o/r.js.git"), "o/r.js");
-  for (const url of ["git@gitlab.com:o/r.git", "https://github.com.evil.example/o/r", "/tmp/github.com/o/r"]) assert.equal(githubSlug(url), null, url);
+  assert.deepEqual(parseRemote("git@gitlab.example.com:group/sub/r.js.git"), { host: "gitlab.example.com", path: "group/sub/r.js" });
+  assert.equal(parseRemote("https://github.com.evil.example/o/r").host, "github.com.evil.example");
+  for (const url of ["/tmp/github.com/o/r", "../r", ""]) assert.equal(parseRemote(url), null, url);
 });
 
 test("prState names what blocks the merge", () => {
@@ -62,8 +63,4 @@ test("prState names what blocks the merge", () => {
   assert.equal(pr({ statusCheckRollup: [{ status: "IN_PROGRESS", conclusion: "" }, { state: "SUCCESS" }] }), "1 running");
   assert.equal(pr({ statusCheckRollup: [{ state: "SUCCESS" }, { conclusion: "SKIPPED" }] }), "Checks passed");
   assert.equal(pr({ reviewDecision: "CHANGES_REQUESTED" }), "Changes requested");
-});
-
-test("an agent is pointed at the issue, not handed its text", () => {
-  assert.equal(issueTask("o/r", 7), "Work on GitHub issue #7 in o/r. Read it first with: gh issue view 7 --repo o/r --comments");
 });

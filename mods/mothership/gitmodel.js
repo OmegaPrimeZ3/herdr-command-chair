@@ -46,10 +46,10 @@ export function parseLog(text) {
   });
 }
 
-/** "owner/name" for a github.com remote, else null. */
-export function githubSlug(url) {
-  const match = /^(?:(?:https?|ssh|git):\/\/(?:[^@/]*@)?|[^@/\s]+@)github\.com(?::\d+)?[/:]([^/]+)\/([^/]+?)(?:\.git)?\/?$/.exec(url.trim());
-  return match ? `${match[1]}/${match[2]}` : null;
+/** { host, path } for a remote on some server, else null. */
+export function parseRemote(url) {
+  const match = /^(?:(?:https?|ssh|git):\/\/(?:[^@/]*@)?|[^@/\s]+@)([\w.-]+)(?::\d+(?=\/))?[/:](\S+?)(?:\.git)?\/?$/.exec(url.trim());
+  return match ? { host: match[1].toLowerCase(), path: match[2] } : null;
 }
 
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"];
@@ -67,10 +67,4 @@ export function prState(pr) {
   if (pr.isDraft) return { text: "Draft", color: "dim" };
   if (pr.reviewDecision === "REVIEW_REQUIRED") return { text: "Needs review", color: "working" };
   return { text: results.length ? "Checks passed" : "Open", color: "done" };
-}
-
-/** What an agent is told. Only the number and address: an issue's own words are
- *  written by others, so the agent reads them as an issue, not as its orders. */
-export function issueTask(slug, number) {
-  return `Work on GitHub issue #${number} in ${slug}. Read it first with: gh issue view ${number} --repo ${slug} --comments`;
 }
