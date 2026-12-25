@@ -32,8 +32,16 @@ test("choosing one puts it on this layout at once, and on nothing else", () => {
   assert.deepEqual(app.started, [["layout.set", { layout: restyled(layout, LOOKS[3]) }]]);
 });
 
-test("another layout is never restyled", () => {
-  byId(open({ id: "root", type: "row", children: [] }).render(cx), "look-ember").press(cx);
-  assert.deepEqual(app.started, []);
-  assert.equal(app.notices.length, 1);
+test("another layout is never restyled, even one with a row named like the map's", () => {
+  const others = [
+    { id: "root", type: "row", children: [] },
+    { id: "root", type: "column", children: [{ id: "strip", type: "row", children: [] }] },
+    { id: "root", type: "row", children: [{ id: "a", type: "block", content: { mod: "command-chair", props: { role: "log" } } }] },
+    { id: "root", type: "row", children: [{ id: "a", type: "block", content: { mod: "elsewhere", props: { role: "map" } } }] },
+  ];
+  for (const tree of others) {
+    byId(open(tree).render(cx), "look-ember").press(cx);
+    assert.deepEqual(app.started, []);
+    assert.equal(app.notices.length, 1);
+  }
 });

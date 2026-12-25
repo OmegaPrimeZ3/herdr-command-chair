@@ -4,9 +4,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, layout, notify, props, run, theme } from "herdr";
-import { findNode } from "./layouttree.js";
 import { art, iconButton, stateMark, statusColor } from "./kit.js";
-import { LOOKS, currentLook, restyled } from "./looks.js";
+import { LOOKS, currentLook, hasMap, restyled } from "./looks.js";
 import { motionOn } from "./state.js";
 
 const STATES = ["working", "blocked", "error", "done", "idle"];
@@ -14,8 +13,7 @@ const BODY = 26;
 
 function choose(look) {
   const tree = layout();
-  // The map's strip is this layout's: nothing else gets these colors.
-  if (!findNode(tree, "strip")) {
+  if (!hasMap(tree)) {
     notify({ title: "The look wasn't changed", body: "Switch to the Command Chair layout, then choose again." });
     return;
   }

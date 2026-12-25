@@ -92,6 +92,12 @@ function framed(node, width) {
   };
 }
 
+/** Whether the tree holds this mod's map: a look goes on no other layout. */
+export function hasMap(node) {
+  const { mod, props } = node?.content ?? {};
+  return (mod === "command-chair" && props?.role === "map") || Boolean(node?.children?.some(hasMap));
+}
+
 /** A copy of the layout tree in this look. */
 export function restyled(tree, { theme, colors, border }) {
   return { ...framed(tree, border), theme, colors: { ...colors } };
