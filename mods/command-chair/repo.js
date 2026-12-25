@@ -90,11 +90,17 @@ export async function readBranches(repo) {
   return parseBranches(await git(repo, [...READ, "for-each-ref", "--sort=-committerdate", `--format=${BRANCH_FORMAT}`, "refs/heads", "refs/remotes"]));
 }
 
+/** Which of `paths` still have conflict markers. Git's are longer than usual where both sides renamed a file. */
+export async function withMarkers(repo, paths) {
+  const left = await exec("grep", ["-lE", "^(<{7,}|>{7,})( |$)", "--", ...paths], { cwd: repo.root, on: repo.on });
+  return left.stdout.trim().split("\n").filter(Boolean);
+}
+
 /** Stages `paths`. Any of `conflicts` among them must be free of conflict markers. */
 export async function stage(repo, paths, conflicts = []) {
   if (conflicts.length) {
-    const left = await exec("grep", ["-lE", "^(<<<<<<<|>>>>>>>)( |$)", "--", ...conflicts], { cwd: repo.root, on: repo.on });
-    if (left.stdout.trim()) throw new Error(`Still has conflict markers: ${left.stdout.trim().split("\n").join(", ")}`);
+    const left = await withMarkers(repo, conflicts);
+    if (left.length) throw new Error(`Still has conflict markers: ${left.join(", ")}`);
   }
   return git(repo, ["add", "-A", "--", ...paths]);
 }
