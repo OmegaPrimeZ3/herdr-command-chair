@@ -10,12 +10,19 @@ function element() {
     children: (more) => (kids.push(...more), self),
     id: (id) => ((known.name = id), self),
     on_click: (go) => ((known.press = (cx) => go(null, cx)), self),
+    on_key_down: (go) => ((known.pressKey = (key, cx) => go({ key }, cx)), self),
+    on_item_click: (go) => ((known.clickRow = (row, cx) => go(String(row), cx)), self),
   };
   const self = new Proxy(known, { get: (target, key) => (key in target ? target[key] : () => self) });
   return self;
 }
 
 export const [div, svg, image, h_flex, v_flex] = Array(5).fill(() => element());
+
+/** A virtual list draws all its rows here. */
+export const v_virtual_list = (name, count, _height, _key, rows) => element().id(name).children(rows({ start: 0, end: count }));
+export const uniform_list = (name, count, _key, rows) => element().id(name).children(rows({ start: 0, end: count }));
+export const VirtualListScrollHandle = { new: () => ({ scroll_to_item(at) { this.at = at; } }) };
 
 const state = ({ value: text = "" } = {}) => {
   const handlers = {};
@@ -24,6 +31,7 @@ const state = ({ value: text = "" } = {}) => {
     value: () => text,
     set_value: (value) => { text = value; },
     focus() {},
+    blur() {},
     /** What a person's typing does. */
     type(value, cx) {
       text = value;

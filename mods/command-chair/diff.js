@@ -1,10 +1,12 @@
 // Diffs in a dialog: a file's changes, whose hunks can be staged one by one, or all of a commit's.
+// Lines of code can be commented on.
 
 import { div, uniform_list } from "gpui-kit";
 import { VirtualListScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-base";
 import { closeOverlay, props, settings, theme } from "herdr";
 import { parseDiff } from "./difftext.js";
 import { MONO, emptyNote, fileLabel, iconButton, notice } from "./kit.js";
+import { NotesBar } from "./notesbar.js";
 import { readDiff } from "./repo.js";
 import { linesOf, movable, moveHunk } from "./stagehunk.js";
 
@@ -23,7 +25,16 @@ export class DiffRole {
     this.scroll = VirtualListScrollHandle.new();
     this.top = 0; // The first line on screen.
     this.bottom = 0;
+    this.notes = new NotesBar(this.asked.repo, this.asked.what, {
+      run: (cx, action) => this.run(cx, action),
+      jump: (at) => this.scroll.scroll_to_item(Math.min(at, MAX_LINES)),
+    });
     this.run(cx, () => {});
+  }
+
+  /** Keeps what's typed and not added yet. */
+  close() {
+    this.notes.close();
   }
 
   /** Does `action`, then reads the diff, whether or not it worked. */
@@ -44,11 +55,13 @@ export class DiffRole {
     this.files = parseDiff(this.lines);
     this.hunks = new Map(movable(what, this.files)?.hunks.map((h) => [h.at, h]));
     this.picked = null; // The file last jumped to.
+    return this.notes.read(this.files);
   }
 
   render() {
     const t = theme();
     const { title, overlay } = this.asked;
+    this.notes.refresh();
     return v_flex().size_full().bg(t.popover)
       .child(
         h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
@@ -56,7 +69,8 @@ export class DiffRole {
           .child(iconButton("diff-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))),
       )
       .children(this.problem ? [notice(t, this.problem, "blocked")] : [])
-      .child(this.content(t));
+      .child(this.content(t))
+      .children(this.notes.render(t, this.busy));
   }
 
   content(t) {
@@ -78,9 +92,23 @@ export class DiffRole {
       return this.lines.slice(start, end).map((line, i) => {
         const at = start + i;
         if (at === MAX_LINES) return this.line(t, `… ${hidden} more lines not shown`);
-        return this.hunks.has(at) ? this.hunkLine(t, line, verb) : this.line(t, line);
+        if (this.hunks.has(at)) return this.hunkLine(t, line, verb);
+        return this.notes.canNote(at) ? this.codeLine(t, line, this.notes.marks.has(at)) : this.line(t, line);
       });
-    }).size_full().track_scroll(this.scroll).on_item_click((key, cx) => this.move(cx, this.hunks.get(Number(key))));
+    }).size_full().track_scroll(this.scroll).on_item_click((key, cx) => this.click(cx, Number(key)));
+  }
+
+  click(cx, at) {
+    if (at >= MAX_LINES) return;
+    if (this.hunks.has(at)) this.move(cx, this.hunks.get(at));
+    else this.notes.pick(at, cx);
+  }
+
+  /** One that can be commented on. A comment shows as a mark at its left edge. */
+  codeLine(t, line, noted) {
+    return h_flex().w_full().h(LINE_PX).cursor_pointer().bg(noted ? t.selected : "#00000000").hover((el) => el.bg(t.hover))
+      .child(div().flex_none().w(3).h_full().bg(noted ? t.accent : "#00000000"))
+      .child(this.line(t, line).flex_1().min_w(0).truncate().px(11));
   }
 
   line(t, line) {
