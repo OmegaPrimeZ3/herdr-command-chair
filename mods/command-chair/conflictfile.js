@@ -3,8 +3,9 @@
 
 import { exec, readTextFile, writeTextFile } from "herdr";
 import { parseConflicts, settle } from "./conflicttext.js";
-import { BRANCH_FORMAT, parseBranches } from "./gitmodel.js";
-import { READ, git, stage, withMarkers } from "./repo.js";
+import { readSides } from "./operation.js";
+import { READ, git } from "./repo.js";
+import { add, withMarkers } from "./staging.js";
 
 const LINK = "120000";
 const SUBMODULE = "160000";
@@ -32,25 +33,16 @@ async function readText(repo, path) {
   return text?.includes("\uFFFD") ? null : text;
 }
 
-/** What to call each side where there are no markers to say. */
-async function readNames(repo) {
-  const branch = (await git(repo, ["branch", "--show-current"])).trim() || null;
-  const merging = await exec("git", ["rev-parse", "--short", "--quiet", "--verify", "MERGE_HEAD"], { cwd: repo.root, on: repo.on });
-  if (merging.code !== 0) return { branch, ours: branch ?? "HEAD", theirs: "the incoming side" };
-  const [first] = parseBranches(await git(repo, [...READ, "for-each-ref", "--points-at", "MERGE_HEAD", `--format=${BRANCH_FORMAT}`, "refs/heads", "refs/remotes"]));
-  return { branch, ours: branch ?? "HEAD", theirs: first?.name ?? merging.stdout.trim() };
-}
-
 const blob = (repo, { hash }) => git(repo, [...READ, "cat-file", "blob", hash]);
 
 /**
  * A conflicted file: { path, versions, hash, names, text, parts, conflicts, stray, unreadable, ways }.
  * `text` and what's found in it are only for a file that could have markers, and `unreadable` says
- * it could but can't be shown. `ways` are what can be done with it as a whole: "asis", "ours",
- * "theirs" or "delete".
+ * it could but can't be shown. `names` are readSides()'. `ways` are what can be done with it as a
+ * whole: "asis", "ours", "theirs" or "delete".
  */
 export async function readConflict(repo, path) {
-  const [{ versions, hash }, names] = await Promise.all([readVersions(repo, path), readNames(repo)]);
+  const [{ versions, hash }, names] = await Promise.all([readVersions(repo, path), readSides(repo)]);
   const { base, ours, theirs } = versions;
   const file = { path, versions, hash, names, text: null, parts: [], conflicts: [], stray: [], unreadable: false, ways: [] };
   const modes = Object.values(versions).map((v) => v.mode);
@@ -91,7 +83,7 @@ export async function saveChoices(repo, file, choices, resolve) {
   } catch (e) {
     throw (await readText(repo, file.path)) === file.text ? e : changed();
   }
-  if (resolve) await stage(repo, [file.path]);
+  if (resolve) await add(repo, [file.path]);
 }
 
 /** Settles the whole file one of its `ways`, and marks it resolved. */
@@ -99,5 +91,5 @@ export async function settleWhole(repo, file, way) {
   await mustBeAsRead(repo, file);
   if (way === "delete") return git(repo, ["rm", "-q", "--", file.path]);
   if (way !== "asis") await git(repo, ["checkout", `--${way}`, "--", file.path]);
-  return stage(repo, [file.path]);
+  return add(repo, [file.path]);
 }

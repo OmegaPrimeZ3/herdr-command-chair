@@ -102,10 +102,10 @@ export function around(parts, conflict, count) {
   return { before: before.slice(Math.max(taken, before.length - count)), after: text(parts[at + 1]).slice(0, count) };
 }
 
-/** What to call a side, from Git's label for it. `branch` is the checked out one, or null. */
-export function sideName(label, branch) {
+/** What to call a side, from Git's label for it. `ours` is what our own is called. */
+export function sideName(label, ours) {
   if (label === "Stashed changes") return "the stash";
-  return label.replace(/^refs\/(heads|remotes)\//, "").replace(/^(HEAD|Updated upstream)(?=:|$)/, branch ?? "HEAD");
+  return label.replace(/^refs\/(heads|remotes)\//, "").replace(/^(HEAD|Updated upstream)(?=:|$)/, ours);
 }
 
 /** What happened to a file, from the versions Git's index has of it: base, ours and theirs. */

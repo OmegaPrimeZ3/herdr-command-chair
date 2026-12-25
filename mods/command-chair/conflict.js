@@ -129,7 +129,7 @@ export class ConflictRole {
   conflict(t, file, conflict, i) {
     const { names, parts, conflicts } = file;
     const { before, after } = around(parts, conflict, CONTEXT);
-    const name = (side) => sideName(conflict.labels[side], names.branch) || names[side];
+    const name = (side) => sideName(conflict.labels[side], names.ours) || names[side];
     const choice = this.choices.get(conflict);
     return v_flex().flex_none().pb(12)
       .child(h_flex().h(32).px(14).gap(8).items_center()

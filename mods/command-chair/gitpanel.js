@@ -19,6 +19,7 @@ import { PrForm } from "./prform.js";
 import { createPr } from "./propose.js";
 import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
+import { heldAmong } from "./staging.js";
 import { readStashes, stash } from "./stash.js";
 import { StashTab } from "./stashtab.js";
 import { WorktreeOverview } from "./worktreeoverview.js";
@@ -40,10 +41,10 @@ export class GitPanel extends RepoPanel {
       onCreate: (name, cx) => this.act(cx, "Creating branch", (repo) => git.createBranch(repo, name), close),
     });
     this.mergeForm = new MergeForm({
-      onMerge: (preview, message, cx) => this.act(cx, "Merging", (repo) => merge(repo, preview, message), () => {
-        this.close();
-        this.tab = "changes"; // Where any conflicts are.
-      }),
+      onMerge: (preview, message, cx) => {
+        this.tab = "changes"; // Where a merge that stopped is.
+        this.act(cx, "Merging", (repo) => merge(repo, preview, message), close);
+      },
       onCancel: cancel,
     });
     this.pullRequest = new PullRequest(this);
@@ -64,6 +65,7 @@ export class GitPanel extends RepoPanel {
     super.show(repo);
     this.status = null;
     this.merging = null;
+    this.held = []; // Staged files that can't be unstaged for now.
     this.stashes = [];
     this.worktrees = [];
     this.close();
@@ -71,9 +73,11 @@ export class GitPanel extends RepoPanel {
   }
 
   tick(cx) {
-    this.refresh(cx, READ_MS, async (repo) => ({
-      status: await git.readRepo(repo), merging: await readMerge(repo), stashes: await readStashes(repo), worktrees: await listWorktrees(repo),
-    }));
+    this.refresh(cx, READ_MS, async (repo) => {
+      const status = await git.readRepo(repo);
+      const held = await heldAmong(repo, status.staged.map((f) => f.path));
+      return { status, held, merging: await readMerge(repo), stashes: await readStashes(repo), worktrees: await listWorktrees(repo) };
+    });
     if (this.opened === "worktrees") this.overview.tick(cx);
     this.pullRequest.tick(cx, this.repo, this.status);
     if (this.status) readAvatars(cx, this.repo, this.status.log);
@@ -178,10 +182,10 @@ export class GitPanel extends RepoPanel {
       .children(this.stashes.length ? [tab("stashes", counted(t, "Stashes", this.stashes.length))] : []);
   }
 
-  /** Gives the job `task()` describes to the agent on this branch, or to a new one. */
+  /** Gives the job `task(repo)` describes to the agent on this branch, or to a new one. */
   askButton(t, id, s, name, task) {
     return textButton(t, id, agentOn(this.repo, s.branch) ? "Ask its agent to fix" : "Ask a new agent to fix", (_e, cx) =>
-      this.act(cx, "Asking", (repo) => assign(repo, s.branch, name, task())), { quiet: true });
+      this.act(cx, "Asking", async (repo) => assign(repo, s.branch, name, await task(repo))), { quiet: true });
   }
 
   branchRow(t, s) {
