@@ -124,6 +124,6 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`, and for
 context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Merge forecasts use `env`. Forecasts and
 reviews use `mktemp` and `rm`. Reviews also use `rmdir`, `xargs` and `readlink`, and checkpoints `perl`, `ln`,
-`cat`, `cp`, `chmod`, `mv`, `touch`, `date`, `paste`, `basename`, `sort`, `stat` and `tr`. It reaches the
+`cat`, `cp`, `chmod`, `mv`, `touch`, `date`, `paste`, `basename`, `sort`, `stat`, `tr` and `pwd`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.

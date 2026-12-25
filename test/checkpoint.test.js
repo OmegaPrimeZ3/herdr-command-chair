@@ -963,3 +963,76 @@ test("a file ignored since is not taken for saved because another name has its c
   linkSync(path("copy"), path("env"));
   await assert.rejects(go(repo), /track env again/);
 });
+
+for (const edited of ["after", "before and after"]) {
+  test(`a file renamed in case only and edited ${edited} the checkpoint comes back and undoes`, async (t) => {
+    const { repo, git, put, path } = committed(t);
+    if (!folds(path)) return t.skip("This disk tells the names apart.");
+    put("É.txt", "one");
+    git("add", ".");
+    git("commit", "-qm", "named");
+    if (edited !== "after") renameSync(path("É.txt"), path("é.txt"));
+    await checkpoint(repo, "First");
+    if (edited === "after") renameSync(path("É.txt"), path("é.txt"));
+    put("é.txt", "two");
+    git("add", "a");
+    const state = git("status", "--porcelain");
+    await go(repo);
+    assert.equal(readFileSync(path("é.txt"), "utf8"), "one");
+    await go(repo);
+    assert.equal(readFileSync(path("é.txt"), "utf8"), "two");
+    assert.equal(git("status", "--porcelain"), state);
+  });
+}
+
+test("a file only Git's index spells in another case comes back", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  if (!folds(path)) return t.skip("This disk tells the names apart.");
+  put("Read", "one");
+  git("add", ".");
+  git("commit", "-qm", "named");
+  await checkpoint(repo, "First");
+  git("mv", "-f", "Read", "read");
+  renameSync(path("read"), path("Read"));
+  put("Read", "two");
+  await go(repo);
+  assert.equal(readFileSync(path("Read"), "utf8"), "one");
+  await go(repo);
+  assert.equal(readFileSync(path("Read"), "utf8"), "two");
+});
+
+test("a folder renamed in case only asks nothing about what stays ignored", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  if (!folds(path)) return t.skip("This disk tells the names apart.");
+  mkdirSync(path("Dir"));
+  put("Dir/.gitignore", "env\n");
+  put("Dir/x", "x");
+  git("add", ".");
+  git("commit", "-qm", "dir");
+  await checkpoint(repo, "First");
+  git("mv", "Dir", "between");
+  git("mv", "between", "dir");
+  put("dir/env", "secret");
+  await go(repo);
+  assert.equal(readFileSync(path("dir/env"), "utf8"), "secret");
+});
+
+for (const kind of ["file", "folder"]) {
+  test(`shared ignore rules behind a link to another ${kind} are asked about`, async (t) => {
+    const { repo, git, put, path } = committed(t);
+    for (const name of ["one", "two"]) {
+      if (kind === "folder") mkdirSync(path(name));
+      put(kind === "folder" ? name + "/ignore" : name, name === "one" ? "*.log\n" : "secret\n");
+    }
+    symlinkSync("one", path("cfg"));
+    git("config", "core.excludesFile", kind === "folder" ? "cfg/ignore" : "cfg");
+    git("add", ".");
+    git("commit", "-qm", "rules");
+    await checkpoint(repo, "First");
+    rmSync(path("cfg"), { recursive: true });
+    symlinkSync("two", path("cfg"));
+    put(kind === "folder" ? "two/ignore" : "two", "secret\n*.log\n");
+    put("secret", "mine");
+    await go(repo, ["secret"]);
+  });
+}

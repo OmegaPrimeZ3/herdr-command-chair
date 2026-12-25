@@ -4,6 +4,7 @@
 export const PERL = String.raw`
 cat > "$tmp/files.pl" <<'PL'
 use strict; use warnings;
+use Cwd ();
 use Time::HiRes ();
 use Fcntl qw(O_WRONLY O_CREAT O_EXCL);
 my ($what, $tmp) = @ARGV;
@@ -14,6 +15,18 @@ sub named { my %m; for (records($_[0])) { my ($perm, $name) = split / /, $_, 2; 
 sub parents { my $p = shift; my @all; unshift @all, $p while $p =~ s{/[^/]*$}{}; @all }
 sub sig { my @s = Time::HiRes::lstat($_[0]) or return; sprintf "%d %d %.9f %.9f %o %d", @s[1, 7, 9, 10, 2, 3] }
 sub unchanged { my ($a, $b) = @_; s/ \d+$// for $a, $b; $a eq $b }
+
+# Whether the disk spells each part of a name just so, rather than in another case.
+my %entries;
+sub exact {
+  for my $at (parents($_[0]), $_[0]) {
+    my ($in, $name) = $at =~ m{\A(?:(.*)/)?([^/]+)\z}s;
+    $in //= ".";
+    $entries{$in} //= do { opendir my $d, $in or die "Cannot read the folder $in.\n"; +{ map { $_ => 1 } readdir $d } };
+    return 0 unless $entries{$in}{$name};
+  }
+  1;
+}
 
 # Untracked files that others can't read are not for a checkpoint.
 if ($what eq "private") {
@@ -36,9 +49,22 @@ if ($what eq "private") {
 # Taken before anything is read, so a later write shows.
 if ($what eq "look") {
   my ($seen, $sizes, $links, $folders) = (out("seen"), out("sizes"), out("link-modes"), out("folders"));
+  # Git can list one file under two spellings. It's saved once, as the disk has it.
+  my (%at, %twice);
+  for my $path (map { records($_) } "regular", "links") { my @s = lstat $path or next; push @{$at{$s[1]}}, [$path, $s[3]] }
+  for my $names (grep { @$_ > 1 } values %at) {
+    my @odd = grep { !exact($_) } map { $_->[0] } @$names;
+    my $links = $names->[0][1];
+    shift @odd if $links == 1 && @odd == @$names;
+    if ($links == 1 || @$names - @odd == $links) { $twice{$_} = 1 for @odd }
+  }
   my %done;
   for my $list ("regular", "links") {
-    for my $path (records($list)) {
+    my @paths = grep { !$twice{$_} } records($list);
+    my $once = out($list);
+    print $once map { "$_\0" } @paths;
+    close $once or die "Cannot write a list.\n";
+    for my $path (@paths) {
       my @s = Time::HiRes::lstat($path) or die "$path changed while it was being saved.\n";
       print $seen "$path\0", sig($path), "\0";
       my $perm = sprintf "%o", $s[2] & 07777;
@@ -56,32 +82,18 @@ my %before = records("then-seen");
 # The very file the checkpoint saw, untouched since. Told without reading it.
 sub same { my $is = sig($_[0]); defined $is && defined $before{$_[0]} && unchanged($is, $before{$_[0]}) }
 
-# On a disk that folds case, a name going away can be the same file as one that stays. If the one
-# that stays is how the disk spells it, nothing goes. If not, it's written again under its own name.
+# On a disk that folds case, a name going away can be the same file as one that is to be there:
+# that one is written again, under its own name.
 if ($what eq "aliases") {
-  my %entries;
-  my $exact = sub {
-    for my $at (parents($_[0]), $_[0]) {
-      my ($in, $name) = $at =~ m{\A(?:(.*)/)?([^/]+)\z}s;
-      $in //= ".";
-      $entries{$in} //= do { opendir my $d, $in or die "Cannot read the folder $in.\n"; +{ map { $_ => 1 } readdir $d } };
-      return 0 unless $entries{$in}{$name};
-    }
-    1;
-  };
+  my %going;
   my @delete = records("delete");
-  my (%going, %kept);
   push @{$going{(split / /, $seen{$_} // "none")[0]}}, $_ for @delete;
   my $aliases = out("aliases");
   for my $path (@delete ? map { (split /\t/, $_, 2)[1] } records("then-tree") : ()) {
     my $is = $seen{$path} // sig($path) // next;
-    for my $gone (@{$going{(split / /, $is)[0]} // []}) {
-      if (!$exact->($path)) { print $aliases "$path\0"; last }
-      $kept{$gone} = 1 unless $exact->($gone);
-    }
+    my $gone = $going{(split / /, $is)[0]} or next;
+    print $aliases "$path\0" if !exact($path) || grep { !exact($_) } @$gone;
   }
-  my $delete = out("delete");
-  print $delete map { "$_\0" } grep { !$kept{$_} } @delete;
   exit;
 }
 
@@ -111,8 +123,26 @@ if ($what eq "rules") {
   my %at;
   for (sort { (-l $b ? 1 : 0) <=> (-l $a ? 1 : 0) } @touched) { my @s = stat $_ or next; $at{"$s[0] $s[1]"} = $_ }
   my @changed = map { my @s = length $_ ? stat $_ : (); @s ? $at{"$s[0] $s[1]"} : undef } @shared;
+  # Where a link leads can change too. Then nothing is known, and those rules count for nothing.
+  my %link = map { my @s = lstat $_; ("$s[0] $s[1]" => 1) } grep { -l $_ } @touched;
+  my $moves = sub {
+    my @todo = split m{/}, $_[0] =~ m{^/} ? $_[0] : Cwd::getcwd() . "/$_[0]";
+    my ($at, $hops) = ("", 0);
+    while (defined(my $part = shift @todo)) {
+      next if $part eq "" || $part eq ".";
+      if ($part eq "..") { $at =~ s{/[^/]*\z}{}; next }
+      if (!-l "$at/$part") { $at .= "/$part"; next }
+      my @s = lstat "$at/$part";
+      return 1 if $link{"$s[0] $s[1]"} || $hops++ > 40;
+      my $to = readlink "$at/$part";
+      $at = "" if $to =~ m{^/};
+      unshift @todo, split m{/}, $to;
+    }
+    0;
+  };
+  my @moved = map { %link && length $_ ? $moves->($_) : 0 } @shared;
   my $rule = qr{(^|/)\.gitignore\z}i;
-  exit unless grep { defined $_ } @changed or grep { $_ =~ $rule } @touched;
+  exit unless grep { defined $_ } @changed or grep { $_ } @moved or grep { $_ =~ $rule } @touched;
 
   my $text = sub {
     my $path = shift;
@@ -133,11 +163,11 @@ if ($what eq "rules") {
   mkdir "$tmp/$_" or die "Cannot check ignore rules.\n" for "rules", "rules/.git", "rules/.git/info";
   for (["rules-shared", 0], ["rules/.git/info/exclude", 1]) {
     my ($to, $i) = @$_;
-    $write->($to, $text->($changed[$i] // $shared[$i]));
+    $write->($to, $moved[$i] ? "" : $text->($changed[$i] // $shared[$i]));
   }
   my %all = map { $_ => 1 } grep { $_ =~ $rule } records("regular"), records("ignored"), keys %new;
   for my $path (sort keys %all) {
-    next if !$new{$path} && -l $path;
+    next if !$new{$path} && ($gone{$path} || -l $path);
     mkdir "$tmp/rules/$_" for parents($path);
     $write->("rules/$path", $text->($path));
   }
@@ -190,6 +220,8 @@ my %folder = named("then-folders");
 my %made;
 # Folders made again stay shut until all is written, or it stops.
 END { for (sort { $b cmp $a } keys %made) { chmod defined $folder{$_} ? oct($folder{$_}) : 0777 & ~umask, $_ } }
+# Its last words may have no reader left. That must not end it before the folders are opened.
+$SIG{PIPE} = "IGNORE";
 my $parent = getppid;
 sub going { die "Going back was stopped.\n" if getppid != $parent }
 

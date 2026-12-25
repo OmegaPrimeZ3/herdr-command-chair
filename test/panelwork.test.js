@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
@@ -669,6 +669,14 @@ test("a live helper starts a checkpoint and blocks restore even without a known 
   byId(dialog.render(), "checkpoint-refresh").press(cx);
   await cx.settle();
   assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  // Or in another case, on a disk that takes it.
+  const typed = join(root, "..", basename(root).toUpperCase());
+  if (existsSync(typed)) {
+    helper.cwd = typed;
+    byId(dialog.render(), "checkpoint-refresh").press(cx);
+    await cx.settle();
+    assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  }
 });
 
 test("answering a question stays within the original turn", async (t) => {

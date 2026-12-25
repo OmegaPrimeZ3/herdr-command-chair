@@ -431,7 +431,8 @@ is staged, as Git objects in the repository.
 - What's staged, the commit and the branch are checked again once Git's index is locked. If
   something was staged in the meantime, nothing is touched.
 - Looking stops after 20 seconds. Going back has 10 minutes, since stopping halfway would leave
-  some files as they were.
+  some files as they were. If the app is killed meanwhile, `.git/index.lock` can stay behind: delete it
+  once no Git command is running, then go back again.
 - Each file is replaced by a new one, never written in place, so its other hard links keep the
   old content. If a file changes while going back, it stops there and names it: what was put
   back stays, and **Before restore** holds the rest.

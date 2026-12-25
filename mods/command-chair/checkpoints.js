@@ -28,7 +28,7 @@ export async function exclusive(repo, action) {
 
 const machine = (address) => address.includes("/") ? address.split("/")[0] : null;
 
-// Herdr gives a folder as it was typed, maybe through a link. Git gives a checkout's real one.
+// Herdr gives a folder as it was typed, maybe through a link or in another case. Git gives a checkout's real one.
 const real = new Map();
 const placed = (on, folder) => JSON.stringify([on ?? null, folder]);
 
@@ -39,7 +39,7 @@ export async function findAgents(repo) {
     .filter(([address, cwd]) => cwd && machine(address) === on).map(([, cwd]) => cwd))];
   if (folders.length) {
     const { code, stdout, stderr } = await exec("bash", ["-c",
-      'for f; do (cd -- "$f" 2>/dev/null && pwd -P || printf "%s\\n" "$f"); printf "\\0"; done', "folders", ...folders], { on: repo.on });
+      'for f; do (cd -- "$f" 2>/dev/null && /bin/pwd -P || printf "%s\\n" "$f"); printf "\\0"; done', "folders", ...folders], { on: repo.on });
     if (code !== 0) throw new Error(stderr.trim() || "Cannot tell where agents work.");
     stdout.split("\0").slice(0, -1).forEach((path, i) => real.set(placed(on, folders[i]), path.slice(0, -1)));
   }
