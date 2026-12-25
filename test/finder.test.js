@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -18,6 +18,8 @@ const { takeIssue } = await import(`${mod}issuefocus.js`);
 const { openFind, toggleDemo } = await import(`${mod}state.js`);
 const { isDemo } = await import(`${mod}demoswitch.js`);
 const { findRepo } = await import(`${mod}repo.js`);
+const { saveSource } = await import(`${mod}trackers/index.js`);
+const { github } = await import(`${mod}trackers/github.js`);
 
 function context() {
   let tasks = [];
@@ -54,7 +56,7 @@ function setUp(t) {
   Object.assign(app, {
     agents: [{ address: "t1", title: "Refund webhooks", status: "working", space: "s1" }],
     panes: [], spaces: [{ id: "s1", name: "storefront", active: true, folder: root }],
-    focused: null, ran: [], started: [], closed: [], keys: [],
+    focused: null, ran: [], started: [], closed: [], keys: [], terminals: [],
     launch: { openOverlay: (spec) => opened.push(spec) },
   });
   setShared("command-chair.found", undefined);
@@ -134,8 +136,10 @@ test("nothing is switched when another branch is checked out than the one shown"
 test("what's known shows at once, and late results don't move the selected row", async (t) => {
   const { root, repo } = setUp(t);
   const found = await repo();
-  known.noteRepo(found);
-  known.noteIssues(found, { tracker: {} }, [{ id: 7, key: "#7", title: "Refunds arrive twice", labels: ["bug"], people: [] }]);
+  known.noteRepo(found, here(root));
+  const source = { tracker: github, config: { repo: "a/shop" } };
+  saveSource(found, source);
+  known.noteIssues(found, source, [{ id: 7, key: "#7", title: "Refunds arrive twice", labels: ["bug"], people: [] }]);
   const { cx, draw, type, rows } = await box(here(root));
   type("refund");
   assert.deepEqual(rows(), ["Refund webhooks", "#7 Refunds arrive twice"]);
@@ -143,6 +147,7 @@ test("what's known shows at once, and late results don't move the selected row",
   await cx.settle();
   assert.deepEqual(rows(), ["Refund webhooks", "#7 Refunds arrive twice", "feat/refunds"]);
   byId(draw(), "find-enter").press(cx);
+  await cx.settle();
   assert.equal(takeIssue(found), 7);
 });
 
@@ -153,17 +158,95 @@ test("a repository on another machine is left alone", async (t) => {
   assert.deepEqual(app.ran.filter((line) => line.startsWith("git")), []);
 });
 
-test("in a folder with no repository, another one's branches aren't offered", async (t) => {
-  const { dir, repo } = setUp(t);
-  known.noteRepo(await repo());
-  known.noteBranches(await repo(), [{ name: "feat/refunds", ref: "refs/heads/feat/refunds", remote: false }]);
-  known.noteGit(await repo(), { status: { branch: "main", staged: [], unstaged: [] }, held: [], worktrees: [] });
-  const { cx, role, type, rows } = await box(here(tmpdir()));
-  const branches = () => (rows(), role.rows.filter((r) => r.kind === "branch").map((r) => r.title));
-  type("refunds");
-  assert.deepEqual(branches(), ["feat/refunds"]);
+/** Notes what the panels would have read of the repository at `root`. */
+async function panelsRead(root, repo) {
+  const found = await repo();
+  known.noteRepo(found, here(root));
+  known.noteBranches(found, [{ name: "feat/refunds", ref: "refs/heads/feat/refunds", remote: false }]);
+  known.noteGit(found, { status: { branch: "main", staged: [], unstaged: [] }, held: [], worktrees: [] });
+  return found;
+}
+const branchRows = ({ role, rows }) => (rows(), role.rows.filter((r) => r.kind === "branch").map((r) => r.title));
+
+test("what's known of one place isn't shown in another folder or machine", async (t) => {
+  const { dir, root, repo } = setUp(t);
+  await panelsRead(root, repo);
+  for (const where of [here(dir), { tries: [root], on: "far" }]) {
+    const opened = await box(where);
+    opened.type("refunds");
+    assert.deepEqual(branchRows(opened), []);
+    await opened.cx.settle();
+    assert.deepEqual(branchRows(opened), []);
+  }
+  const back = await box(here(root));
+  back.type("refunds");
+  assert.deepEqual(branchRows(back), ["feat/refunds"], "at once, where it was read");
+});
+
+test("nothing is done when the folder is another repository by then", async (t) => {
+  const { root, opened } = setUp(t);
+  git(root, "checkout", "-q", "a.txt");
+  writeFileSync(join(root, "a.txt"), "two\n");
+  const sub = join(root, "sub");
+  mkdirSync(sub);
+  const { cx, role, draw, type } = await box(here(sub));
   await cx.settle();
-  assert.deepEqual(branches(), []);
+  git(sub, "init", "-q", "-b", "main");
+  for (const typed of ["refunds", "/a.txt"]) {
+    type(typed);
+    role.field.submit(cx);
+    await cx.settle();
+    assert.match(textOf(draw()), /Nothing was done/);
+  }
+  assert.equal(git(root, "branch", "--show-current"), "main");
+  assert.deepEqual([opened, app.closed], [[], []]);
+});
+
+test("instructions read before the simulation started aren't shown in it", async (t) => {
+  const { root } = setUp(t);
+  known.noteInstructions([{ name: "My own words", body: "Mine." }], null, false);
+  await toggleDemo();
+  t.after(async () => { if (isDemo()) await toggleDemo(); });
+  const { cx, type, rows } = await box(here(root));
+  type("own words");
+  assert.deepEqual(rows(), []);
+  await cx.settle();
+});
+
+test("a repository's instructions aren't offered in another", async (t) => {
+  const { dir, root, repo } = setUp(t);
+  known.noteInstructions([{ name: "Only theirs", body: "x", repo: "shop" }], await repo(), false);
+  const other = await box(here(dir));
+  other.type("theirs");
+  other.draw();
+  assert.deepEqual(other.role.rows.filter((r) => r.kind === "instruction"), []);
+  await other.cx.settle();
+});
+
+test("issues read from another tracker or other settings aren't shown", async (t) => {
+  const { root, repo } = setUp(t);
+  const found = await panelsRead(root, repo);
+  const source = { tracker: github, config: { repo: "a/shop" } };
+  saveSource(found, source);
+  known.noteIssues(found, source, [{ id: 7, key: "#7", title: "Old tracker's", labels: [], people: [] }]);
+  const { cx, type, rows } = await box(here(root));
+  type("#7");
+  assert.equal(rows().length, 1);
+  saveSource(found, { tracker: github, config: { repo: "a/other" } });
+  assert.deepEqual(rows(), []);
+  await cx.settle();
+});
+
+test("a sub-agent inside another can't be messaged from here", async (t) => {
+  const { root, opened } = setUp(t);
+  app.terminals = [{ address: "t1", records: { a: { title: "inner helper", state: "working" } } }];
+  const { cx, role, draw, type } = await box(here(root));
+  type("@inner");
+  assert.equal(role.rows[0].title, "inner helper");
+  assert.equal(byId(draw(), "find-second"), undefined);
+  byId(draw(), "find-box").pressKey("tab", cx);
+  assert.deepEqual(opened, []);
+  await cx.settle();
 });
 
 test("an agent that has exited is said so, not gone to", async (t) => {

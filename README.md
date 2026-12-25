@@ -118,13 +118,16 @@ and **Escape** closes it. A click and a right-click do the same.
 | Saved instruction | Opens **Message agents** with it in the draft | Copy text |
 
 - Start with `>` for commands, `#` for issues, `@` for agents or `/` for changed files.
-- With nothing typed it lists the agents waiting for you, then the last five things you went to
-  from here.
+- With nothing typed it lists the agents, those waiting for you first, then the last five places
+  you went to from here.
+- Typing all of an issue's key, such as `#68`, puts that issue first.
 - It answers from what's already read, and never waits for the network. Opening it reads Git and
   the saved instructions again, without moving the selected row.
 - Issues are found once Issues or the board has read them, and it says how long ago. In a
-  repository on another machine, Git is only known from what the panels have read.
-- Nothing is switched if another branch has been checked out since the list was drawn.
+  repository on another machine, Git is only known from what the panels have read there.
+- It shows only what belongs where you opened it: this folder, on this machine. Before it acts on
+  an issue, worktree, branch or file it looks again, and does nothing if the folder is another
+  repository by then. Nothing is switched if another branch has been checked out meanwhile.
 
 ### Looks
 

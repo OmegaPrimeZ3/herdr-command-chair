@@ -1,6 +1,7 @@
 // Everything Find anything can find, from what's in memory, and what each one
 // does. `box` is the dialog: leave(go) closes it, then does `go`; say(text)
-// keeps it open; work(cx, task) runs `task` and leaves with what it returns.
+// keeps it open; work(cx, task) runs `task` and leaves with what it returns;
+// check(repo) throws unless that's still the repository where the box was opened.
 
 import { keys, window as win } from "herdr";
 import { isDemoRoot } from "./demorepo.js";
@@ -12,6 +13,7 @@ import { STATUS_LABEL } from "./kit.js";
 import { knownAbout, knownInstructions } from "./known.js";
 import { checkoutKey, mustBeOn, repoKey, switchBranch } from "./repo.js";
 import { askMap, shownView, showView } from "./stage.js";
+import { sourceFor } from "./trackers/index.js";
 import {
   currentFleet, currentSpaces, goToSpace, openBody, openConflict, openDiff, openMessage,
   openReply, openWorktree, panelShows, showIssue, togglePanel,
@@ -37,10 +39,17 @@ function agents(fleet, spaces) {
       waiting: blocked,
       rank: blocked ? queue.indexOf(b.id) : fleet.length * URGENCY.indexOf(b.status) + fleet.indexOf(b),
       enter: { label: blocked ? "Answer it" : "Go to it", go: (_cx, box) => goToAgent(b.id, box) },
-      second: { label: "Message", go: (_cx, box) => box.leave(() => openMessage(b.terminal)) },
+      // One running inside another has only that one's terminal.
+      second: b.inside ? undefined : { label: "Message", go: (_cx, box) => box.leave(() => openMessage(b.terminal)) },
     };
   });
 }
+
+/** Does `then` once the box has checked it's still about `repo`, and closed. */
+const inRepo = (repo, then) => (cx, box) => box.work(cx, async () => {
+  await box.check(repo);
+  return then;
+});
 
 /** As a click on the map does, with the agent as it is now. */
 function goToAgent(id, box) {
@@ -56,13 +65,16 @@ const spaceEntries = (spaces) => spaces.map((space, rank) => ({
   enter: { label: "Go to it", go: (_cx, box) => (isDemo() ? box.say(noOpening("spaces")) : box.leave(() => goToSpace(space))) },
 }));
 
+/** The same tracker with the same settings. */
+const sameSource = (a, b) => JSON.stringify([a?.tracker.id, a?.config]) === JSON.stringify([b?.tracker.id, b?.config]);
+
 function issues(repo, known) {
-  if (!known) return [];
+  if (!known || !sameSource(known.source, sourceFor(repo))) return [];
   const age = elapsed(known.at, Date.now());
   return known.list.map((issue, rank) => {
-    const show = (_cx, box) => box.leave(() => showIssue(repo, issue.id));
+    const show = inRepo(repo, () => showIssue(repo, issue.id));
     return {
-      id: `issue:${repoKey(repo)}:${issue.id}`, kind: "issue", title: `${issue.key} ${issue.title}`, rank,
+      id: `issue:${repoKey(repo)}:${issue.id}`, kind: "issue", title: `${issue.key} ${issue.title}`, key: issue.key, rank,
       detail: age === "now" ? "Issue" : `Issue · read ${age} ago`,
       words: [...issue.labels, ...issue.people].join(" "),
       enter: { label: "Show it", go: show },
@@ -77,6 +89,7 @@ function openTree(repo, path) {
   return (cx, box) => {
     if (isDemo()) return box.say(noOpening("spaces"));
     box.work(cx, async () => {
+      await box.check(repo);
       if (!(await listWorktrees(repo)).some((w) => w.path === path)) throw new Error("That worktree is gone.");
       return () => openWorktree(path, repo.on);
     });
@@ -96,12 +109,13 @@ function branches(repo, { branches: all = [], status, worktrees: trees = [] }) {
     const current = !branch.remote && branch.name === status.branch;
     const tree = trees.find((w) => w.branch === branch.name);
     const enter = current
-      ? { label: "Show Git", go: (_cx, box) => box.leave(() => { if (!panelShows("git")) togglePanel("git"); }) }
+      ? { label: "Show Git", go: inRepo(repo, () => { if (!panelShows("git")) togglePanel("git"); }) }
       : tree
         ? { label: "Open worktree", go: openTree(repo, tree.path) }
         : {
           label: "Switch to it",
           go: (cx, box) => box.work(cx, async () => {
+            await box.check(repo);
             await mustBeOn(repo, status.branch, "Nothing was switched.");
             await switchBranch(repo, branch);
           }),
@@ -127,7 +141,7 @@ function files(repo, { status, held = [] }) {
       words: file.path,
       enter: {
         label: conflict ? "Fix conflict" : "Show diff",
-        go: (_cx, box) => box.leave(() => (conflict
+        go: inRepo(repo, () => (conflict
           ? openConflict(repo, file.path)
           : openDiff(repo, file.path, { file, staged, held: staged && held.includes(file.path) }))),
       },
@@ -158,7 +172,7 @@ function commands() {
     });
 }
 
-const instructions = (here) => knownInstructions().map(({ name, body, repo }, rank) => ({
+const instructions = (repo, here) => knownInstructions(repo, isDemo()).map(({ name, body, repo }, rank) => ({
   id: `instruction:${repo ?? ""}:${name}`, kind: "instruction", title: name, rank,
   detail: repo ? `Instruction · ${repo}` : "Instruction", words: body,
   enter: { label: "Add to a message", go: (_cx, box) => box.leave(() => openMessage(here, body)) },
@@ -181,6 +195,6 @@ export function entries(repo, here) {
       ...files(about, known),
     ] : []),
     ...commands(),
-    ...instructions(here),
+    ...instructions(about, here),
   ];
 }

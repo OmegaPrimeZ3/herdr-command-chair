@@ -36,7 +36,7 @@ export const checking = () => app.checking;
 export const closeOverlay = (id) => { app.closed?.push(id); };
 export const keys = () => app.keys ?? [];
 export const layout = () => app.layout;
-export const terminals = () => [];
+export const terminals = () => app.terminals ?? [];
 export const theme = () => ({});
 export const settings = () => ({});
 const unused = () => { throw new Error("Not in tests."); };

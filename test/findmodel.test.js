@@ -64,14 +64,25 @@ test("at most 8 of a kind and 40 in all", () => {
   assert.equal(rows.filter((r) => r.kind === "agent").length, 8);
 });
 
-test("nothing typed: agents waiting, then the last five things gone to", () => {
+test("nothing typed: the agents by urgency, then the last five places gone to", () => {
   const all = [
-    entry("agent", "quiet"), entry("agent", "asking later", { rank: 2, waiting: true }),
+    entry("agent", "quiet", { rank: 9 }), entry("agent", "asking later", { rank: 2, waiting: true }),
     entry("agent", "asking first", { rank: 1, waiting: true }),
     ...[1, 2, 3, 4, 5, 6].map((n) => entry("branch", `b${n}`)),
   ];
-  const recent = ["branch:b6", "branch:gone", "agent:asking later", "branch:b1", "branch:b2", "branch:b3", "branch:b4", "branch:b5"];
-  assert.deepEqual(titles(find(all, "  ", recent)), ["asking first", "asking later", "b6", "b1", "b2", "b3", "b4"]);
+  const recent = ["branch:b6", "branch:gone", "agent:quiet", "branch:b1", "branch:b2", "branch:b3", "branch:b4", "branch:b5"];
+  assert.deepEqual(titles(find(all, "  ", recent)), ["asking first", "asking later", "quiet", "b6", "b1", "b2", "b3", "b4"]);
+});
+
+test("an exact key comes before a longer one that starts the same", () => {
+  const all = [
+    entry("issue", "#680 Later", { key: "#680", rank: 0 }), entry("issue", "#68 Find anything", { key: "#68", rank: 1 }),
+    entry("issue", "PROJ-70 Later", { key: "PROJ-70", rank: 2 }), entry("issue", "PROJ-7 Sooner", { key: "PROJ-7", rank: 3 }),
+    entry("agent", "68 agents", {}),
+  ];
+  assert.equal(find(all, "#68")[0].title, "#68 Find anything");
+  assert.equal(find(all, "68")[0].title, "#68 Find anything");
+  assert.equal(find(all, "proj-7")[0].title, "PROJ-7 Sooner");
 });
 
 test("what was gone to is kept latest first, once, five of them", () => {

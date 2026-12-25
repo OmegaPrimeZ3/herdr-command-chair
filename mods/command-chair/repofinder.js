@@ -46,6 +46,7 @@ export class RepoFinder {
       const nearby = repo ? [] : await nearbyRepos(at).catch(() => []);
       if (key !== this.key) return; // The person moved on meanwhile.
       this.lookedAt = Date.now();
+      noteRepo(repo, at);
       const found = JSON.stringify([repo, nearby, at.picked]);
       if (found === this.found) return;
       this.found = found;
@@ -54,7 +55,6 @@ export class RepoFinder {
       this.picked = at.picked;
       if (moved || this.repo === undefined) {
         this.repo = repo;
-        noteRepo(repo);
         this.onRepo(repo, cx);
       }
       cx.notify();

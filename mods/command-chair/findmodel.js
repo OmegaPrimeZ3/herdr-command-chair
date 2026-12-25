@@ -1,6 +1,6 @@
 // What Find anything shows for what's typed: which entries match, in what order,
-// and which letters matched. An entry is { id, kind, title, words, rank, waiting?, recent? }:
-// `words` also match, a lower `rank` comes first within a kind. Pure.
+// and which letters matched. An entry is { id, kind, title, words, rank, waiting?, key? }:
+// `words` also match, a lower `rank` comes first within a kind, and typing all of `key` puts it first. Pure.
 
 export const KINDS = ["agent", "space", "issue", "worktree", "branch", "file", "command", "instruction"];
 const SIGNS = { ">": "command", "#": "issue", "@": "agent", "/": "file" };
@@ -9,6 +9,7 @@ const MOST = 40;
 const RECENT = 5;
 
 // How good a match is, the best first. A title beats the other words.
+const EXACT_KEY = -1;
 const TITLE_START = 0;
 const WORDS_START = 1;
 const TITLE_INSIDE = 2;
@@ -54,11 +55,13 @@ function match(entry, words) {
   return lit && { tier: LETTERS, lit };
 }
 
-/** Nothing typed: the agents waiting, then the last things gone to. */
+const joined = (text) => tokens(text.toLowerCase()).map((t) => t[0]).join(" ");
+
+/** Nothing typed: the agents, whose ranks go by urgency, then the last places gone to. */
 function idle(entries, recent) {
-  const waiting = entries.filter((e) => e.waiting).sort((a, b) => a.rank - b.rank);
-  const gone = recent.map((id) => entries.find((e) => e.id === id)).filter((e) => e && !e.waiting);
-  return [...waiting, ...gone.slice(0, RECENT)].map((e) => ({ ...e, lit: [] }));
+  const agents = entries.filter((e) => e.kind === "agent").sort((a, b) => a.rank - b.rank).slice(0, PER_KIND);
+  const gone = recent.map((id) => entries.find((e) => e.id === id)).filter((e) => e && !agents.includes(e));
+  return [...agents, ...gone.slice(0, RECENT)].map((e) => ({ ...e, lit: [] }));
 }
 
 /** The rows for `typed`. `recent` are the ids last gone to, latest first. */
@@ -72,7 +75,9 @@ export function find(entries, typed, recent = []) {
   const found = entries.flatMap((e) => {
     if (only && e.kind !== only) return [];
     const m = words.length ? match(e, words) : { tier: 0, lit: [] };
-    return m ? [{ ...e, ...m }] : [];
+    if (!m) return [];
+    const exact = e.key && joined(e.key) === words.join(" ");
+    return [{ ...e, ...m, ...(exact ? { tier: EXACT_KEY } : {}) }];
   }).sort((a, b) => a.tier - b.tier
     || KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind)
     || Boolean(b.waiting) - Boolean(a.waiting)

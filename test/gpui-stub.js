@@ -23,7 +23,9 @@ export const [div, svg, image, h_flex, v_flex] = Array(5).fill(() => element());
 /** A virtual list draws all its rows here. */
 export const v_virtual_list = (name, count, _height, _key, rows) => element().id(name).children(rows({ start: 0, end: count }));
 export const uniform_list = (name, count, _key, rows) => element().id(name).children(rows({ start: 0, end: count }));
-export const ScrollHandle = { new: () => ({ offset: () => ({ x: 0, y: 0 }), viewport_size: () => ({ width: 0, height: 0 }) }) };
+export const ScrollHandle = {
+  new: () => ({ offset: () => ({ x: 0, y: 0 }), viewport_size: () => ({ width: 0, height: 0 }), scroll_to_item(at) { this.at = at; } }),
+};
 export const VirtualListScrollHandle = { new: () => ({ scroll_to_item(at) { this.at = at; } }) };
 
 const state = ({ value: text = "" } = {}) => {
@@ -45,7 +47,6 @@ const state = ({ value: text = "" } = {}) => {
 };
 export const [InputState, TextareaState] = Array(2).fill({ new: state });
 export const [Input, Textarea] = Array(2).fill({ new: element });
-export const ScrollHandle = { new: () => ({ scroll_to_item(at) { this.at = at; } }) };
 export const TextView = { markdown: element };
 export class View {}
 

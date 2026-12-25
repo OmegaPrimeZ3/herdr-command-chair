@@ -9,7 +9,8 @@ import { find, remember, segments, settle } from "./findmodel.js";
 import { refresh } from "./findrefresh.js";
 import { entries } from "./findsources.js";
 import { emptyNote, field, textButton } from "./kit.js";
-import { shownRepo } from "./known.js";
+import { repoAt } from "./known.js";
+import { checkoutKey, findRepo } from "./repo.js";
 
 const REDRAW_MS = 1000; // Agents change while it's open.
 const ROW_PX = 30;
@@ -24,7 +25,8 @@ export class FindRole {
     const { overlay, where, here } = props();
     this.overlay = overlay;
     this.here = here;
-    this.repo = shownRepo();
+    this.where = where;
+    this.repo = repoAt(where);
     this.rows = [];
     this.selected = null; // The id of the selected row; null for the first.
     this.scroll = ScrollHandle.new();
@@ -89,6 +91,12 @@ export class FindRole {
     closeOverlay(this.overlay);
     if (this.going) setShared(recentKey(), remember(shared(recentKey()) ?? [], this.going));
     go?.();
+  }
+
+  /** Throws unless the place the box was opened in is still `repo`'s checkout. */
+  async check(repo) {
+    const now = this.where && await findRepo(this.where).catch(() => null);
+    if (!now || checkoutKey(now) !== checkoutKey(repo)) throw new Error("This isn't the repository that was listed. Nothing was done.");
   }
 
   work(cx, task) {

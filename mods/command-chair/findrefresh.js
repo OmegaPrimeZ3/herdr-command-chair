@@ -2,6 +2,7 @@
 // computer, and the saved instructions. Nothing goes over the network.
 
 import { isDemoRoot } from "./demorepo.js";
+import { isDemo } from "./demoswitch.js";
 import { GitReader } from "./gitreader.js";
 import { loadInstructions } from "./instructions.js";
 import { noteBranches, noteInstructions, noteIssues, noteRepo } from "./known.js";
@@ -10,11 +11,12 @@ import { clientFor, sourceFor } from "./trackers/index.js";
 
 /** `where` is as place() gives it. `found(repo)` once it's known; `news()` after each thing read. */
 export async function refresh(where, found, news) {
+  const demo = isDemo(); // As it is when the reading starts.
   // On another machine even Git goes over the network.
   const local = Boolean(where) && !where.on;
   const repo = local ? await findRepo(where).catch(() => null) : null;
   if (local) {
-    noteRepo(repo);
+    noteRepo(repo, where);
     found(repo);
   }
   if (repo) {
@@ -28,6 +30,6 @@ export async function refresh(where, found, news) {
       news();
     }
   }
-  noteInstructions(await loadInstructions(repo));
+  noteInstructions(await loadInstructions(repo), repo, demo);
   news();
 }
