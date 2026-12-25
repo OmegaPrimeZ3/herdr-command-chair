@@ -12,7 +12,7 @@ import { isDemo } from "./demoswitch.js";
 import { forgeFor } from "./forges/index.js";
 import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
 import { askForIssue } from "./issuefocus.js";
-import { HEADER_PX, MONO, STATUS_LABEL, dot, emptyNote, notice, statusColor, textButton } from "./kit.js";
+import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { PrLookup } from "./prlookup.js";
 import { repoKey } from "./repo.js";
@@ -251,7 +251,7 @@ export class BoardRole extends RepoPanel {
         : title)
       .children(agent ? [v_flex().text_size(11)
         .child(h_flex().gap(6).items_center()
-          .child(dot(statusColor(t, agent.status), 6))
+          .child(stateMark(t, agent.status, { size: 6 }))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent.name)))
         .child(div().truncate().text_color(t.muted).child(agent.activity || STATUS_LABEL[agent.status]))] : [])
       .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : [])

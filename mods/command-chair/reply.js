@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { closeOverlay, props, theme } from "herdr";
 import { waiting } from "./fleet.js";
-import { MONO, STATUS_LABEL, dot, iconButton, statusColor, textButton } from "./kit.js";
+import { MONO, STATUS_LABEL, iconButton, stateMark, statusColor, textButton } from "./kit.js";
 import { currentFleet, openBody, openReply } from "./state.js";
 
 const WATCH_MS = 100;
@@ -38,7 +38,7 @@ export class ReplyRole {
     };
     return h_flex().size_full().pl(14).pr(8).gap(8).items_center().bg(t.surface).border_b(1).border_color(t.border)
       .children(b ? [
-        dot(statusColor(t, b.status)),
+        stateMark(t, b.status),
         ...(b.issue ? [div().flex_none().text_size(12).font_family(MONO).text_color(t.accent).child(b.issue)] : []),
         div().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(b.name),
         div().flex_none().text_size(12).text_color(statusColor(t, b.status)).child(STATUS_LABEL[b.status]),

@@ -9,6 +9,7 @@ function element() {
     child: (kid) => (kids.push(kid), self),
     children: (more) => (kids.push(...more), self),
     id: (id) => ((known.name = id), self),
+    hover: (style) => ((known.hovered = style), self),
     on_click: (go) => ((known.press = (cx) => go(null, cx)), self),
     on_key_down: (go) => ((known.pressKey = (key, cx) => go({ key }, cx)), self),
     on_item_click: (go) => ((known.clickRow = (row, cx) => go(String(row), cx)), self),

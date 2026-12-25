@@ -18,6 +18,7 @@ export const GROUPS = [
     { command: "command-chair.half", does: "Split the height evenly between map and terminals", offer: "cmd-shift-h" },
     { command: "command-chair.fit", does: "Keep the map only as tall as its agents need", offer: "cmd-shift-f" },
     { command: "command-chair.motion", does: "Turn animation off or on", offer: "cmd-shift-o" },
+    { command: "command-chair.looks", does: "Choose how Command Chair looks", offer: "cmd-shift-y" },
   ] },
   { name: "Panels", commands: [
     { command: "command-chair.git", does: "Show or hide Git", offer: "cmd-shift-g" },

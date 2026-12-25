@@ -179,6 +179,10 @@ export function openKeys() {
   openOverlay({ mod: "command-chair", kind: "dialog", width: 620, height: 520, props: { role: "keys" } });
 }
 
+export function openLooks() {
+  openOverlay({ mod: "command-chair", kind: "dialog", width: 560, height: 300, props: { role: "looks" } });
+}
+
 function dialogPlace(space) {
   return place() ?? { tries: space?.folder ? [space.folder] : [], on: space?.machine ?? null };
 }

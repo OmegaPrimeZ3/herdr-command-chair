@@ -7,7 +7,7 @@ import { appHome, closeOverlay, home, keys, props, theme, window as win } from "
 import { isDemo } from "./demoswitch.js";
 import { MONO, emptyNote, field, iconButton, textButton } from "./kit.js";
 import { keyText, listed, snippet } from "./keysmodel.js";
-import { currentFleet } from "./state.js";
+import { currentFleet, openLooks } from "./state.js";
 import { setWelcomeDone, welcomeDone } from "./welcome.js";
 
 const REREAD_MS = 2000; // So a saved keys.json shows up.
@@ -42,6 +42,10 @@ export class KeysRole {
           .child(div().flex_1().min_w(0).text_size(11).text_color(t.muted).child(this.copied
             ? `Copied. Open ${file}. ${this.copied.where}, then save.`
             : `Copy a line, then paste it into ${file}. Herdr reads it when you save.`))
+          .child(textButton(t, "keys-looks", "Looks", () => {
+            closeOverlay(this.overlay);
+            openLooks();
+          }, { quiet: true }))
           // The map only shows the welcome while no agent is running.
           .children(welcomeDone() && !isDemo() && currentFleet().length === 0
             ? [textButton(t, "keys-welcome", "Show the welcome again", () => {

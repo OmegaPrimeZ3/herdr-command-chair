@@ -6,7 +6,7 @@ import { home, panes, theme } from "herdr";
 import { collisions } from "./collisions.js";
 import { isFolded, toggleFold } from "./folding.js";
 import { collisionLabel, elapsed } from "./fleet.js";
-import { STATUS_LABEL, dot, emptyNote, panel, programIcon, statusColor } from "./kit.js";
+import { STATUS_LABEL, emptyNote, panel, programIcon, stateMark, statusColor } from "./kit.js";
 import { currentFleet, focusedId } from "./state.js";
 import { usageOf } from "./usage.js";
 import { usageRow } from "./usageview.js";
@@ -54,7 +54,7 @@ export class VitalsRole {
                 .child(div().truncate().text_size(14).font_semibold().text_color(t.foreground).child(b.name))
                 .child(
                   h_flex().gap(6).items_center().text_size(12).text_color(statusColor(t, b.status))
-                    .child(dot(statusColor(t, b.status)))
+                    .child(stateMark(t, b.status))
                     .child(STATUS_LABEL[b.status]),
                 ),
             ),
