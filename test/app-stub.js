@@ -19,7 +19,7 @@ export async function exec(command, args, options) {
   await app.before?.(line);
   if (command === "hc") return hc(args); // Never the real one: it types at live agents.
   if (command === "security") return { code: 44, stdout: "", stderr: "" }; // Never the real Keychain.
-  if (command === "gh") return app.gh?.(args) ?? { code: 1, stdout: "", stderr: "no gh in tests" };
+  if (command === "gh") return app.gh?.(args, options) ?? { code: 1, stdout: "", stderr: "no gh in tests" };
   return stub.exec(command, args, options);
 }
 export const setShared = (key, value) => {

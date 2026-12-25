@@ -3,10 +3,10 @@
 
 import { setShared, shared } from "herdr";
 
-const KEPT = "command-chair.prsending"; // By pull request: { id, at, status, said, body, items }.
+const KEPT = "command-chair.prsending"; // By pull request: { id, at, status, said, body, items, lastSent }.
 const MAX_KEPT = 20;
 // Longer than a send can take. One still "sending" after it was cut off, as by the app quitting.
-const SEND_MS = 120000;
+export const SEND_MS = 120000;
 
 export const sendingFor = (key) => shared(KEPT)?.[key] ?? null;
 
@@ -15,7 +15,9 @@ export function keepSending(key, entry) {
   const open = ([, e]) => e.status === "sending" || e.status === "unknown";
   // Those still open are never dropped to make room.
   const settled = others.filter((o) => !open(o)).slice(-MAX_KEPT);
-  setShared(KEPT, Object.fromEntries([...others.filter(open), ...settled, [key, entry]]));
+  // The last one that arrived is remembered through later tries.
+  const lastSent = entry.status === "sent" ? entry.id : entry.lastSent ?? sendingFor(key)?.lastSent;
+  setShared(KEPT, Object.fromEntries([...others.filter(open), ...settled, [key, { ...entry, lastSent }]]));
 }
 
 /**

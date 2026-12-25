@@ -28,6 +28,7 @@ const { findRepo } = await import(`${mod}repo.js`);
 const { pendingLaunch, runPending } = await import(`${mod}launcher.js`);
 const { followReviews, keyFor, reviewFor } = await import(`${mod}review.js`);
 const { DEMO_REMOTE } = await import(`${mod}demorepo.js`);
+const { SEND_MS } = await import(`${mod}prsending.js`);
 const { setDemoStep } = await import(`${mod}demoswitch.js`);
 
 const HEAD = "a".repeat(40);
@@ -39,9 +40,10 @@ const ok = (value) => ({ code: 0, stdout: typeof value === "string" ? value : JS
 
 /** A `gh` that answers about one pull request, and remembers what was posted. */
 function fakeGh(t, { head = HEAD, refuse } = {}) {
-  const gh = { asked: [], posted: [], head, base: BASE, baseRef: "main", listed: [listed], answer: null };
-  app.gh = (args) => {
+  const gh = { asked: [], limits: [], posted: [], head, base: BASE, baseRef: "main", listed: [listed], answer: null };
+  app.gh = (args, options) => {
     gh.asked.push(args.join(" "));
+    gh.limits.push(options?.timeout ?? 30000); // Herdr's own, when none is given.
     if (args[1] === "list") return ok(gh.listed);
     if (args[1] === "view") return ok({ headRefOid: gh.head, baseRefOid: gh.base, baseRefName: gh.baseRef });
     if (args.includes("--input")) {
@@ -640,4 +642,76 @@ test("a slow answer never undoes a newer send", async (t) => {
   release();
   await first.cx.settle();
   assert.deepEqual([kept().id, kept().status], [newer, "unknown"]);
+});
+
+const ELSEWHERE = /A review was sent from another window\. Close this and open it again\./;
+
+test("a second window can't send what the first just did, even from a button drawn before", async (t) => {
+  reset();
+  const gh = fakeGh(t);
+  const second = await ready();
+  const drawn = byId(second.draw(), "pr-send");
+  const first = await ready();
+  const release = holdPost(t);
+  byId(first.draw(), "pr-send").press(first.cx);
+  drawn.press(second.cx); // While it's under way.
+  assert.match(textOf(second.draw()), ELSEWHERE);
+  release();
+  await first.cx.settle();
+  drawn.press(second.cx); // And once it has arrived, before any tick.
+  await second.cx.settle();
+  await tick(second);
+  second.role.finishing.sent = false; // As pressing "Finish the review…" again does.
+  drawn.press(second.cx);
+  await second.cx.settle();
+  assert.match(textOf(second.draw()), ELSEWHERE);
+  assert.equal(gh.posted.length, 1);
+
+  const later = await ready();
+  await later.press("pr-send");
+  assert.equal(gh.posted.length, 2, "one opened since can");
+});
+
+test("one window's own earlier review doesn't stop its next one", async (t) => {
+  reset();
+  const gh = fakeGh(t);
+  const d = await ready();
+  await d.press("pr-send");
+  d.role.finishing.sent = false;
+  await d.press("pr-verdict-approve");
+  await d.press("pr-send");
+  assert.equal(gh.posted.length, 2);
+});
+
+test("a send leaves another window's own words, saved before or during it", async (t) => {
+  for (const when of ["before", "during"]) {
+    reset();
+    fakeGh(t);
+    const other = await dialog();
+    await other.press("pr-finish");
+    const sender = await ready();
+    const save = () => {
+      other.role.summary.set_value("The other window's words.");
+      other.role.finishing.keep();
+    };
+    if (when === "before") save();
+    const release = holdPost(t);
+    byId(sender.draw(), "pr-send").press(sender.cx);
+    if (when === "during") save();
+    release();
+    await sender.cx.settle();
+    app.before = null;
+    await tick(other);
+    assert.equal(other.role.summary.value(), "The other window's words.", when);
+    sender.role.close();
+    other.role.close();
+    assert.equal(summaries(), "The other window's words.", when);
+  }
+});
+
+test("the programs that post are stopped well before a send counts as not known", async (t) => {
+  const gh = fakeGh(t);
+  await github.sendReview(onGithub, PR, review);
+  const longest = gh.limits.reduce((sum, ms) => sum + ms, 0);
+  assert.ok(longest <= SEND_MS / 2, `${longest} of ${SEND_MS}`);
 });

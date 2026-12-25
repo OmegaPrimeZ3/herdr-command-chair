@@ -534,7 +534,7 @@ window is active. **Refresh** reads it now.
   public under your name. While it's being sent, also after closing and reopening, nothing else
   can be. If GitHub's answer doesn't say whether it arrived (no answer, the app quit, or 2 minutes
   passed), look at the pull request and say **It was sent** or **It wasn't, send again**. Until then
-  nothing is sent. A summary is needed unless you approve. It's handed to `gh` in a file
+  nothing is sent. Nor can a window that was already open when another sent one: close it and open it again. A summary is needed unless you approve. It's handed to `gh` in a file
   in `data/command-chair/`, removed right after.
 - If it, or the branch it goes into, has changed since you opened it, nothing is sent. Close it and open it again. A comment
   whose line has changed says so, and has to be edited or removed before sending.

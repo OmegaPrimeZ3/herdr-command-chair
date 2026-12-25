@@ -20,6 +20,11 @@ const checkOf = (c, isRequired) => ({ name: c.name || c.context, conclusion: c.c
 
 const WAITING = "number,title,author,url,createdAt,additions,deletions,statusCheckRollup,isDraft,headRefOid,baseRefOid,baseRefName";
 const EVENTS = { approve: "APPROVE", changes: "REQUEST_CHANGES", comment: "COMMENT" };
+// Together well under the 2 minutes after which a send counts as not known (SEND_MS in prsending.js),
+// so neither is still running then.
+const CHECK_MS = 20000;
+const POST_MS = 30000;
+
 /** An error that means nothing was sent: only then may it be sent again without asking. */
 const refused = (message) => Object.assign(new Error(message), { refused: true });
 
@@ -37,7 +42,7 @@ async function post(endpoint, data) {
     throw refused(`Couldn't write it out, so nothing was sent. ${e?.message ?? e}`);
   }
   try {
-    const r = await exec("gh", ["api", endpoint, "--method", "POST", "--input", path], { timeout: 60000 });
+    const r = await exec("gh", ["api", endpoint, "--method", "POST", "--input", path], { timeout: POST_MS });
     if (r.code !== 0) {
       const why = reason(r.stdout) || r.stderr.trim();
       // Only GitHub saying no is a refusal: after a 502 or a time-out it may be there.
@@ -155,7 +160,7 @@ export const github = {
   // `gh pr diff` gives whatever it is by now; this is of the commits named.
   prDiff: ({ remote }, { base, head }) => gh(["api", `repos/${remote.path}/compare/${base}...${head}`, "-H", "Accept: application/vnd.github.diff"]),
   async sendReview({ remote }, { number, head, base, baseRef }, { verdict, body, comments }) {
-    const now = await ghJson(["pr", "view", String(number), "--repo", remote.path, "--json", "headRefOid,baseRefOid,baseRefName"])
+    const now = await ghJson(["pr", "view", String(number), "--repo", remote.path, "--json", "headRefOid,baseRefOid,baseRefName"], { timeout: CHECK_MS })
       .catch((e) => { throw refused(e.message); });
     if (now.headRefOid !== head) throw refused("It has new commits since you read it, so nothing was sent. Close this and open it again. Your comments are kept.");
     if (now.baseRefName !== baseRef || now.baseRefOid !== base) throw refused("The branch it goes into has changed since you read it, so nothing was sent. Close this and open it again. Your comments are kept.");

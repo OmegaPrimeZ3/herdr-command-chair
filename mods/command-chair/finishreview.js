@@ -10,6 +10,7 @@ import { keepSending, phaseOf, sendingFor } from "./prsending.js";
 
 const SUMMARIES = "command-chair.prsummaries"; // By pull request, so closing the dialog loses nothing.
 const MAX_SUMMARIES = 20;
+const ELSEWHERE = "A review was sent from another window. Close this and open it again.";
 
 export class FinishReview {
   /** `dialog` is the PrDiffRole it's drawn in. */
@@ -19,6 +20,9 @@ export class FinishReview {
     this.summary = TextareaState.new({ placeholder: "Summary", rows: 5 });
     this.loaded = shared(SUMMARIES)?.[this.key()] ?? ""; // What was in the box when last read or saved.
     this.summary.set_value(this.loaded);
+    this.wrote = false; // Whether this dialog has saved words of its own.
+    this.mine = new Set(); // The sends it started.
+    this.sentBefore = sendingFor(this.key())?.lastSent;
     // The last one sent that this dialog has taken into account.
     this.applied = phaseOf(sendingFor(this.key())) === "sent" ? sendingFor(this.key()).id : null;
     this.summary.on("change", (_e, cx) => cx.notify());
@@ -36,6 +40,7 @@ export class FinishReview {
     // One left as it was mustn't overwrite what another dialog has saved since.
     if (text === this.loaded) return;
     this.loaded = text;
+    this.wrote = true;
     this.write(text);
   }
 
@@ -54,7 +59,20 @@ export class FinishReview {
     return ["sending", "unknown"].includes(this.phase());
   }
 
+  /** Whether another window has sent this review, or is, since this one opened. */
+  elsewhere() {
+    const entry = sendingFor(this.key());
+    if (!entry) return false;
+    const under = this.busy && !this.mine.has(entry.id);
+    return under || (entry.lastSent !== this.sentBefore && !this.mine.has(entry.lastSent));
+  }
+
   send(cx) {
+    // Looked at on the press, with nothing awaited before it's claimed: what's drawn can be old.
+    if (this.elsewhere()) {
+      this.said = ELSEWHERE;
+      return cx.notify();
+    }
     if (this.busy) return;
     const { asked, forge, notes } = this.dialog;
     const body = this.summary.value();
@@ -65,7 +83,9 @@ export class FinishReview {
     };
     const key = this.key();
     Object.assign(this, { said: null, following: entry.id });
-    this.keep();
+    this.mine.add(entry.id);
+    // Words another window has saved since stay. These are in `entry` and in the box.
+    if ((shared(SUMMARIES)?.[key] ?? "") === this.loaded) this.keep();
     this.summary.blur(); // It isn't drawn while this is under way.
     keepSending(key, entry);
     cx.notify();
@@ -88,7 +108,11 @@ export class FinishReview {
   settle(key, entry, status, said) {
     if (status === "sent") this.drop(key, entry);
     const now = sendingFor(key);
-    if (now?.id !== entry.id) return;
+    // Late, after a newer try: that one stays, and this one is remembered as arrived.
+    if (now?.id !== entry.id) {
+      if (status === "sent") keepSending(key, { ...now, lastSent: entry.id });
+      return;
+    }
     if (status === "sent" || now.status === "sending" || now.status === "unknown") keepSending(key, { ...entry, status, said });
   }
 
@@ -114,14 +138,15 @@ export class FinishReview {
     const entry = sendingFor(this.key());
     if (entry?.status !== "sent" || entry.id === this.applied) return;
     this.applied = entry.id;
+    const saved = shared(SUMMARIES)?.[this.key()] ?? "";
     const value = this.summary.value();
-    const stale = value === entry.body || value === this.loaded;
-    if (stale) {
-      this.summary.set_value("");
-      this.loaded = "";
+    // A box nobody wrote in here follows what's saved. Words of its own stay, and are saved at the next keep().
+    if (value === entry.body || (!this.wrote && value === this.loaded)) {
+      this.summary.set_value(saved);
+      this.wrote = false;
     }
-    // Something else typed here stays on screen, unless this is the dialog that was waiting for it.
-    Object.assign(this, { verdict: null, said: "Your review was sent.", sent: stale || this.following === entry.id });
+    this.loaded = saved;
+    Object.assign(this, { verdict: null, said: "Your review was sent.", sent: !this.summary.value() || this.following === entry.id });
   }
 
   /** Call every second or so: takes up what another dialog, or time, has changed. */
@@ -191,7 +216,7 @@ export class FinishReview {
       }, { disabled: busy })));
     const sending = this.phase() === "sending";
     // When it isn't known, that's said at the top, with its buttons.
-    const said = busy ? (sending ? this.status() : "") : this.said ?? problem ?? "";
+    const said = this.said === ELSEWHERE ? this.said : busy ? (sending ? this.status() : "") : this.said ?? problem ?? "";
     return [body, footer(said, this.said && !busy ? t.blocked : t.muted,
       textButton(t, "pr-send", sending ? "Sending…" : "Send", (_e, cx) => this.send(cx), { primary: true, disabled: busy || Boolean(problem) }))];
   }
