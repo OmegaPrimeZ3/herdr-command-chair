@@ -46,7 +46,9 @@ export function templateTask(file, task) {
 }
 
 export function taskBranch(task, branches) {
-  const slug = task.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-+|-+$/g, "");
+  const words = task.normalize("NFKD").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  // Cut between words, unless the first alone is too long.
+  const slug = words.length <= 40 ? words : words.slice(0, 41).replace(/-[^-]*$/, "").slice(0, 40);
   const stem = "task/" + (slug || "work");
   let branch = stem;
   for (let n = 2; branches.some(b => b === branch || b.startsWith(branch + "/")); n++) branch = stem + "-" + n;

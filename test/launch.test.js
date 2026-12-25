@@ -20,6 +20,8 @@ test("instructions are mandatory and the task stays separate", () => {
 test("task branches avoid existing names and nested refs", () => {
   assert.equal(taskBranch("Fix café!", ["task/fix-cafe", "task/fix-cafe-2/sub"]), "task/fix-cafe-3");
   assert.equal(taskBranch("修复", []), "task/work");
+  assert.equal(taskBranch("Fix the login page so it remembers people", []), "task/fix-the-login-page-so-it-remembers");
+  assert.equal(taskBranch("x".repeat(60), []), "task/" + "x".repeat(40));
   const args = { choice: { name: "A" }, repo: { name: "project" }, branch: "main", task: "go" };
   assert.match(plan(args).summary, /new tab/);
   for (const change of [{ demo: true }, { task: " " }, { choice: null }, { repo: null }])
