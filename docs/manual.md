@@ -32,6 +32,8 @@
 
 ## At a glance
 
+![The map expanded, with command-chair.expand](expanded.png)
+
 - **Every space is a sector** and every agent a body in it. Helpers started with
   `hc run`, and sub-agents an agent runs inside itself, are linked to the agent that launched them.
 - **Status is color, motion and shape.** Working turns, needs you is a red beacon with a "!",
