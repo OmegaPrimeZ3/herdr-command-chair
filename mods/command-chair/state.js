@@ -52,6 +52,8 @@ export function record(events, fleet) {
 
 const KEPT = "command-chair.log.kept"; // The person's own log, while the simulation writes over it.
 
+let starting = false; // Whether the simulation's repository is being made.
+
 export async function toggleDemo() {
   if (isDemo()) {
     setDemoStep(null);
@@ -59,7 +61,13 @@ export async function toggleDemo() {
     setShared(KEPT, null);
     return;
   }
-  await makeDemoRepo();
+  if (starting) return;
+  starting = true;
+  try {
+    await makeDemoRepo();
+  } finally {
+    starting = false;
+  }
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
   setDemoStep(0);
