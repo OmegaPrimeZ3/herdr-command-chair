@@ -300,3 +300,32 @@ test("the whole line is matched and sent", async (t) => {
   await (await open()).press("diffnotes-send");
   assert.ok(app.sent[0][1].includes(`Line: ${long}A\n`));
 });
+
+test("switching branch while it's being sent sends nothing", async (t) => {
+  const { git, open } = setup(t);
+  const d = await open();
+  d.comment("+TWO", "For main.");
+  app.before = (line) => {
+    if (!line.includes("--show-toplevel") || !line.includes("--path-format")) return;
+    app.before = null;
+    git("switch", "-qc", "other");
+    app.panes[0].branch = "other";
+  };
+  await d.press("diffnotes-send");
+  assert.equal(app.before, null);
+  assert.deepEqual([app.sent.length, app.started.length, notes().length], [0, 0, 1]);
+});
+
+test("a read that fails halfway leaves the comments with their own branch", async (t) => {
+  const { git, open } = setup(t);
+  const d = await open();
+  d.comment("+TWO", "For main.");
+  git("switch", "-qc", "other");
+  app.panes[0].branch = "other";
+  app.before = (line) => { if (line.includes("--unified=1000000")) throw new Error("Timed out"); };
+  d.role.run(d.cx, () => {});
+  await d.cx.settle();
+  app.before = null;
+  await d.press("diffnotes-send");
+  assert.deepEqual([app.sent.length, notes().length], [0, 1]);
+});

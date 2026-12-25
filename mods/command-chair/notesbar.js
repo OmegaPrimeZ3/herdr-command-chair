@@ -40,10 +40,11 @@ export class NotesBar {
   /** Call with each new read of the diff, as parseDiff()'s files. */
   async read(files) {
     const first = this.rows === undefined;
-    this.branch = (await readStatus(this.repo)).branch;
+    const { branch } = await readStatus(this.repo);
     // The diff shown leaves out most of each file, where a line's twin may be.
-    this.twins = twins(readRows(parseDiff(linesOf(await readDiff(this.repo, this.what, WHOLE)))));
-    this.rows = readRows(files);
+    const whole = readRows(parseDiff(linesOf(await readDiff(this.repo, this.what, WHOLE))));
+    // All at once: notes of one branch beside the name of another would be sent to its agent.
+    Object.assign(this, { branch, twins: twins(whole), rows: readRows(files) });
     this.key = { checkout: checkoutKey(this.repo), what: diffKey(this.what, this.branch) };
     this.refresh();
     const typing = first && typed().find((e) => sameDiff(e.key, this.key));

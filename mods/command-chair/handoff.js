@@ -6,6 +6,7 @@ import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, r
 import { isDemo } from "./demoswitch.js";
 import { briefName, briefText, taskFor } from "./handofftext.js";
 import { hcError } from "./messaging.js";
+import { mustBeOn } from "./repo.js";
 import { withSetup } from "./setupscript.js";
 import { newSpace, spaceAt, worktreeFor } from "./worktrees.js";
 import { setupFor } from "./worktreesetup.js";
@@ -109,6 +110,9 @@ export async function assign(repo, branch, name, task) {
       break;
     }
   }
+  const argv = agent ? null : await usualAgent(repo.on);
+  // Looking took a moment, in which another branch can have been checked out.
+  await mustBeOn(repo, branch, "Nothing was sent.");
   if (agent) await send(agent.address, task);
-  else run("tab.new", { name, folder: repo.root, argv: await usualAgent(repo.on), task });
+  else run("tab.new", { name, folder: repo.root, argv, task });
 }
