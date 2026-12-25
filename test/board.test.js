@@ -584,3 +584,16 @@ for (const mode of ["pause", "copy failure", "new work"]) {
     }
   });
 }
+
+test("a helper without a pane, started in an issue's worktree, is that card's agent", async (t) => {
+  const { repo, tree } = await setup(t);
+  app.agents = [{ address: "t1", status: "working", program: { name: "Claude" }, space: "s" }];
+  app.panes = [{ terminal: "t1", branch: "main", cwd: "/elsewhere" }];
+  app.terminals = [{ address: "t9", parent: "t1", name: "builder", state: "live", status: "working", cwd: tree }];
+  t.after(() => { app.terminals = []; });
+  const { role } = await board(t, repo);
+  const columns = Object.fromEntries(role.columns().map((c) => [c.id, c.cards.map((card) => [card.key, card.agent?.id])]));
+  assert.deepEqual(columns.working, [["#5", "t9"]]);
+  app.terminals[0].state = "finished";
+  assert.deepEqual(role.agents(), []);
+});
