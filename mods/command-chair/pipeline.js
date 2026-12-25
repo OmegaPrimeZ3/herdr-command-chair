@@ -7,23 +7,38 @@ import { agentLimit } from "./agentlimit.js";
 import { active, fixTask } from "./checkmodel.js";
 import { checkFor, requestCheck, settingsFor, snapshot } from "./checks.js";
 import { isDemo } from "./demoswitch.js";
-import { agentsOn, assign } from "./handoff.js";
+import { assign, writersOn } from "./handoff.js";
 import { menu, pendingLaunch } from "./launcher.js";
 import { COMMIT_TASK, NOT_NOW, SETTLE_MS, STALL_MS, next, queued } from "./pipelinemodel.js";
 import { allRuns, drop, runById, save } from "./pipelineruns.js";
 import { readStatus } from "./repo.js";
 import { reviewFor, sendFindings, startReview } from "./review.js";
-import { identify, isReviewer, reviewerAt } from "./reviewers.js";
+import { identify, reviewerAt } from "./reviewers.js";
 import { record } from "./state.js";
 
 const TRIES = 3; // How often something may fail before it stops.
 const READY_MS = 15000; // How often a ready one's files are looked at.
 // A send that couldn't be typed at once may still be waiting there. It gets this long.
 const HELD_MS = 60000;
+const AWAY_MS = 120000;
 
 // Not kept: after a restart everything is looked at again.
 const memory = new Map(); // By id: { busy, goneAt, unreadableAt, failures, worked, print, movedAt, at, lookedAt, notBefore }
 const memoryOf = (id) => memory.get(id) ?? memory.set(id, { failures: 0 }).get(id);
+
+let last = 0; // When the runs were last followed.
+
+/** Time in which nothing was looked at, as while the computer slept, counts for nothing. */
+function forgive(now) {
+  const gap = now - last;
+  if (last && gap > AWAY_MS) {
+    for (const kept of memory.values()) {
+      if (kept.movedAt) kept.movedAt += gap;
+      kept.goneAt = kept.unreadableAt = null;
+    }
+  }
+  last = now;
+}
 
 /** Call every few seconds. */
 export function followRuns(cx) {
@@ -32,6 +47,7 @@ export function followRuns(cx) {
   if (!runs.length) return;
   identify();
   const waiting = queued(runs, agentLimit());
+  forgive(Date.now());
   for (const run of runs) {
     if (!memoryOf(run.id).busy) cx.spawn(() => advance(run.id, { waiting: waiting.has(run.id) }));
   }
@@ -48,7 +64,7 @@ function agentOf(run) {
 }
 
 /** Those in its worktree that aren't reviewers. */
-const writers = (run) => agentsOn(run.repo, null).filter((a) => !isReviewer(a));
+const writers = (run) => writersOn(run.repo, null);
 
 /** How long something has been so, remembered under `key`. */
 function since(kept, key, so, now) {
@@ -94,6 +110,7 @@ function still(run, kept, print, now) {
  * is something to decide, and before giving up on one that may still be at it.
  */
 function mustLook(run, kept, agent, review, check, now) {
+  if (agent?.status === "blocked") return false; // Until the person has answered.
   if (kept.movedAt !== undefined && now - kept.movedAt >= STALL_MS) return true;
   if (!idle(agent) || now - (agent.since ?? 0) < SETTLE_MS) return false;
   if (run.step === "check") return !active(check);
@@ -105,7 +122,8 @@ async function see(run, waiting, now) {
   const kept = memoryOf(run.id);
   if (run.state === "ready") {
     const agent = agentOf(run);
-    if (agent?.status === "working" || now - (kept.lookedAt ?? 0) < READY_MS) return { agent };
+    // It has been told. Whether it still holds matters once someone looks.
+    if (win()?.active === false || agent?.status === "working" || now - (kept.lookedAt ?? 0) < READY_MS) return { agent };
     const files = await look(run, kept, now);
     if (files) kept.lookedAt = now;
     return files && { agent, ...files };
@@ -173,7 +191,8 @@ async function review(run, seen) {
   job.done.then((error) => {
     if (!error) return;
     if (runById(run.id)?.reviewId === id) save(run.id, { reviewId: null });
-    if (error !== NOT_NOW) halt(run, `The reviewer didn't start. ${error}`);
+    // Refused because the simulation began meanwhile: it goes on after it.
+    if (error !== NOT_NOW && !isDemo()) halt(run, `The reviewer didn't start. ${error}`);
   });
 }
 

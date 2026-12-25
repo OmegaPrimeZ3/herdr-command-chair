@@ -23,7 +23,10 @@ const MAKE_FOLDER = `d=\${TMPDIR:-/tmp}; mktemp -d "\${d%/}/command-chair-review
 // Only what this made: the file, then its folder if nothing else is in it.
 const DISCARD = `rm -f -- "$1/${FILE}"; rmdir -- "$1" 2>/dev/null || true`;
 
-const all = () => shared(REVIEWS) ?? [];
+// The simulation's are apart, so that none takes the place of a real one.
+export const DEMO_REVIEWS = "command-chair.demo-reviews";
+const listed = (key) => shared(key) ?? [];
+const all = () => listed(isDemo() ? DEMO_REVIEWS : REVIEWS);
 
 /** What a review is kept under: a checkout's own work, or a pull request reviewed from it. */
 export const keyFor = (repo, number) => (number === undefined ? checkoutKey(repo) : JSON.stringify([forgeKey(repo), "pr", number]));
@@ -33,8 +36,10 @@ export const reviewFor = (repo, number) => all().find((r) => r.checkout === keyF
 
 /** False if another review has taken its place. */
 function update(id, change) {
-  if (!all().some((r) => r.id === id)) return false;
-  setShared(REVIEWS, all().map((r) => (r.id === id ? { ...r, ...change } : r)));
+  // Whichever is on now: a real one can be read just as the simulation begins.
+  const key = [REVIEWS, DEMO_REVIEWS].find((k) => listed(k).some((r) => r.id === id));
+  if (!key) return false;
+  setShared(key, listed(key).map((r) => (r.id === id ? { ...r, ...change } : r)));
   return true;
 }
 
@@ -113,7 +118,7 @@ export function newReview(choice, about) {
  */
 export async function launchReviewer({ repo, branch, choice, space, review, task, check, demo }) {
   if (demo) {
-    setShared(REVIEWS, keepReview(all(), { ...review, demo: true }));
+    setShared(DEMO_REVIEWS, keepReview(listed(DEMO_REVIEWS), { ...review, demo: true }));
     return null;
   }
   refuseInDemo();
@@ -126,14 +131,14 @@ export async function launchReviewer({ repo, branch, choice, space, review, task
     await discard(review);
     throw e;
   }
-  const before = all().find((r) => r.checkout === review.checkout) ?? null;
-  setShared(REVIEWS, keepReview(all(), review));
+  const before = listed(REVIEWS).find((r) => r.checkout === review.checkout) ?? null;
+  setShared(REVIEWS, keepReview(listed(REVIEWS), review));
   markReviewer(review.tab);
   return enqueue({
     repo, branch, choice, task: task(`${review.folder}/${FILE}`), space, next: null, name: review.tab, focus: false, check,
     ended: (error) => {
       if (!error) return;
-      const others = all().filter((r) => r.id !== review.id);
+      const others = listed(REVIEWS).filter((r) => r.id !== review.id);
       setShared(REVIEWS, before ? keepReview(others, before) : others);
       discard(review).catch(() => {}); // An empty folder left behind does no harm.
     },

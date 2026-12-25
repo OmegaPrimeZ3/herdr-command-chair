@@ -12,7 +12,7 @@ import { isDemo } from "./demoswitch.js";
 import { Forecast } from "./forecast.js";
 import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
-import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
+import { issueAgents, openIssue, startAgent, startedOn, writersOn } from "./handoff.js";
 import { noteIssues } from "./known.js";
 import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
@@ -121,7 +121,7 @@ export class BoardRole extends RepoPanel {
   agents() {
     const fleet = currentFleet();
     if (isDemo()) return fleet.filter((b) => b.issue).map((b) => ({ ...b, key: b.issue }));
-    return this.trees.flatMap((tree) => agentsOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
+    return this.trees.flatMap((tree) => writersOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
       const body = fleet.find((b) => b.id === address);
       return body ? [{ ...body, tree: tree.path }] : [];
     }));

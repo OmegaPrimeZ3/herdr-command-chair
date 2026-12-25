@@ -76,6 +76,7 @@ export async function toggleDemo() {
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
   setShared("command-chair.demo-checks", []);
+  setShared("command-chair.demo-reviews", []);
   setShared(DEMO_RUN, null);
   setDemoStep(0);
 }

@@ -329,3 +329,11 @@ test("a read that fails halfway leaves the comments with their own branch", asyn
   await d.press("diffnotes-send");
   assert.deepEqual([app.sent.length, notes().length], [0, 1]);
 });
+
+test("a comment from the simulation never starts anything once it's over", async (t) => {
+  setup(t);
+  const { demoRoot } = await import("../mods/command-chair/demorepo.js");
+  const { assign } = await import("../mods/command-chair/handoff.js");
+  await assert.rejects(assign({ root: demoRoot(), main: demoRoot(), on: null }, "main", "x", "y"), /simulation is over/);
+  assert.deepEqual([app.sent, app.started], [[], []]);
+});

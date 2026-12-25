@@ -1,6 +1,6 @@
 // Local checks live in labelled terminals. Keep their names before starting them
 // so even an app restart between run and its reply leaves a way to find them.
-import { checking, hc, notify, panes, setShared, shared, window as win } from "herdr";
+import { agents, checking, hc, notify, panes, setShared, shared, window as win } from "herdr";
 import { active, enqueue, finishedIssue, nextRuns, old, output, timedOut } from "./checkmodel.js";
 import { demoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
@@ -8,6 +8,7 @@ import { snapshot as fingerprint } from "./fingerprint.js";
 import { findRepo, place } from "./repo.js";
 import { issueKeyOf } from "./issuebranch.js";
 import { readSetting } from "./reposettings.js";
+import { isReviewer } from "./reviewers.js";
 
 export const CHECK_SETTINGS = "command-chair.check-settings";
 const SESSION = Math.random().toString(36);
@@ -178,6 +179,8 @@ export function onFinished(cx, before, fleet) {
     if (!finishedIssue(before.find(a => a.id === b.id)?.status, b) || b.id.includes("/")) continue;
     const demo = isDemo();
     if (demo && b.id !== "demo-lead-1") continue;
+    // A reviewer changes nothing, and checking again would put its review in doubt.
+    if (agents().some(a => a.address === b.id && isReviewer(a))) continue;
     const pane = demo ? { cwd: demoRoot() } : panes().find(p => p.terminal === b.id);
     if (!pane?.cwd || (!demo && issueKeyOf(pane.branch) !== b.issue)) continue;
     cx.spawn(async () => {
