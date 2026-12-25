@@ -136,9 +136,12 @@ export function startedOn(repo) {
   return new Set(recent().map(([id]) => JSON.parse(id)).filter(([where]) => where === repoKey(repo)).map(([, key]) => key));
 }
 
-export async function sendToAgent(agent, source, repo, issue) {
+export async function sendToAgent(agent, source, repo, issue, last) {
   checkMayStart(repo);
-  await send(agent.address, await taskOf(source, repo, issue));
+  const task = await taskOf(source, repo, issue);
+  last?.();
+  if (!agents().some(a => a.address === agent.address)) throw new Error("This agent is no longer running.");
+  await send(agent.address, task);
 }
 
 /** The agents working on `branch` in this checkout, or on whatever is checked out for null, as during a rebase. */
@@ -164,11 +167,25 @@ export function agentOn(repo, branch) {
   return here.find((a) => a.address === focused()?.terminal) ?? here[0] ?? null;
 }
 
-/** Whether that agent's folder is this checkout's, not a repository of its own inside it. */
-export async function worksIn(repo, { address }, cwd = panes().find((p) => p.terminal === address)?.cwd) {
-  if (!cwd) return false;
+const folderOf = address => panes().find(p => p.terminal === address)?.cwd;
+
+/** Keep the order and folders at the press, even if another agent gets focus. */
+export function candidatesFor(repo, branch) {
+  const here = writersOn(repo, branch).map(a => a.address);
+  const selected = focused()?.terminal;
+  const order = here.includes(selected) ? [selected, ...here.filter(id => id !== selected)] : here;
+  return order.map(address => ({ address, cwd: folderOf(address) }));
+}
+
+async function workingRoot(repo, cwd) {
+  if (!cwd) return null;
   const top = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on: repo.on }).catch(() => null);
-  return top?.code === 0 && top.stdout.replace(/\r?\n$/, "") === repo.root;
+  return top?.code === 0 ? top.stdout.replace(/\r?\n$/, "") : null;
+}
+
+/** Whether that agent's folder is this checkout's, not a repository of its own inside it. */
+export async function worksIn(repo, { address }, cwd = folderOf(address)) {
+  return await workingRoot(repo, cwd) === repo.root;
 }
 
 /**
@@ -180,11 +197,15 @@ export async function worksIn(repo, { address }, cwd = panes().find((p) => p.ter
  */
 export async function assign(repo, branch, name, task, { to, candidates, check, last, ifIdle } = {}) {
   if (!isDemo()) refuseLeftover(repo);
-  const first = agentOn(repo, branch);
+  const changed = "The agent on this branch isn't the one the button named. Nothing was sent. Look again, then send.";
+  const stillHere = ({ address, cwd }) => folderOf(address) === cwd && writersOn(repo, branch).some(a => a.address === address);
   let agent = null;
-  for (const a of first ? new Set([first, ...writersOn(repo, branch)]) : []) {
-    if (await worksIn(repo, a)) {
-      agent = a;
+  for (const candidate of candidates ?? candidatesFor(repo, branch)) {
+    if (!stillHere(candidate)) throw new Error(changed);
+    const root = await workingRoot(repo, candidate.cwd);
+    if (!root) throw new Error("Couldn't check the agent's folder. Nothing was sent.");
+    if (root === repo.root) {
+      agent = candidate;
       break;
     }
   }
@@ -192,10 +213,9 @@ export async function assign(repo, branch, name, task, { to, candidates, check, 
   // Looking took a moment, in which another branch can have been checked out.
   await check?.();
   await mustBeOn(repo, branch, "Nothing was sent.");
-  if ((candidates && agent && !candidates.includes(agent.address)) ||
-      (to !== undefined && [agent, agentOn(repo, branch)].some((a) => (a?.address ?? null) !== to))) {
-    throw new Error("The agent on this branch isn't the one the button named. Nothing was sent. Look again, then send.");
-  }
+  if (agent && !stillHere(agent)) throw new Error(changed);
+  if (candidates && !agent && writersOn(repo, branch).some(a => !candidates.some(c => c.address === a.address))) throw new Error(changed);
+  if (to !== undefined && [agent, agentOn(repo, branch)].some(a => (a?.address ?? null) !== to)) throw new Error(changed);
   checkMayStart(repo);
   last?.();
   if (agent) await send(agent.address, task, { ifIdle });

@@ -362,3 +362,17 @@ test("a comment from the simulation never starts anything once it's over", async
   await assert.rejects(assign({ root: demoRoot(), main: demoRoot(), on: null }, "main", "x", "y"), /simulation is over/);
   assert.deepEqual([app.sent, app.started], [[], []]);
 });
+
+test("queued diff comments stay with the agent selected at the press", async t => {
+  const { open, root } = setup(t);
+  app.agents.push({ address: "t2", status: "idle" });
+  app.panes.push({ terminal: "t2", cwd: root, branch: "main" });
+  app.focused = { terminal: "t2" };
+  const d = await open();
+  d.comment("+TWO", "Fix");
+  byId(d.draw(), "diffnotes-send").press({ ...d.cx, spawn() {} });
+  d.role.close();
+  app.focused = { terminal: "t1" };
+  await context().settle();
+  assert.deepEqual(app.sent.map(([id]) => id), ["t2"]);
+});

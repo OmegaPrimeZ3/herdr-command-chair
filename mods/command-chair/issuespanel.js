@@ -258,7 +258,7 @@ export class IssuesPanel extends RepoPanel {
             : textButton(t, "issue-start", "Start an agent", (_e, cx) =>
               this.act(cx, "Starting", (repo) => startAgent(source, repo, issue)), { primary: true, disabled: Boolean(this.busy || several.progress) }))
           .children(agent ? [textButton(t, "issue-send", "Send to selected agent", (_e, cx) =>
-            this.send(cx, "Sending", agent.address, (repo) => sendToAgent(agent, source, repo, issue)), { disabled: Boolean(this.busy) })] : [])
+            this.send(cx, "Sending", agent.address, (repo, last) => sendToAgent(agent, source, repo, issue, last), issue.key), { disabled: Boolean(this.busy) })] : [])
           .child(textButton(t, "issue-web", `Open in ${source.tracker.name}`, (_e, cx) => cx.open_url(issue.url)))
           .child(textButton(t, "issue-state", open ? "Close issue" : "Reopen issue", (_e, cx) =>
             this.change(cx, open ? "Closing" : "Reopening", (client) => client.setOpen(issue.id, !open)), { disabled: Boolean(this.busy) }))

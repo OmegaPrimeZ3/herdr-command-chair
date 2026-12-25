@@ -4,13 +4,12 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, run, spaces, theme } from "herdr";
-import { post } from "./outbox.js";
 import { isDemo } from "./demoswitch.js";
 import { elapsed } from "./fleet.js";
 import { agentOn } from "./handoff.js";
 import { MONO, checkbox, choiceRow, dot, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { menu } from "./launcher.js";
-import { changedPaths, readNow, reviewFor, reviewable, sendFindings, startReview, tabOf } from "./review.js";
+import { changedPaths, postFindings, readNow, reviewFor, reviewable, startReview, tabOf } from "./review.js";
 import { findingCount, isOld, reviewLine, suggest } from "./reviewmodel.js";
 import { reviewerAt } from "./reviewers.js";
 import { readStatus } from "./repo.js";
@@ -127,9 +126,7 @@ export class ReviewRole {
     this.error = null;
     const shown = this.read.now; // Before a reload can change it.
     cx.notify();
-    const { repo } = this;
-    const done = post({ owner: this, to, demo: review.demo, key: review.id,
-      work: () => sendFindings(repo, review, picked, shown, to) });
+    const done = postFindings(this, this.repo, review, picked, shown, to);
     cx.spawn(async (cx) => {
       const error = await done;
       if (this.closed) return;

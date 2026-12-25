@@ -3,6 +3,7 @@
 // the branch.
 
 import { checking, exec, readTextFile, setShared, shared, spaces } from "herdr";
+import { post } from "./outbox.js";
 import { isDemo } from "./demoswitch.js";
 import { assign, refuseInDemo } from "./handoff.js";
 import { enqueue, pendingLaunch } from "./launcher.js";
@@ -224,7 +225,23 @@ export const tabOf = (review) => reviewerAt(review.tab).tab;
 // ---- its findings
 
 // The pipeline can ask for the same findings while a manual send waits in hc.
-const sending = new Set();
+const sending = new Map();
+
+export function postFindings(owner, repo, review, picked, shown, to) {
+  const options = {};
+  return post({
+    owner, to, demo: review.demo, key: review.id,
+    work(last) {
+      options.last = last;
+      return sendFindings(repo, review, picked, shown, to, options);
+    },
+    onDone(_error, unknown) {
+      if (!unknown) return;
+      if (sending.get(review.id) === options) sending.delete(review.id);
+      update(review.id, { deliveryUnknown: true });
+    },
+  });
+}
 
 /**
  * Gives `picked` to the agent on the branch. `shown` is readNow() as the button was
@@ -243,12 +260,14 @@ export async function sendFindings(repo, review, picked, shown, to, more = {}) {
   const latest = reviewFor(repo);
   if (sending.has(review.id)) throw Object.assign(new Error("Already sending these findings."), { later: true });
   if (latest?.id !== review.id || latest.sent !== review.sent) throw new Error("The review changed. Look again before sending.");
-  sending.add(review.id);
+  if (more.ifIdle && latest.deliveryUnknown) throw new Error("Delivery unknown. Check the agent before sending these findings again.");
+  sending.set(review.id, more);
   try {
     await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { ...more, to, check });
-    update(review.id, { sent: Date.now(), sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
+    if (sending.get(review.id) !== more) return;
+    update(review.id, { sent: Date.now(), deliveryUnknown: false, sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
   } finally {
-    sending.delete(review.id);
+    if (sending.get(review.id) === more) sending.delete(review.id);
   }
 }
 

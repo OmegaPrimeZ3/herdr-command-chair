@@ -39,6 +39,8 @@ The map expanded, with `command-chair.expand`:
 - **You can close the box after pressing Send.** The map finishes messages, diff comments, review findings
   and requests from Git and Issues in order for each agent. If a send fails after you close the
   box, a notice says why. A successful send clears only the draft or comments you sent.
+  Reopen a message while it's sending to follow it. You can edit it again if it fails.
+  After 90 seconds without a result, a notice asks you to check the agent. Nothing retries by itself.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
   pull, push and merge, read any diff, send an agent comments on its lines, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent

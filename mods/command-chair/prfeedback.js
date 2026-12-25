@@ -139,7 +139,7 @@ export class PrFeedback {
   send(cx, { branch, pr, to }, ticked) {
     const of = (kind) => ticked.filter((one) => one.kind === kind).map((one) => one.item);
     const selected = this.ticked;
-    this.panel.send(cx, "Asking", to, async (repo) => {
+    this.panel.send(cx, "Asking", to, async (repo, last) => {
       const forge = forgeFor(repo);
       const now = await forge.branchPr(repo, branch);
       if (now?.state !== "OPEN" || feedbackKey(now) !== feedbackKey(pr)) {
@@ -147,8 +147,9 @@ export class PrFeedback {
         throw new Error(`The ${forge.noun} has changed since this was read. Nothing was sent. Look again, then send.`);
       }
       await mustBeOn(repo, branch, "Nothing was sent.");
-      await assign(repo, branch, `Fix ${forge.mark}${pr.number}`, feedbackTask(pr, forge, of("comment"), of("check")), { to });
+      await assign(repo, branch, `Fix ${forge.mark}${pr.number}`, feedbackTask(pr, forge, of("comment"), of("check")), { to, last });
+      last();
       for (const { key } of ticked) selected.delete(key);
-    });
+    }, [feedbackKey(pr), ticked.map(one => one.key)]);
   }
 }

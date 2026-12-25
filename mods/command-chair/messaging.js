@@ -47,8 +47,8 @@ export function deliver(bodies, send, post, keep) {
       if (refused) throw new Error(refused);
       return send(body.id);
     },
-    onDone(error) {
-      results[i] = { body, error };
+    onDone(error, unknown = false) {
+      results[i] = { body, error, unknown };
       if (--left === 0) keep(results);
     },
   }));
@@ -58,6 +58,7 @@ export function deliver(bodies, send, post, keep) {
 export const missed = (results) => results.filter((r) => r.error !== null);
 
 export function summary(results) {
+  if (results.some(r => r.unknown)) return "Check the agent before sending again.";
   return `${results.length - missed(results).length} of ${results.length} got it. Send again tries only the ones still ticked.`;
 }
 

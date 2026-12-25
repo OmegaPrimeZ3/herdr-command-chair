@@ -13,7 +13,7 @@ import { forecastBranch, forecastRow } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
 import { changedCount, switchable } from "./gitmodel.js";
 import { GitReader } from "./gitreader.js";
-import { agentOn, agentsOn, assign } from "./handoff.js";
+import { agentOn, assign, candidatesFor } from "./handoff.js";
 import { historyTab } from "./history.js";
 import { noteBranches } from "./known.js";
 import { art, countButton, counted, emptyNote, iconButton, notice, textButton } from "./kit.js";
@@ -224,8 +224,9 @@ export class GitPanel extends RepoPanel {
   /** Gives the job `task(repo)` describes to the agent on this branch, or to a new one. */
   askButton(t, id, s, name, task) {
     return textButton(t, id, agentOn(this.repo, s.branch) ? "Ask its agent to fix" : "Ask a new agent to fix", (_e, cx) => {
-      const candidates = agentsOn(this.repo, s.branch).map(a => a.address);
-      this.send(cx, "Asking", candidates, async (repo) => assign(repo, s.branch, name, await task(repo), { candidates }));
+      const candidates = candidatesFor(this.repo, s.branch);
+      this.send(cx, "Asking", candidates.map(a => a.address), async (repo, last) =>
+        assign(repo, s.branch, name, await task(repo), { candidates, last }), [id, s.branch, name]);
     }, { quiet: true, disabled: Boolean(this.busy) });
   }
 

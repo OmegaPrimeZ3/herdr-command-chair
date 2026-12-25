@@ -9,7 +9,7 @@ import { parseDiff } from "./difftext.js";
 import { diffKey, keepNote, readRows, refusal, spotOf, twins } from "./diffnotes.js";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
-import { agentOn, agentsOn } from "./handoff.js";
+import { agentOn, candidatesFor } from "./handoff.js";
 import { MONO, field, textButton } from "./kit.js";
 import { sendNotes } from "./notesend.js";
 import { checkoutKey, readDiff, readStatus } from "./repo.js";
@@ -174,10 +174,10 @@ export class NotesBar {
     const { repo, what, branch, shown: items } = this;
     this.sending = true;
     this.said = null;
-    const to = agentsOn(repo, branch).map(a => a.address);
+    const candidates = candidatesFor(repo, branch);
     const done = post({
-      owner: this, demo: this.demo, to, key: JSON.stringify(this.key),
-      work: () => sendNotes(repo, what, branch, items, to),
+      owner: this, demo: this.demo, to: candidates.map(a => a.address), key: JSON.stringify(this.key),
+      work: last => sendNotes(repo, what, branch, items, candidates, last),
       onDone: (error) => {
         if (!error) this.drop(items);
       },

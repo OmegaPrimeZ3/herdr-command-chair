@@ -1073,3 +1073,135 @@ test("a message retry goes only to the agent that missed it, even if closed duri
   await map.settle();
   assert.equal(shared("command-chair.draft"), null);
 });
+
+test("outbox recovery after a dropped map task gives one unknown notice and releases the agent", async t => {
+  folder(t);
+  const sent = [];
+  const done = [];
+  post({ to: "lost", work: () => sent.push("first"), onDone: error => done.push(error) });
+  let dropped;
+  runOutbox({ spawn: work => { dropped = work; } }, 1000);
+  post({ to: "lost", work: () => sent.push("second") });
+  const map = context();
+  runOutbox(map, 90999);
+  assert.deepEqual(sent, []);
+  runOutbox(map, 91000);
+  assert.deepEqual(sent, ["second"]);
+  await dropped();
+  await map.settle();
+  assert.deepEqual(sent, ["second"]);
+  assert.equal(app.notices.length, 1);
+  assert.match(app.notices[0].body, /don't know|unknown|couldn't tell/i);
+  assert.deepEqual(done, [app.notices[0].body]);
+});
+
+function askLater(t) {
+  const { root } = makeRepo(folder(t), "queued");
+  app.sent = [];
+  app.agents = ["a", "b"].map(address => ({ address, status: "idle" }));
+  app.panes = app.agents.map(a => ({ terminal: a.address, cwd: root, branch: "main" }));
+  app.focused = { terminal: "b" };
+  return () => {
+    const panel = new GitPanel();
+    panel.repo = { root, main: root, on: null };
+    panel.askButton({}, "git-ask-conflicts", { branch: "main" }, "Conflicts", () => "Fix")
+      .press({ notify() {}, spawn() {} });
+    new PanelFrame("git", "Git", panel).close();
+  };
+}
+
+test("outbox keeps the focused agent at press even after focus changes", async t => {
+  askLater(t)();
+  app.focused = { terminal: "a" };
+  await context().settle();
+  assert.deepEqual(app.sent, [["b", "Fix"]]);
+});
+
+test("outbox refuses when the chosen agent disappears", async t => {
+  askLater(t)();
+  app.agents.pop();
+  await context().settle();
+  assert.deepEqual(app.sent, []);
+  assert.match(app.notices[0].body, /Nothing was sent/);
+});
+
+test("outbox refuses the same request from a reopened Git panel", async t => {
+  const press = askLater(t);
+  press();
+  press();
+  const map = context();
+  await map.settle();
+  await map.settle();
+  assert.deepEqual(app.sent, [["b", "Fix"]]);
+});
+
+test("outbox locks a reopened message until its send finishes", async t => {
+  folder(t);
+  app.sent = [];
+  app.agents = [{ address: "m", status: "idle" }];
+  app.props = { terminal: "m", overlay: "o" };
+  const cx = context();
+  const box = new MessageRole();
+  box.init(cx);
+  box.text.type("Deploy", cx);
+  byId(box.render(), "message-send").press({ ...cx, spawn() {} });
+  box.close();
+  const reopened = new MessageRole();
+  reopened.init(cx);
+  const drawn = reopened.render();
+  await cx.settle();
+  assert.match(textOf(drawn), /Sending/);
+  assert.equal(byId(drawn, "message-text"), undefined);
+  assert.equal(reopened.text.value(), "");
+  assert.deepEqual(app.sent, [["m", "Deploy"]]);
+  reopened.close();
+  assert.equal(shared("command-chair.draft"), null);
+});
+
+test("an unknown message keeps its draft and never says the agent didn't get it", async t => {
+  folder(t);
+  app.agents = [{ address: "t7", status: "idle" }];
+  app.props = { terminal: "t7", overlay: "o" };
+  const box = new MessageRole();
+  const cx = context();
+  box.init(cx);
+  box.text.type("Check again", cx);
+  byId(box.render(), "message-send").press(cx);
+  const gone = { spawn() {} };
+  runOutbox(gone, 1000);
+  runOutbox(gone, 91000);
+  await cx.settle();
+  assert.equal(shared("command-chair.draft"), "Check again");
+  assert.equal(app.notices.length, 1);
+  assert.doesNotMatch(textOf(box.render()), /Didn't get it|0 of 1 got it/);
+  assert.match(textOf(box.render()), /Check the agent/);
+});
+
+test("outbox refuses when Git cannot verify the chosen agent's checkout", async t => {
+  askLater(t)();
+  app.before = line => {
+    if (!line.includes("--show-toplevel")) return;
+    app.before = null;
+    throw new Error("Cannot read this checkout");
+  };
+  await context().settle();
+  assert.deepEqual(app.sent, []);
+  assert.match(app.notices[0].body, /Nothing was sent/);
+});
+
+test("a queued message refuses an agent that exited before delivery", async t => {
+  folder(t);
+  app.sent = [];
+  app.agents = [{ address: "t9", status: "idle" }];
+  app.props = { terminal: "t9", overlay: "o" };
+  const box = new MessageRole();
+  const cx = context();
+  box.init(cx);
+  box.text.type("Check this", cx);
+  byId(box.render(), "message-send").press(cx);
+  app.agents = [];
+  await cx.settle();
+  assert.deepEqual(app.sent, []);
+  assert.match(textOf(box.render()), /no longer|exited/);
+  assert.equal(shared("command-chair.draft"), "Check this");
+});

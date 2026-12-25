@@ -446,3 +446,28 @@ test("leaving the simulation while its review is being readied starts nothing re
   setShared("command-chair.demo", null);
   assert.equal(await started, null);
 });
+
+test("an expired review send releases its lock and a late task cannot start an agent", async t => {
+  const r = await repository(t);
+  const { view } = await dialog(t, r, [finding]);
+  const review = reviewFor(r.repo);
+  const shown = view.read.now;
+  const tasks = [];
+  let resume;
+  const wait = new Promise(resolve => { resume = resolve; });
+  app.before = () => wait;
+  t.after(() => { app.before = null; });
+  byId(view.render(), "review-send").press({ notify() {}, spawn() {} });
+  view.close();
+  const map = { spawn: work => tasks.push(work()) };
+  runOutbox(map, 1000);
+  runOutbox(map, 91000);
+  app.before = null;
+  resume();
+  await Promise.all(tasks);
+  assert.equal(app.started.filter(([, args]) => args.name === "review findings").length, 0);
+  assert.equal(reviewFor(r.repo).sent, review.sent);
+  await assert.rejects(sendFindings(r.repo, review, review.findings, shown, null, { ifIdle: true }), /unknown|check the agent/i);
+  await sendFindings(r.repo, review, review.findings, shown, null);
+  assert.equal(app.started.filter(([, args]) => args.name === "review findings").length, 1);
+});
