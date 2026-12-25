@@ -1,7 +1,6 @@
 // How each worktree stands: what's uncommitted, what's on no remote, and
 // whether its branch has been merged.
 
-import { forgeFor } from "./forges/index.js";
 import { changedCount, parseStatus } from "./gitmodel.js";
 import { READ, git, trunkOf } from "./repo.js";
 import { hadCommits } from "./worktreemodel.js";
@@ -51,12 +50,9 @@ export async function readWorktrees(repo, trees, trunk) {
 }
 
 /**
- * Whether the branch's latest pull request was merged with everything committed here.
+ * Whether `pr` was merged with everything up to `head`: its last commit or one before that.
  * Squashing leaves none of the commits in the trunk, so only the forge knows.
  */
-export const mergedByPr = async (repo, { branch, head }) => wentIn(repo, await forgeFor(repo).branchPr(repo, branch), head);
-
-/** The same of a pull request already read: merged, with `head` its last commit or one before that. */
 export async function wentIn(repo, pr, head) {
   if (pr?.state !== "MERGED" || !pr.headRefOid) return false;
   // Fails too when the commit isn't known here. Then there's no telling, so it isn't merged.

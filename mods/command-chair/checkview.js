@@ -1,12 +1,12 @@
 // The check command, its controls in Git and the last screenfuls of output.
 import { div, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, openOverlay, props, theme } from "herdr";
+import { openOverlay, props, theme } from "herdr";
 import { active, checkLabel, fixTask, old } from "./checkmodel.js";
 import { CHECK_SETTINGS, agentCheck, checkFor, requestCheck, settingsFor, snapshot, stopCheck } from "./checks.js";
 import { isDemo } from "./demoswitch.js";
 import { agentOn, send } from "./handoff.js";
-import { MONO, art, checkbox, field, iconButton, lineButton, statusLine, textButton } from "./kit.js";
+import { MONO, art, checkbox, field, lineButton, statusLine, textButton, closeButton } from "./kit.js";
 import { runFor } from "./pipelineruns.js";
 import { readSetting, saveSetting } from "./reposettings.js";
 import { openSettings } from "./state.js";
@@ -135,7 +135,7 @@ export class ChecksRole {
       .child(h_flex().flex_none().h(40).px(12).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.foreground)
           .child([run.command, checkLabel(run), run.code != null && `Exit code ${run.code}`].filter(Boolean).join(" · ")))
-        .child(iconButton("checks-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))))
+        .child(closeButton("checks-close", overlay)))
       .child(v_flex().id("checks-lines").flex_1().min_h(0).overflow_y_scrollbar().px(14).font_family(MONO).text_size(12).text_color(t.foreground)
         .children((run.tail || "No output.").split("\n").map(line => div().flex_none().child(line || " "))));
   }

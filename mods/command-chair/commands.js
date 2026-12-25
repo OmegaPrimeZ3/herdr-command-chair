@@ -4,7 +4,7 @@
 import { notify } from "herdr";
 import { openSummary } from "./summary.js";
 import { waiting } from "./fleet.js";
-import { askMap, showView, toggleView } from "./stage.js";
+import { askMap, toggleView } from "./stage.js";
 import { currentFleet, focusedId, openFind, openKeys, openLaunch, openMessage, openReply, openSettings, splitEvenly, toggleDemo, toggleExpanded, toggleMotion, togglePanel } from "./state.js";
 
 export function runCommand(name) {

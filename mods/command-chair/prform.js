@@ -10,6 +10,7 @@ import { MessageFields } from "./messagefields.js";
 import { previewPr } from "./propose.js";
 import { checkoutKey } from "./repo.js";
 import { sourceFor } from "./trackers/index.js";
+import { plural } from "./words.js";
 
 export class PrForm {
   /** `onCreate(shown, message, cx)` opens the pull request, `shown` being previewPr()'s; `onCancel(cx)` closes the form. */
@@ -70,7 +71,7 @@ export class PrForm {
     if (this.error) return form.child(notice(t, this.error, "blocked"));
     if (!this.commits) return form.child(emptyNote("Reading what goes in…"));
     if (!this.commits.length) return form.child(emptyNote(`${branch} has no commits that ${trunk.name} lacks.`));
-    const count = this.commits.length === 1 ? "1 commit" : `${this.commits.length} commits`;
+    const count = plural(this.commits.length, "commit");
     const left = staged.length + unstaged.length ? ". Uncommitted changes stay out" : "";
     return form.child(v_flex().px(8).gap(8)
       .child(div().px(4).text_size(12).text_color(t.muted).child(count + left))

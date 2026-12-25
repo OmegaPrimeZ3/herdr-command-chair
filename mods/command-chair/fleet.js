@@ -115,7 +115,7 @@ export function buildFleet(agents, terminals, panes = []) {
   return ordered;
 }
 
-const URGENCY = ["blocked", "error", "done", "working", "idle", "unknown"];
+export const URGENCY = ["blocked", "error", "done", "working", "idle", "unknown"];
 
 /**
  * [{ space, crew }], who needs the person first: blocked, hit an error, finished, working, idle.

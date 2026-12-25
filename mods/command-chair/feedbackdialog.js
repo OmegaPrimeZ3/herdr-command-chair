@@ -3,10 +3,10 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, props, settings, theme } from "herdr";
+import { props, settings, theme } from "herdr";
 import { forgeFor } from "./forges/index.js";
 import { pagesOf } from "./feedbackmodel.js";
-import { emptyNote, iconButton, notice, textButton } from "./kit.js";
+import { emptyNote, notice, textButton, closeButton } from "./kit.js";
 
 export class FeedbackRole {
   init(cx) {
@@ -34,7 +34,7 @@ export class FeedbackRole {
         h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
           .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title))
           .children(item.url ? [textButton(t, "feedback-page", "Open its page", (_e, cx) => cx.open_url(item.url), { quiet: true })] : [])
-          .child(iconButton("feedback-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))),
+          .child(closeButton("feedback-close", overlay)),
       )
       .child(this.content(t));
   }

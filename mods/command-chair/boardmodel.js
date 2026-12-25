@@ -3,8 +3,9 @@
 
 import { issueKeyOf } from "./issuebranch.js";
 import { prState } from "./prmodel.js";
+import { plural } from "./words.js";
 
-export const COLUMNS = [
+const COLUMNS = [
   { id: "todo", title: "To do" },
   { id: "working", title: "Working" },
   { id: "needs", title: "Needs you" },
@@ -22,8 +23,7 @@ const hasWork = (tree) => tree.changed > 0 || tree.commits > 0;
 
 /** "+2 files, 1 commit", or "" for a worktree with nothing of its own. */
 export function factsText(tree) {
-  const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
-  return [tree?.changed > 0 && `+${many(tree.changed, "file")}`, tree?.commits > 0 && many(tree.commits, "commit")].filter(Boolean).join(", ");
+  return [tree?.changed > 0 && `+${plural(tree.changed, "file")}`, tree?.commits > 0 && plural(tree.commits, "commit")].filter(Boolean).join(", ");
 }
 
 /** "Fix the cart" from issue/9/fix-the-cart; any other branch, or folder, as it is. */

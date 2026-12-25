@@ -7,6 +7,7 @@ import { setShared, shared } from "herdr";
 import { MONO, choiceRow, field, textButton } from "./kit.js";
 import { VERDICTS, finishProblem, forgeKey, reviewOf, webUrl } from "./prreviewmodel.js";
 import { keepSending, phaseOf, sendingFor } from "./prsending.js";
+import { plural } from "./words.js";
 
 const SUMMARIES = "command-chair.prsummaries"; // By pull request, so closing the dialog loses nothing.
 const MAX_SUMMARIES = 20;
@@ -205,7 +206,7 @@ export class FinishReview {
       .children(this.phase() === "unknown" ? [this.unknown(t)] : [])
       .child(text(`This will be public on ${forge.name}, under your name.`, t.foreground))
       .children(truncated ? [text("The diff was too long to show in full. Read the rest on its page.", t.blocked)] : [])
-      .child(text(count ? `${count} comment${count === 1 ? "" : "s"} on lines` : "No comments on lines."))
+      .child(text(count ? `${plural(count, "comment")} on lines` : "No comments on lines."))
       .children(notes.shown.map((s) => this.comment(t, s)))
       // Locked while it's sent: what's typed then wouldn't be in it.
       .child(busy ? text(this.summary.value(), t.dim) : field(t, "pr-summary", Textarea.new(this.summary), 110))

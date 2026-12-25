@@ -10,6 +10,7 @@ import { readSides } from "./operation.js";
 import { checkoutKey, commit, push } from "./repo.js";
 import { stage, stageShown, unstage } from "./staging.js";
 import { openConflict } from "./state.js";
+import { plural } from "./words.js";
 
 const MAX_ROWS = 200;
 export const conflictsIn = (status) => status.unstaged.filter((f) => f.mark === "U");
@@ -74,7 +75,7 @@ export class ChangesTab {
       .child(h_flex().child(field(t, "git-message", Input.new(this.message))))
       .children(s.staged.length ? [h_flex().gap(6).justify_end()
         .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, { thenPush: true }), { disabled })] : [])
-        .child(textButton(t, "git-commit", s.staged.length === 1 ? "Commit 1 file" : `Commit ${s.staged.length} files`, (_e, cx) => this.commit(cx), { primary: true, disabled }))] : []);
+        .child(textButton(t, "git-commit", `Commit ${plural(s.staged.length, "file")}`, (_e, cx) => this.commit(cx), { primary: true, disabled }))] : []);
   }
 
   openConflict(path) {
