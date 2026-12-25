@@ -14,6 +14,7 @@ export const CHECK_SETTINGS = "command-chair.check-settings";
 const SESSION = Math.random().toString(36);
 const SHELL = 'exec "${SHELL:-/bin/sh}" -ilc "$1"';
 const LABEL = "command-chair.check=1";
+const ASLEEP_MS = 120000;
 const key = () => isDemo() ? "command-chair.demo-checks" : "command-chair.checks";
 const runs = () => shared(key()) ?? [];
 export const checkFor = (repo) => runs().find(r => r.root === repo.root && r.on == repo.on);
@@ -226,6 +227,10 @@ export class CheckWatcher {
     if (checking() || this.busy) return;
     this.busy = true;
     const demo = isDemo();
+    // Nothing is followed while the computer sleeps, and nothing runs then.
+    const gap = Date.now() - (this.polledAt ?? Date.now());
+    this.polledAt = Date.now();
+    if (!demo && gap > ASLEEP_MS) for (const r of runs()) if (r.result === "running") update(r, { away: (r.away ?? 0) + gap });
     try {
       if (demo) this.recovered = false;
       const running = runs().some(r => r.result === "running");
