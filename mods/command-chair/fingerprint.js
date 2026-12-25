@@ -14,6 +14,7 @@ git symbolic-ref --short -q HEAD || echo
 {
   git --no-optional-locks status --porcelain -z -uall
   git diff --cached --raw --no-abbrev --no-ext-diff
+  git diff --raw --no-abbrev --no-ext-diff
   git ls-files -z -mo --exclude-standard | {
     files=()
     while IFS= read -r -d '' file; do
@@ -29,7 +30,7 @@ git symbolic-ref --short -q HEAD || echo
     done
     if [ "\${#files[@]}" -gt 0 ]; then
       printf '%s\\0' "\${files[@]}" | xargs -0 sh -c 'find "$@" -prune -size -204800 -print0' sh | xargs -0 git hash-object --no-filters --
-      printf '%s\\0' "\${files[@]}" | xargs -0 sh -c 'find "$@" -prune -size +204799 -exec ls -lnd {} +' sh
+      printf '%s\\0' "\${files[@]}" | xargs -0 sh -c 'find "$@" -prune -size +204799 -exec sh -c '\\''stat -c "%n %s %y" "$@" 2>/dev/null || stat -f "%N %z %Fm" "$@"'\\'' sh {} +' sh
     fi
   }
 } | git hash-object --stdin`;

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, rmSync, symlinkSync, truncateSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -55,6 +55,16 @@ test("every changed file counts, however many or large", async (t) => {
   for (let i = 0; i < 101; i++) r.write(`f${String(i).padStart(3, "0")}`, "one\n");
   r.write("large", "a".repeat(2 ** 20));
   await moves(r, () => r.write("f100", "two\n"), () => r.write("large", "b".repeat(2 ** 20)));
+  const huge = join(r.root, "huge");
+  writeFileSync(huge, "");
+  truncateSync(huge, 100 * 2 ** 20); // Told by its time from this size on, to less than a second.
+  await moves(r, () => utimesSync(huge, 1700000000.1, 1700000000.1), () => utimesSync(huge, 1700000000.9, 1700000000.9));
+});
+
+test("becoming a program counts", async (t) => {
+  const r = repository(t);
+  r.write("a.txt", "two\n");
+  await moves(r, () => chmodSync(join(r.root, "a.txt"), 0o755));
 });
 
 test("a file that can't be read is an error, not left out", async (t) => {

@@ -197,10 +197,12 @@ export const tabOf = (review) => reviewerAt(review.tab).tab;
 export async function sendFindings(repo, review, picked, shown, to) {
   refuseInDemo();
   identify();
-  const now = await readNow(repo, review);
-  if (now.branch !== review.branch) throw new Error(`Another branch is checked out now, so nothing was sent. This review was of ${review.branch ?? "a detached commit"}.`);
-  if (now.tip !== shown.tip || now.print !== shown.print) throw new Error("The work has changed since you read this, so nothing was sent. Look again, then send.");
-  await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, now)), { to });
+  const check = async () => {
+    const now = await readNow(repo, review);
+    if (now.branch !== review.branch) throw new Error(`Another branch is checked out now, so nothing was sent. This review was of ${review.branch ?? "a detached commit"}.`);
+    if (now.tip !== shown.tip || now.print !== shown.print) throw new Error("The work has changed since you read this, so nothing was sent. Look again, then send.");
+  };
+  await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { to, check });
   update(review.id, { sent: Date.now() });
 }
 

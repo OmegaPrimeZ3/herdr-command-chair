@@ -139,9 +139,10 @@ async function worksIn(repo, { address }) {
 
 /**
  * Gives a job to that agent, or to a new one in a tab named `name`. With `to`, an
- * address or null for a new one, only if that's still who would get it.
+ * address or null for a new one, only if that's still who would get it. `check` throws
+ * if anything else has changed, and is asked last.
  */
-export async function assign(repo, branch, name, task, { to } = {}) {
+export async function assign(repo, branch, name, task, { to, check } = {}) {
   const first = agentOn(repo, branch);
   let agent = null;
   for (const a of first ? new Set([first, ...writersOn(repo, branch)]) : []) {
@@ -152,6 +153,7 @@ export async function assign(repo, branch, name, task, { to } = {}) {
   }
   const argv = agent ? null : await usualAgent(repo.on);
   // Looking took a moment, in which another branch can have been checked out.
+  await check?.();
   await mustBeOn(repo, branch, "Nothing was sent.");
   if (to !== undefined && [agent, agentOn(repo, branch)].some((a) => (a?.address ?? null) !== to)) {
     throw new Error("The agent on this branch isn't the one the button named. Nothing was sent. Look again, then send.");
