@@ -1,27 +1,48 @@
-// One diff in a dialog: a file's changes or a whole commit.
+// Diffs in a dialog: a file's changes, whose hunks can be staged one by one, or all of a commit's.
 
 import { div, uniform_list } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { VirtualListScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-base";
 import { closeOverlay, props, settings, theme } from "herdr";
-import { emptyNote, iconButton, notice } from "./kit.js";
+import { parseDiff } from "./difftext.js";
+import { MONO, emptyNote, fileLabel, iconButton, notice } from "./kit.js";
 import { readDiff } from "./repo.js";
+import { linesOf, movable, moveHunk } from "./stagehunk.js";
 
+// These limit what's drawn, never what's staged.
 const MAX_LINES = 5000;
 const MAX_CHARS = 400;
+const LINE_PX = 20;
+const SETTLE_MS = 500;
+
+/** Where a file starts. One past the limit is at the row that says so. */
+const rowOf = (file) => Math.min(file.at, MAX_LINES);
 
 export class DiffRole {
   init(cx) {
+    this.scroll = VirtualListScrollHandle.new();
+    this.top = 0; // The first line on screen.
+    this.bottom = 0;
+    this.run(cx, () => {});
+  }
+
+  /** Does `action`, then reads the diff, whether or not it worked. */
+  run(cx, action) {
     const { repo, what } = props();
+    this.busy = true;
     cx.spawn(async (cx) => {
-      try {
-        const lines = (await readDiff(repo, what)).replace(/\n$/, "").split("\n");
-        this.lines = lines.slice(0, MAX_LINES).map((l) => l.slice(0, MAX_CHARS).replaceAll("\t", "    "));
-        if (lines.length > MAX_LINES) this.lines.push(`… ${lines.length - MAX_LINES} more lines not shown`);
-      } catch (e) {
-        this.error = String(e?.message ?? e);
-      }
+      this.problem = await failure(action(repo, what));
+      this.error = await failure(readDiff(repo, what).then((text) => this.show(what, text)));
+      this.busy = false;
+      this.readAt = Date.now();
       cx.notify();
     });
+  }
+
+  show(what, text) {
+    this.lines = linesOf(text);
+    this.files = parseDiff(this.lines);
+    this.hunks = new Map(movable(what, this.files)?.hunks.map((h) => [h.at, h]));
+    this.picked = null; // The file last jumped to.
   }
 
   render() {
@@ -33,20 +54,88 @@ export class DiffRole {
           .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title))
           .child(iconButton("diff-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))),
       )
+      .children(this.problem ? [notice(t, this.problem, "blocked")] : [])
       .child(this.content(t));
   }
 
   content(t) {
     if (this.error) return notice(t, this.error, "blocked");
     if (!this.lines) return emptyNote("Reading…");
-    if (this.lines.length === 1 && !this.lines[0]) return emptyNote("No text changes.");
-    return div().flex_1().min_h(0).py(6).child(
-      uniform_list("diff-lines", this.lines.length, String, ({ start, end }) =>
-        this.lines.slice(start, end).map((line) => this.line(t, line))).size_full());
+    const { file, staged } = props().what;
+    if (!this.lines.length) return emptyNote(file ? `Nothing left to ${staged ? "unstage" : "stage"}.` : "No text changes.");
+    // The list of files comes second, on the left: by then the lines have said which are on screen.
+    return div().flex().flex_row_reverse().flex_1().min_h(0)
+      .child(div().flex_1().min_w(0).h_full().py(6).child(this.text(t, staged ? "Unstage hunk" : "Stage hunk")))
+      .children(this.files.length > 1 ? [this.fileList(t)] : []);
+  }
+
+  text(t, verb) {
+    const hidden = this.lines.length - MAX_LINES;
+    return v_virtual_list("diff-lines", Math.min(this.lines.length, MAX_LINES + 1), LINE_PX, String, ({ start, end }) => {
+      this.top = start;
+      this.bottom = end;
+      return this.lines.slice(start, end).map((line, i) => {
+        const at = start + i;
+        if (at === MAX_LINES) return this.line(t, `… ${hidden} more lines not shown`);
+        return this.hunks.has(at) ? this.hunkLine(t, line, verb) : this.line(t, line);
+      });
+    }).size_full().track_scroll(this.scroll).on_item_click((key, cx) => this.move(cx, this.hunks.get(Number(key))));
   }
 
   line(t, line) {
     const look = { "+": [t.done, "#5ff0b014"], "-": [t.blocked, "#ff547014"], "@": [t.accent, "#00000000"] }[line[0]] ?? [t.muted, "#00000000"];
-    return div().h(19).px(14).whitespace_nowrap().font_family(settings().font_family).text_size(12).text_color(look[0]).bg(look[1]).child(line || " ");
+    const shown = line.slice(0, MAX_CHARS).replaceAll("\t", "    ");
+    return div().h(LINE_PX).px(14).whitespace_nowrap().font_family(settings().font_family).text_size(12).text_color(look[0]).bg(look[1]).child(shown || " ");
+  }
+
+  /** A virtual list only takes clicks for a whole row, so the whole row is the button. */
+  hunkLine(t, line, verb) {
+    return h_flex().w_full().h(LINE_PX).pr(14).items_center().cursor_pointer().hover((el) => el.bg(t.hover))
+      .child(this.line(t, line).flex_1().min_w(0).truncate())
+      .child(div().flex_none().h(18).px(8).flex().items_center().rounded(4).border(1).border_color(t.input).text_size(11).text_color(this.busy ? t.dim : t.foreground).child(verb));
+  }
+
+  move(cx, hunk) {
+    // After one is moved the next takes its place, where a double click would move it too.
+    if (!hunk || this.busy || Date.now() - this.readAt < SETTLE_MS) return;
+    this.run(cx, (repo, what) => moveHunk(repo, what, hunk));
+    cx.notify();
+  }
+
+  fileList(t) {
+    return div().flex_none().w(220).h_full().py(6).border_r(1).border_color(t.border).child(
+      uniform_list("diff-files", this.files.length, String, ({ start, end }) => {
+        const current = this.fileInView();
+        return this.files.slice(start, end).map((file) => this.fileRow(t, file, file === current));
+      }).size_full().on_item_click((key, cx) => {
+        this.picked = this.files[Number(key)];
+        this.scroll.scroll_to_item(rowOf(this.picked));
+        cx.notify();
+      }));
+  }
+
+  /** The file at the top, or the one jumped to: one near the end can't reach the top. */
+  fileInView() {
+    const { picked, top, bottom } = this;
+    if (picked && rowOf(picked) >= top && rowOf(picked) < bottom) return picked;
+    return this.files.findLast((f) => f.at <= top);
+  }
+
+  fileRow(t, file, current) {
+    const count = (sign, n, color) => (n ? [div().flex_none().text_color(color).child(`${sign}${n}`)] : []);
+    return h_flex().w_full().h(26).px(10).gap(6).items_center().cursor_pointer().bg(current ? t.selected : "#00000000").hover((el) => el.bg(t.hover))
+      .children(fileLabel(t, file, 110))
+      .child(h_flex().flex_none().gap(4).text_size(11).font_family(MONO).text_color(t.dim)
+        .children(file.binary ? ["binary"] : [...count("+", file.added, t.done), ...count("−", file.removed, t.blocked)]));
+  }
+}
+
+/** What went wrong with `work`, or null. */
+async function failure(work) {
+  try {
+    await work;
+    return null;
+  } catch (e) {
+    return String(e?.message ?? e);
   }
 }

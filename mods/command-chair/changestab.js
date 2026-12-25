@@ -3,12 +3,11 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { conflictTask } from "./handofftext.js";
-import { MONO, art, counted, emptyNote, field, heading, iconButton, textButton } from "./kit.js";
+import { art, counted, emptyNote, field, fileLabel, heading, iconButton, textButton } from "./kit.js";
 import { abortMerge, finishMerge } from "./merge.js";
 import * as git from "./repo.js";
 
 const MAX_ROWS = 200;
-const MARK_COLOR = { A: "done", D: "blocked", U: "blocked" };
 export const conflictsIn = (status) => status.unstaged.filter((f) => f.mark === "U");
 
 export class ChangesTab {
@@ -108,12 +107,9 @@ export class ChangesTab {
 
   file(t, file, staged, move, verb) {
     const { panel } = this;
-    const cut = file.path.lastIndexOf("/") + 1;
     return h_flex().id(`git-${staged}-${file.path}`).flex_none().h(26).pl(12).pr(6).gap(8).items_center().cursor_pointer()
       .hover((el) => el.bg(t.hover)).on_click(() => panel.diff(file.path, { file, staged }))
-      .child(div().flex_none().w(10).text_size(11).font_family(MONO).text_color(t[MARK_COLOR[file.mark] ?? "working"]).child(file.mark))
-      .child(div().flex_none().max_w(170).truncate().text_size(12).text_color(t.foreground).child(file.path.slice(cut)))
-      .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(file.path.slice(0, cut)))
+      .children(fileLabel(t, file, 170))
       .child(iconButton(`git-move-${staged}-${file.path}`, art(staged ? "minus" : "plus"), verb, false, (_e, cx) => {
         cx.stop_propagation();
         panel.act(cx, verb, (repo) => move(repo, [file.path]));

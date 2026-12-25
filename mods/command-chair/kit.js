@@ -79,6 +79,18 @@ export function heading(t, text, ...aside) {
     .children(aside);
 }
 
+const MARK_COLOR = { A: "done", D: "blocked", U: "blocked" };
+
+/** A changed file in a row: its mark, its name up to `nameWidth`, then its folder. */
+export function fileLabel(t, { path, mark }, nameWidth) {
+  const cut = path.lastIndexOf("/") + 1;
+  return [
+    div().flex_none().w(10).text_size(11).font_family(MONO).text_color(t[MARK_COLOR[mark] ?? "working"]).child(mark),
+    div().flex_none().max_w(nameWidth).truncate().text_size(12).text_color(t.foreground).child(path.slice(cut)),
+    div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim).child(path.slice(0, cut)),
+  ];
+}
+
 /** The frame around a text input. */
 export function field(t, id, input, height = 28) {
   return div().id(id).flex_1().min_w(0).flex_shrink_0().h(height).min_h(height).px(8).py(height > 28 ? 6 : 0).flex().items_center().rounded(6)
