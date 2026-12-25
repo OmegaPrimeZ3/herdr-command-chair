@@ -30,16 +30,17 @@ export async function issueWorktrees(repo) {
 
 /**
  * This issue's worktree as { path, branch }, made if there is none. `copy` lists
- * files to bring over from the main checkout. A worktree just made is `fresh`.
+ * files to bring over from the main checkout, and `base()` resolves with what a
+ * new branch starts from. A worktree just made is `fresh`.
  */
-export async function worktreeFor(repo, issue, copy = []) {
+export async function worktreeFor(repo, issue, copy = [], base = () => freshBase(repo)) {
   const there = (await issueWorktrees(repo)).find((w) => w.key === issue.key);
   if (there) return there;
   const branch = branchFor(issue);
   const path = `${await worktreeRoot(repo)}/${repo.name}/${branch.replaceAll("/", "-")}`;
   // The branch outlives a removed worktree, and the work on it goes on.
   const kept = await inMain(repo, ["branch", "--list", branch]);
-  const how = kept.trim() ? [path, branch] : ["--no-track", "-b", branch, path, await freshBase(repo)];
+  const how = kept.trim() ? [path, branch] : ["--no-track", "-b", branch, path, await base()];
   await inMain(repo, ["worktree", "add", ...how], CHECKOUT_MS);
   try {
     await must("sh", ["-c", COPY, "copy", repo.main, path, ...copy], { on: repo.on, timeout: CHECKOUT_MS });
@@ -52,7 +53,7 @@ export async function worktreeFor(repo, issue, copy = []) {
 }
 
 /** The remote's default branch as it is now. Without a remote, the main checkout's commit. */
-async function freshBase(repo) {
+export async function freshBase(repo) {
   const remotes = (await inMain(repo, ["remote"])).split("\n");
   if (!remotes.includes("origin")) return "HEAD";
   const head = await inMain(repo, ["ls-remote", "--symref", "origin", "HEAD"], NETWORK_MS);

@@ -7,7 +7,7 @@ import { isDemo } from "./demoswitch.js";
 import { briefText, taskFor } from "./handofftext.js";
 import { hcError } from "./messaging.js";
 import { withSetup } from "./setupscript.js";
-import { newSpace, worktreeFor } from "./worktrees.js";
+import { newSpace, spaceAt, worktreeFor } from "./worktrees.js";
 import { setupFor } from "./worktreesetup.js";
 
 /** Trackers no command line reads get a copy of the issue in a file. */
@@ -51,26 +51,43 @@ export async function send(address, text) {
   if (r.code !== 0) throw new Error(hcError(r.stderr));
 }
 
-/** A new space on the issue's worktree, set up first if it's new, with an agent. */
-export async function startAgent(source, repo, issue) {
+/**
+ * An agent in a space on the issue's worktree, set up first if it's new. With
+ * `background` the person stays where they are. `base` is worktreeFor()'s.
+ */
+export async function startAgent(source, repo, issue, { background = false, base } = {}) {
   const agent = await usualAgent(repo.on);
   const { command, copy } = setupFor(repo);
-  const { path, branch, fresh } = await worktreeFor(repo, issue, copy);
+  const { path, branch, fresh } = await worktreeFor(repo, issue, copy, base);
   const task = await taskOf(source, repo, issue, branch);
-  newSpace(path, repo.on, { tab: `${issue.key} ${issue.title}`.slice(0, 40), argv: fresh && command ? withSetup(command, agent) : agent, task });
+  const name = `${issue.key} ${issue.title}`.slice(0, 40);
+  const first = { argv: fresh && command ? withSetup(command, agent) : agent, task, focus: !background };
+  const space = spaceAt(path, repo.on);
+  if (space) run("tab.new", { space: space.id, folder: path, name, ...first });
+  else newSpace(path, repo.on, { tab: name, ...first });
 }
 
 export async function sendToAgent(agent, source, repo, issue) {
   await send(agent.address, await taskOf(source, repo, issue));
 }
 
-/** The agent working on `branch` in this checkout: the selected one if it is, else the first. */
-export function agentOn(repo, branch) {
-  const here = agents().filter((a) => {
+/** The agents working on `branch` in this checkout. */
+function agentsOn(repo, branch) {
+  return agents().filter((a) => {
     const pane = panes().find((p) => p.terminal === a.address);
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     return machine === (repo.on ?? null) && pane?.branch === branch && `${pane.cwd}/`.startsWith(`${repo.root}/`);
   });
+}
+
+/** Those in the repository's issue `worktrees`, as [{ key, status }]. */
+export function issueAgents(repo, worktrees) {
+  return worktrees.flatMap(({ key, path, branch }) => agentsOn({ ...repo, root: path }, branch).map(({ status }) => ({ key, status })));
+}
+
+/** The one working on `branch` in this checkout: the selected one if it is, else the first. */
+export function agentOn(repo, branch) {
+  const here = agentsOn(repo, branch);
   return here.find((a) => a.address === focused()?.terminal) ?? here[0] ?? null;
 }
 
