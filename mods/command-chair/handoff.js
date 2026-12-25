@@ -153,12 +153,13 @@ export function agentsOn(repo, branch) {
   });
 }
 
-/** The helpers without a pane that were started in this checkout, such as with `hc run`. Only to show: agents() has none. */
-export function helpersIn(repo) {
-  const machine = (address) => (address.includes("/") ? address.split("/")[0] : null);
-  return terminals().filter((t) => t.parent && (t.state ?? "live") === "live" && t.cwd && machine(t.address) === (repo.on ?? null)
-    && `${t.cwd}/`.startsWith(`${repo.root}/`) && !panes().some((p) => p.terminal === t.address));
-}
+export const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
+
+/** The helpers without a pane whose folder is known, such as those of `hc run`. Only to show: agents() has none. */
+export const helpers = () => terminals().filter((t) => t.parent && (t.state ?? "live") === "live" && t.cwd && !panes().some((p) => p.terminal === t.address));
+
+/** Those started in this checkout. */
+export const helpersIn = (repo) => helpers().filter((t) => machineOf(t.address) === (repo.on ?? null) && `${t.cwd}/`.startsWith(`${repo.root}/`));
 
 /** Those who may be given work: a reviewer isn't the issue's agent. */
 export const writersOn = (repo, branch) => agentsOn(repo, branch).filter((a) => !isReviewer(a));

@@ -1301,3 +1301,38 @@ test("who didn't get a message to several is told once its box is closed", async
   assert.equal(app.notices.length, 1);
   assert.match(app.notices[0].title, /^Couldn't send to /);
 });
+
+test("helpers without a pane count too, one for each checkout and never for sharing it", async (t) => {
+  const dir = folder(t);
+  const main = makeRepo(dir, "b");
+  const trees = ["x", "y"].map((name) => join(dir, name));
+  trees.forEach((path, i) => main.git("worktree", "add", "-q", "-b", `h${i}`, path));
+  for (const path of trees) writeFileSync(join(path, "new.txt"), path);
+  app.agents = [{ address: "t1", status: "working" }];
+  app.panes = [{ pane: "p1", terminal: "t1", cwd: dir }]; // The lead isn't in the repository.
+  const helper = (address, cwd, more) => ({ address, parent: "t1", status: "working", state: "live", cwd, ...more });
+  app.terminals = [helper("h1", trees[0]), helper("h2", trees[0]), helper("h3", trees[1]), helper("h4", trees[1], { state: "finished" })];
+  t.after(() => { app.terminals = []; });
+  await readCollisions();
+  assert.deepEqual(collisions(), [{ a: "h1", b: "h3", files: ["new.txt"] }]);
+
+  // A reviewer beside the first isn't warned of as well.
+  setShared("command-chair.reviewers", [{ name: "review: x", tab: "r", terminal: "t2" }]);
+  app.agents.push({ address: "t2", tab: "r", tab_name: "review: x", status: "working" });
+  app.panes.push({ pane: "p2", terminal: "t2", cwd: trees[0] });
+  await readCollisions();
+  assert.deepEqual(collisions(), [{ a: "h1", b: "h3", files: ["new.txt"] }]);
+
+  // The simulation reads none of it, and folders outside a repository are looked up once a round.
+  setShared("command-chair.demo", 0);
+  app.ran = [];
+  await readCollisions();
+  assert.deepEqual(app.ran, []);
+  for (const key of ["command-chair.demo", "command-chair.reviewers"]) setShared(key, null);
+  app.terminals = Array.from({ length: 10 }, (_, i) => helper(`o${i}`, dir));
+  app.ran = [];
+  await readCollisions();
+  assert.ok(app.ran.length <= 3, `${app.ran.length} programs`);
+  assert.deepEqual(collisions(), []);
+  app.terminals = [];
+});

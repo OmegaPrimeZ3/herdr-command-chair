@@ -6,6 +6,7 @@ import { agents, panes, setShared, shared } from "herdr";
 import { demoCollisions } from "./demo.js";
 import { demoStep, isDemo } from "./demoswitch.js";
 import { collide } from "./fleet.js";
+import { helpers, machineOf } from "./handoff.js";
 import { isReviewer } from "./reviewers.js";
 import { BRANCH_FORMAT, TRUNK_REFS, pickTrunk } from "./gitmodel.js";
 import { READ, checkoutKey, findRepo, git, readStatus } from "./repo.js";
@@ -62,14 +63,26 @@ async function readSome(repos) {
 }
 
 export async function readCollisions() {
+  if (isDemo()) return; // It has its own.
   const found = [];
-  if (agents().length > 1) {
-    const at = new Map(panes().map((p) => [p.terminal, p.cwd]));
-    for (const a of agents()) {
-      const cwd = at.get(a.address);
-      const on = a.address.includes("/") ? a.address.split("/")[0] : null;
-      const repo = cwd && await repoAt(on, cwd).catch(() => null);
-      if (repo) found.push({ id: a.address, live: ["working", "blocked"].includes(a.status) && !isReviewer(a), project: JSON.stringify([on, repo.main]), repo });
+  const at = new Map(panes().map((p) => [p.terminal, p.cwd]));
+  const everyone = [
+    // A reviewer changes nothing: whoever it reviews stands for the branch.
+    ...agents().filter((a) => !isReviewer(a)).map((a) => ({ id: a.address, cwd: at.get(a.address), live: ["working", "blocked"].includes(a.status) })),
+    ...helpers().map((t) => ({ id: t.address, cwd: t.cwd, helper: true })),
+  ];
+  if (everyone.length > 1) {
+    const asked = new Map(); // Several often share a folder.
+    for (const { id, cwd, live = false, helper } of everyone) {
+      const on = machineOf(id);
+      const folder = JSON.stringify([on, cwd]);
+      if (!asked.has(folder)) asked.set(folder, cwd ? await repoAt(on, cwd).catch(() => null) : null);
+      const repo = asked.get(folder);
+      if (!repo) continue;
+      const project = JSON.stringify([on, repo.main]);
+      // Helpers of one checkout work there together, so only the first of them stands for its changes.
+      if (helper && found.some((f) => f.project === project && f.repo.root === repo.root)) continue;
+      found.push({ id, live, project, repo });
     }
   }
   const roots = new Map();
