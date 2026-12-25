@@ -282,4 +282,12 @@ test("a renamed issue goes on with the branch it has, here or on the remote", as
   me("commit", "-q", "--allow-empty", "-m", "Later");
   me("push", "-q");
   assert.match((await worktreeFor(repo, { key: "#9", title: "Something new" })).branch, /^issue\/9\/something-new$/);
+
+  // Merged on the remote, which this clone hasn't heard of.
+  me("switch", "-qc", "issue/10/theirs");
+  save("ten");
+  me("push", "-q", "origin", "issue/10/theirs:main");
+  me("switch", "-q", "main");
+  me("update-ref", "refs/remotes/origin/main", "main");
+  assert.equal((await worktreeFor(repo, { key: "#10", title: "Other" })).branch, "issue/10/other");
 });
