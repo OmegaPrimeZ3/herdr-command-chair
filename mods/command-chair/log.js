@@ -4,6 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
+import { AwayCard } from "./awaycard.js";
 import { isFolded, toggleFold } from "./folding.js";
 import { MONO, dot, emptyNote, panel } from "./kit.js";
 import { byAgent } from "./logbook.js";
@@ -23,18 +24,25 @@ function clock(at) {
 }
 
 export class LogRole {
-  init() {
+  init(cx) {
     this.opened = new Set();
+    this.away = new AwayCard();
+    this.away.init(cx);
   }
 
   render() {
     const t = theme();
     const groups = byAgent(logEntries());
-    const fleet = new Map(currentFleet().map((b) => [b.id, b]));
-    return panel("Log", "", groups.length
+    const bodies = currentFleet();
+    const fleet = new Map(bodies.map((b) => [b.id, b]));
+    const lines = this.away.lines(bodies);
+    const folded = isFolded("log");
+    const rows = groups.length
       ? v_flex().id("command-chair-log").flex_1().min_h(0).overflow_y_scrollbar().py(6)
         .children(groups.flatMap((g) => [this.agent(t, g, fleet.get(g.latest.id)), ...(this.opened.has(g.latest.id) ? g.earlier.map((e) => this.earlier(t, e)) : [])]))
-      : emptyNote("Launches, finishes and calls for help show up here."), { folded: isFolded("log"), toggle: () => toggleFold("log") });
+      : emptyNote("Launches, finishes and calls for help show up here.");
+    return panel("Log", folded ? this.away.badge(t, lines) : "", v_flex().flex_1().min_h(0).children(this.away.card(t, lines, bodies)).child(rows),
+      { folded, toggle: () => toggleFold("log") });
   }
 
   agent(t, { latest: e, earlier }, body) {
