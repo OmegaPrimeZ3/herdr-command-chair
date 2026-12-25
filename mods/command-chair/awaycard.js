@@ -7,12 +7,13 @@ import { setShared, shared, window as win } from "herdr";
 import { HERE, canOpen, cut, isOver, linesFor, look } from "./away.js";
 import { isDemo } from "./demoswitch.js";
 import { countByStatus } from "./fleet.js";
-import { MONO, counted, dot, textButton } from "./kit.js";
+import { MONO, counted, stateMark, textButton } from "./kit.js";
 import { currentFleet, logEntries, openBody, openReply } from "./state.js";
 
 const WATCH_MS = 1000;
 const AWAY = "command-chair.away"; // Kept, so an app restart in between doesn't lose it.
 const TITLE = "While you were away";
+const MARK = { blocked: "blocked", error: "error", finish: "done", leave: "idle" };
 const COLOR = { blocked: "blocked", error: "blocked", finish: "done", leave: "dim" };
 
 const away = () => shared(AWAY) ?? HERE;
@@ -66,7 +67,7 @@ export class AwayCard {
 
   line(t, line) {
     const row = h_flex().id(`command-chair-away-${line.id}`).flex_none().tooltip(`${line.name}: ${line.text}`).h(22).pl(12).pr(12).gap(9).items_center().text_size(12)
-      .child(dot(t[COLOR[line.kind]]))
+      .child(stateMark(t, MARK[line.kind], { color: t[COLOR[line.kind]] }))
       .children(line.issue ? [div().flex_none().text_size(11).font_family(MONO).text_color(t.accent).child(line.issue)] : [])
       .child(div().flex_1().min_w(0).truncate().text_color(line.body ? t.foreground : t.muted).child(line.name))
       .child(div().flex_none().text_size(11).text_color(["blocked", "error"].includes(line.kind) ? t.blocked : t.muted).child(line.text));

@@ -205,6 +205,18 @@ test("the card says why it can't read a pull request, until it can", async (t) =
   assert.equal(card.pr, null);
 });
 
+test("under the pointer, the card's toggles get a fill and their text stays solid", () => {
+  const card = new PullRequest({});
+  Object.assign(card, { pr: { number: 1, title: "A title", state: "OPEN", url: "u" } });
+  const drawn = card.header({ hover: "fill" }, { remote: { host: "github.com" } });
+  for (const id of ["git-pr-toggle", "git-pr-state"]) {
+    const styled = [];
+    const style = new Proxy({}, { get: (_, name) => (value) => (styled.push([name, value]), style) });
+    byId(drawn, id).hovered(style);
+    assert.deepEqual(styled, [["bg", "fill"]], id);
+  }
+});
+
 for (const place of ["proj/.bare", "proj.git", "proj/.git"]) {
   test(`every worktree of a bare repository at ${place} is one repository`, async (t) => {
     const { dir, own } = setup(t);

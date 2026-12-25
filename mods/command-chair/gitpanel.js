@@ -3,26 +3,33 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { openOverlay, theme } from "herdr";
+import { theme } from "herdr";
 import { readAvatars } from "./avatars.js";
 import { BranchPicker } from "./branchpicker.js";
 import { ChangesTab, conflictsIn } from "./changestab.js";
 import { checkRows } from "./checkview.js";
+import { Forecast } from "./forecast.js";
+import { forecastBranch, forecastRow } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
 import { changedCount, switchable } from "./gitmodel.js";
 import { GitReader } from "./gitreader.js";
 import { agentOn, assign } from "./handoff.js";
 import { historyTab } from "./history.js";
+import { noteBranches } from "./known.js";
 import { art, countButton, counted, emptyNote, iconButton, notice, textButton } from "./kit.js";
 import { merge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
+import { pipelineRows } from "./pipelineview.js";
 import { PrForm } from "./prform.js";
 import { createPr } from "./propose.js";
 import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
+import { openReview, reviewRow } from "./reviewview.js";
 import { stash } from "./stash.js";
+import { openDiff } from "./state.js";
 import { StashTab } from "./stashtab.js";
+import { WaitingList } from "./waitinglist.js";
 import { WorktreeOverview } from "./worktreeoverview.js";
 
 const READ_MS = 4000;
@@ -68,6 +75,7 @@ export class GitPanel extends RepoPanel {
       onCancel: cancel,
     });
     this.overview = new WorktreeOverview(this, cancel);
+    this.waiting = new WaitingList({ onBack: cancel });
     this.tab = "changes";
     super.init(cx);
   }
@@ -75,6 +83,7 @@ export class GitPanel extends RepoPanel {
   show(repo) {
     this.changes.show(repo);
     super.show(repo);
+    this.forecast = new Forecast();
     this.status = null;
     this.merging = null;
     this.operation = null; // A rebase, cherry-pick or revert under way, from readSides().
@@ -95,7 +104,9 @@ export class GitPanel extends RepoPanel {
     const { reader } = this;
     this.refresh(cx, READ_MS, (repo) => reader.read(repo, this.opened === "worktrees"));
     if (this.opened === "worktrees") this.overview.tick(cx);
+    forecastBranch(cx, this);
     this.pullRequest.tick(cx, this.repo, this.status);
+    this.waiting.tick(cx, this.repo);
     if (this.status) readAvatars(cx, this.repo, this.status.log);
   }
 
@@ -121,7 +132,7 @@ export class GitPanel extends RepoPanel {
     else this.act(cx, "Pulling", git.pull);
   }
 
-  /** Opens "branches", "merge", "pr", "worktrees" or "more", or closes it. `from` is a branch to merge right away. */
+  /** Opens "branches", "merge", "pr", "worktrees", "waiting" or "more", or closes it. `from` is a branch to merge right away. */
   open(cx, what, from) {
     if (this.opened === what && !from) {
       this.close();
@@ -129,7 +140,7 @@ export class GitPanel extends RepoPanel {
       return;
     }
     const { repo, status } = this;
-    if (["pr", "worktrees", "more"].includes(what)) {
+    if (["pr", "worktrees", "waiting", "more"].includes(what)) {
       this.opened = what;
       if (what === "pr") this.prForm.show(cx, repo, status);
       if (what === "worktrees") this.overview.open(cx);
@@ -139,6 +150,7 @@ export class GitPanel extends RepoPanel {
     cx.spawn(async (cx) => {
       const branches = await git.readBranches(repo).catch(() => []);
       if (repo !== this.repo) return;
+      if (branches.length) noteBranches(repo, branches);
       this.opened = what;
       this.changes.abandoning = false;
       if (what === "branches") this.picker.show(switchable(branches), status.branch);
@@ -162,10 +174,7 @@ export class GitPanel extends RepoPanel {
   }
 
   diff(title, what) {
-    openOverlay({
-      mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8,
-      props: { role: "diff", title, repo: this.repo, what },
-    });
+    openDiff(this.repo, title, what);
   }
 
   render() {
@@ -175,8 +184,11 @@ export class GitPanel extends RepoPanel {
     const problem = this.error ?? this.readError;
     return v_flex().flex_1().min_h(0)
       .child(this.branchRow(t, s))
+      .children(forecastRow(t, this, s))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(checkRows(t, this, s))
+      .children(pipelineRows(t, this.repo))
+      .children(reviewRow(t, this.repo, s.head))
       .children(this.opened === "branches" ? [this.picker.render(t)] : [])
       .children(this.opened === "more" && !this.merging ? [this.menu(t, s)] : [])
       .children(this.pullRequest.render(t, this.repo, s))
@@ -187,6 +199,7 @@ export class GitPanel extends RepoPanel {
     if (this.opened === "merge" && !this.merging) return [this.mergeForm.render(t, this.busy)];
     if (this.opened === "pr") return [this.prForm.render(t, this.busy)];
     if (this.opened === "worktrees") return [this.overview.render(t)];
+    if (this.opened === "waiting") return [this.waiting.render(t, this.repo)];
     return this.tabbed(t, s);
   }
 
@@ -250,6 +263,10 @@ export class GitPanel extends RepoPanel {
       .children(s.branch && s.hasHead ? [item("merge", `Merge a branch into ${s.branch}…`, (cx) => this.open(cx, "merge"))] : [])
       .children(s.trunk && s.hasHead && s.branch !== s.trunk.name
         ? [item("review", `Review what's new since ${s.trunk.name}`, () => this.diff(`${s.branch ?? "This commit"}, since ${s.trunk.name}`, { since: s.trunk.ref }))]
+        : [])
+      .children(s.hasHead ? [item("reviewed", "Have it reviewed…", () => openReview(this.repo, true))] : [])
+      .children(this.waiting.offered(this.repo)
+        ? [item("waiting", counted(t, "Waiting for your review", this.waiting.count(this.repo)), (cx) => this.open(cx, "waiting"))]
         : [])
       .children(this.pullRequest.canCreate(s) ? [item("pr", `Create a ${forgeFor(this.repo).noun}…`, (cx) => this.open(cx, "pr"))] : [])
       .child(item("worktrees", counted(t, "Worktrees", this.worktrees.length), (cx) => this.open(cx, "worktrees")))

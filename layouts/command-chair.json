@@ -23,7 +23,7 @@
     "foreground": "#e6eeff",
     "terminal_foreground": "#dbe5f7",
     "muted": "#9fb0cf",
-    "dim": "#6f81a3",
+    "dim": "#8091b3",
     "accent": "#4cc9ff",
     "solid": "#4cc9ff",
     "solid_foreground": "#04121f",
@@ -173,6 +173,28 @@
                         "mod": "command-chair",
                         "props": {
                           "role": "board"
+                        }
+                      }
+                    },
+                    {
+                      "id": "timeline",
+                      "type": "block",
+                      "background": "canvas",
+                      "content": {
+                        "mod": "command-chair",
+                        "props": {
+                          "role": "timeline"
+                        }
+                      }
+                    },
+                    {
+                      "id": "wall",
+                      "type": "block",
+                      "background": "canvas",
+                      "content": {
+                        "mod": "command-chair",
+                        "props": {
+                          "role": "wall"
                         }
                       }
                     }

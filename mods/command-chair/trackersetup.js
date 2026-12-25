@@ -9,9 +9,7 @@ import { askForToken, readToken } from "./trackers/secrets.js";
 const TOKEN_MS = 4000;
 
 export class TrackerSetup {
-  /** `onSaved(cx)` runs once the settings are saved or reset. */
-  constructor(onSaved) {
-    this.onSaved = onSaved;
+  constructor() {
     this.asking = false; // Whether the Keychain is being asked for a token.
     this.inputs = new Map(TRACKERS.map((tracker) => [tracker, tracker.fields.map(({ key, placeholder }) => {
       const input = InputState.new({ placeholder });
@@ -29,6 +27,31 @@ export class TrackerSetup {
       const draft = draftFor(repo, tracker);
       for (const { key, input } of inputs) input.set_value(draft[key] ?? "");
     }
+    this.saved = false;
+    this.stored = { tracker: this.tracker, values: this.values() };
+  }
+
+  /** What each tracker's fields hold, by its id. */
+  values() {
+    return Object.fromEntries([...this.inputs].map(([tracker, inputs]) =>
+      [tracker.id, inputs.map(({ input }) => input.value())]));
+  }
+
+  draft() {
+    if (this.simulated) return null;
+    const values = this.values();
+    const same = this.tracker === this.stored.tracker && JSON.stringify(values) === JSON.stringify(this.stored.values);
+    return same ? null : { tracker: this.tracker.id, values };
+  }
+
+  restore({ tracker, values }) {
+    this.choose(TRACKERS.find(({ id }) => id === tracker));
+    for (const [each, inputs] of this.inputs) inputs.forEach(({ input }, i) => input.set_value(values[each.id][i]));
+  }
+
+  /** The simulation's tracker isn't one to choose, and asks no Keychain. */
+  get simulated() {
+    return Boolean(this.source) && !TRACKERS.includes(this.source.tracker);
   }
 
   choose(tracker) {
@@ -54,6 +77,7 @@ export class TrackerSetup {
 
   /** Notices a token saved in the terminal. */
   tick(cx) {
+    if (this.simulated) return;
     const account = this.token()?.account;
     if (!account || this.asking) return;
     if (this.asked?.account === account && Date.now() - this.asked.at < TOKEN_MS) return;
@@ -77,14 +101,30 @@ export class TrackerSetup {
       cx.notify();
       return;
     }
-    this.onSaved(cx);
+    this.reshow(cx);
+  }
+
+  /** Reads back what was just saved, and says so. What's typed for other trackers stays. */
+  reshow(cx) {
+    const saved = this.tracker;
+    const before = this.stored.values;
+    const typed = this.values();
+    this.show(this.repo);
+    for (const [tracker, inputs] of this.inputs) {
+      const { id } = tracker;
+      if (tracker === saved || JSON.stringify(typed[id]) === JSON.stringify(before[id])) continue;
+      inputs.forEach(({ input }, i) => input.set_value(typed[id][i]));
+    }
+    this.saved = true;
+    this.tick(cx);
+    cx.notify();
   }
 
   render(t) {
-    return v_flex().px(12).pb(12).gap(12)
-      .child(v_flex().gap(4)
-        .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Issue tracker"))
-        .child(div().text_size(12).text_color(t.dim).child(`Where ${this.repo.name} keeps its issues.`)))
+    const box = v_flex().flex_none().px(12).pb(12).gap(12);
+    if (this.simulated) return box.child(div().text_size(12).text_color(t.dim).child("The simulation has its own tracker. No tracker or token is read or saved here."));
+    return box
+      .child(div().text_size(12).text_color(t.dim).child(`Where ${this.repo.name} keeps its issues.`))
       .child(h_flex().flex_wrap().gap(4).children(TRACKERS.map((tracker) =>
         textButton(t, `tracker-${tracker.id}`, tracker.name, (_e, cx) => {
           this.choose(tracker);
@@ -96,10 +136,11 @@ export class TrackerSetup {
         .child(h_flex().child(field(t, `tracker-${this.tracker.id}-${f.key}`, Input.new(this.inputs.get(this.tracker)[i].input))))))
       .children(this.tokenRow(t))
       .children(this.error ? [notice(t, this.error, "blocked")] : [])
-      .child(h_flex().gap(6).justify_end()
+      .child(h_flex().gap(6).justify_end().items_center()
+        .children(this.saved && !this.draft() ? [div().text_size(12).text_color(t.dim).child("Saved.")] : [])
         .children(this.source?.chosen ? [textButton(t, "tracker-reset", "Follow the remote", (_e, cx) => {
           saveSource(this.repo, null);
-          this.onSaved(cx);
+          this.reshow(cx);
         })] : [])
         .child(textButton(t, "tracker-save", "Save", (_e, cx) => this.save(cx), { primary: true })));
   }

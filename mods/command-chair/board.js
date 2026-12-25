@@ -6,21 +6,25 @@ import { h_flex, v_flex } from "gpui-base";
 import { checking, nextCommand, openOverlay, theme } from "herdr";
 import { cards, factsText } from "./boardmodel.js";
 import { readBoardTrees } from "./boardread.js";
-import { runCommand } from "./commands.js";
+import { runAwayFromMap } from "./commands.js";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
+import { Forecast } from "./forecast.js";
+import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
-import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
-import { askForIssue } from "./issuefocus.js";
-import { HEADER_PX, MONO, STATUS_LABEL, dot, emptyNote, notice, statusColor, textButton } from "./kit.js";
+import { issueAgents, openIssue, startAgent, startedOn, writersOn } from "./handoff.js";
+import { noteIssues } from "./known.js";
+import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
+import { runFor } from "./pipelineruns.js";
+import { cardRun, carryNote } from "./pipelineview.js";
 import { PrLookup } from "./prlookup.js";
 import { repoKey } from "./repo.js";
 import { RepoFinder } from "./repofinder.js";
-import { askMap, boardShown, toggleBoard } from "./stage.js";
-import { currentFleet, goToSpace, openBody, openReply, panelShows, togglePanel } from "./state.js";
+import { boardShown } from "./stage.js";
+import { currentFleet, openBody, openReply, openSettings, openWorktree, showIssue } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
-import { issueWorktrees, newSpace, removeWorktree, spaceAt } from "./worktrees.js";
+import { issueWorktrees, removeWorktree } from "./worktrees.js";
 
 const WATCH_MS = 1000;
 const ISSUES_MS = 60000;
@@ -41,7 +45,7 @@ export class BoardRole extends RepoPanel {
     if (checking()) return;
     cx.spawn(async (cx) => {
       for (;;) {
-        this.command(await nextCommand());
+        runAwayFromMap(await nextCommand(), "board");
         cx.notify();
       }
     });
@@ -60,6 +64,7 @@ export class BoardRole extends RepoPanel {
       return;
     }
     super.show(repo);
+    this.forecast = new Forecast();
     this.trees = null;
     this.trunk = null;
     this.prs = new PrLookup();
@@ -98,17 +103,16 @@ export class BoardRole extends RepoPanel {
       listed.restart();
       listed.issues = null;
     }
-    if (source) listed.refresh(cx, ISSUES_MS, async () => ({ issues: await (await clientFor(source)).list(false, "") }));
+    if (source) {
+      listed.refresh(cx, ISSUES_MS, async () => {
+        const issues = await (await clientFor(source)).list(false, "");
+        noteIssues(repo, source, issues);
+        return { issues };
+      });
+    }
     this.refresh(cx, TREES_MS, readBoardTrees);
     this.prs.ask(cx, repo, this.trees ?? []);
-  }
-
-  command(name) {
-    if (name === "fit") askMap(name);
-    else if (name === "keys") {
-      toggleBoard();
-      askMap(name);
-    } else runCommand(name);
+    forecastTrees(cx, this, true);
   }
 
   // ---- what's on it
@@ -117,7 +121,7 @@ export class BoardRole extends RepoPanel {
   agents() {
     const fleet = currentFleet();
     if (isDemo()) return fleet.filter((b) => b.issue).map((b) => ({ ...b, key: b.issue }));
-    return this.trees.flatMap((tree) => agentsOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
+    return this.trees.flatMap((tree) => writersOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
       const body = fleet.find((b) => b.id === address);
       return body ? [{ ...body, tree: tree.path }] : [];
     }));
@@ -131,7 +135,8 @@ export class BoardRole extends RepoPanel {
       const { pr, merged } = this.prs.get(tree);
       return pr ? [[tree.path, { pr, landed: merged }]] : [];
     }));
-    return cards(issues ?? [], this.trees, this.agents(), prs, startedOn(this.repo));
+    const runOf = (key, tree) => runFor({ root: tree?.path, key });
+    return cards(issues ?? [], this.trees, this.agents(), prs, startedOn(this.repo), runOf);
   }
 
   // ---- what a card leads to
@@ -161,9 +166,7 @@ export class BoardRole extends RepoPanel {
   }
 
   openSpace({ path }) {
-    const space = spaceAt(path, this.repo.on);
-    if (space) goToSpace(space);
-    else newSpace(path, this.repo.on);
+    openWorktree(path, this.repo.on);
   }
 
   start(cx, { id, key }) {
@@ -186,11 +189,6 @@ export class BoardRole extends RepoPanel {
     });
   }
 
-  showIssue(issue) {
-    askForIssue(this.repo, issue.id);
-    if (!panelShows("issues")) togglePanel("issues");
-  }
-
   // ---- drawing
 
   render() {
@@ -204,7 +202,8 @@ export class BoardRole extends RepoPanel {
       .child(this.header(t))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(this.prs.problem ? [notice(t, `Can't read ${forgeFor(this.repo)?.noun ?? "pull request"}s. ${this.prs.problem}`)] : [])
-      .children(this.source ? [] : [notice(t, "No tracker is set up. Open Issues to choose one.")])
+      .children(this.source ? [] : [notice(t, "No tracker is set up."), h_flex().flex_none().px(8).pb(6)
+        .child(textButton(t, "board-set-up", "Set up a tracker", () => openSettings("tracker", this.repo)))])
       .child(columns
         ? div().id("board-columns").flex().flex_row().flex_1().min_h(0).gap(8).px(8).pb(8).overflow_x_scrollbar()
           .children(columns.map((column) => this.column(t, column)))
@@ -224,15 +223,17 @@ export class BoardRole extends RepoPanel {
   column(t, { id, title, cards: all }) {
     const color = t[COLORS[id]];
     const more = all.length - MOST_CARDS;
-    return v_flex().flex_1().min_w(COLUMN_PX).h_full().overflow_hidden().rounded(10).bg(t.surface).border(1).border_color(t.border)
-      .child(div().flex_none().h(2).bg(color))
-      .child(h_flex().flex_none().h(HEADER_PX).px(10).gap(6).items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(title))
-        .child(div().flex_none().text_size(11).font_family(MONO).text_color(all.length ? color : t.dim).child(String(all.length))))
-      .child(v_flex().id(`board-column-${id}`).flex_1().min_h(0).overflow_y_scrollbar().px(6).pb(6).gap(6)
-        .children(all.slice(0, MOST_CARDS).map((card) => this.card(t, card)))
-        .children(more > 0 ? [emptyNote(`${more} more not shown.`)] : [])
-        .children(id === "todo" ? this.cut() : []));
+    // Laid over its place, so that long words in it don't make it wider than its share.
+    return div().relative().flex_1().min_w(COLUMN_PX).h_full()
+      .child(v_flex().absolute().left(0).top(0).size_full().overflow_hidden().rounded(10).bg(t.surface).border(1).border_color(t.border)
+        .child(div().flex_none().h(2).bg(color))
+        .child(h_flex().flex_none().h(HEADER_PX).px(10).gap(6).items_center()
+          .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(title))
+          .child(div().flex_none().text_size(11).font_family(MONO).text_color(all.length ? color : t.dim).child(String(all.length))))
+        .child(v_flex().id(`board-column-${id}`).flex_1().min_h(0).overflow_y_scrollbar().px(6).pb(6).gap(6)
+          .children(all.slice(0, MOST_CARDS).map((card) => this.card(t, card)))
+          .children(more > 0 ? [emptyNote(`${more} more not shown.`)] : [])
+          .children(id === "todo" ? this.cut() : [])));
   }
 
   /** Trackers list only so many. */
@@ -255,17 +256,20 @@ export class BoardRole extends RepoPanel {
         .children(key ? [div().flex_none().font_family(MONO).text_color(t.accent).child(key)] : [])
         .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(card.labels.join("  ")))] : [])
       .child(issue
-        ? title.cursor_pointer().hover((s) => s.text_color(t.accent)).tooltip("Show it in Issues").on_click(press(() => this.showIssue(issue)))
+        ? title.cursor_pointer().hover((s) => s.text_color(t.accent)).tooltip("Show it in Issues").on_click(press(() => showIssue(this.repo, issue.id)))
         : title)
       .children(agent ? [v_flex().text_size(11)
         .child(h_flex().gap(6).items_center()
-          .child(dot(statusColor(t, agent.status), 6))
+          .child(stateMark(t, agent.status, { size: 6 }))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent.name)))
         .child(div().truncate().text_color(t.muted).child(agent.activity || STATUS_LABEL[agent.status]))] : [])
+      .children(warnings(t, this, card.tree))
       .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : [])
       .children(pr ? [h_flex().gap(6).items_center().text_size(11)
         .child(div().flex_none().font_family(MONO).text_color(t.dim).child(`${forgeFor(this.repo).mark}${pr.pr.number}`))
-        .child(div().flex_1().min_w(0).truncate().text_color(t[pr.state.color]).child(pr.state.text))] : []);
+        .child(div().flex_1().min_w(0).truncate().text_color(t[pr.state.color]).child(pr.state.text))] : [])
+      .children(cardRun(t, card))
+      .children(next?.starts && !card.tree ? carryNote(t, this.repo) : []);
     if (!next) return box;
     return box.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(press(next.go))
       // As wide as the card and no wider, however narrow that is.

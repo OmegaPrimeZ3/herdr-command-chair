@@ -5,6 +5,7 @@
 import { readMerge } from "./merge.js";
 import { readOperation, readSides } from "./operation.js";
 import { countToPush, readLog, readStatus, trunkOf } from "./repo.js";
+import { noteGit } from "./known.js";
 import { heldAmong } from "./staging.js";
 import { readStashes } from "./stash.js";
 import { listWorktrees } from "./worktrees.js";
@@ -38,11 +39,12 @@ export class GitReader {
       held: quiet ? last.held : await heldAmong(repo, staged.map((f) => f.path)),
       merging: underWay === "merge" ? await readMerge(repo) : null,
       operation: underWay && underWay !== "merge" ? await readSides(repo) : null,
-      trunk: last ? last.trunk : await trunkOf(repo),
+      trunk: last && last.head === head ? last.trunk : await trunkOf(repo, true),
       stashes: last?.stashes ?? await readStashes(repo),
       worktrees: last && !watching ? last.worktrees : await listWorktrees(repo),
     };
     this.last = read;
+    noteGit(repo, { status, held: read.held, worktrees: read.worktrees });
     const { toPush, held, merging, operation, trunk, stashes, worktrees } = read;
     return { status: { ...status, toPush, log, trunk }, held, merging, operation, stashes, worktrees };
   }

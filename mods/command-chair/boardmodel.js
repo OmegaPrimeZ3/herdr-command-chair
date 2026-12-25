@@ -33,10 +33,13 @@ function titleOf({ branch, path }) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-function columnOf({ tree, agent, pr, starting }) {
+function columnOf({ tree, agent, pr, starting, run }) {
   if (tree?.progress === "merged" || pr?.landed) return "merged";
   if (pr?.pr.state === "OPEN") return "review";
   if (agent?.status === "blocked" || agent?.status === "error") return "needs";
+  // Between steps its agent is idle, though nothing is the person's to do yet.
+  if (run?.state === "going") return "working";
+  if (run?.state === "ready" && agent?.status !== "working") return "ready";
   if (agent?.status === "working" || (starting && !SETTLED.includes(agent?.status))) return "working";
   return tree && hasWork(tree) ? "ready" : "todo";
 }
@@ -44,7 +47,7 @@ function columnOf({ tree, agent, pr, starting }) {
 /** A pull request that is over, and lacks commits made here, says nothing about the work now. */
 const current = (pr) => (pr && (pr.pr.state === "OPEN" || pr.landed) ? pr : null);
 
-function cardOf({ issue, key, tree, agents, pr, started }) {
+function cardOf({ issue, key, tree, agents, pr, started, run }) {
   const agent = [...agents].sort((a, b) => rank(a) - rank(b))[0] ?? null;
   const shown = current(pr);
   return {
@@ -56,7 +59,7 @@ function cardOf({ issue, key, tree, agents, pr, started }) {
     tree: tree ?? null,
     agent,
     pr: shown && { ...shown, state: prState(shown.pr) },
-    column: columnOf({ tree, agent, pr: shown, starting: started.has(key) }),
+    column: columnOf({ tree, agent, pr: shown, starting: started.has(key), run }),
   };
 }
 
@@ -68,8 +71,9 @@ function cardOf({ issue, key, tree, agents, pr, started }) {
  *                 with no folder, the `key` of its issue
  *   pullRequests  Map of a worktree's path to { pr, landed }
  *   started       issue keys an agent was started on a moment ago
+ *   runOf         (key, tree) => the pipeline's run of that work, or null
  */
-export function cards(issues, worktrees, agents, pullRequests, started = new Set()) {
+export function cards(issues, worktrees, agents, pullRequests, started = new Set(), runOf = () => null) {
   const inTree = (tree) => agents.filter((a) => a.tree === tree.path);
   const keyed = worktrees.map((tree) => ({ tree, key: issueKeyOf(tree.branch) }));
   // The one to show for an issue with several: where an agent is, else where there is work.
@@ -77,7 +81,7 @@ export function cards(issues, worktrees, agents, pullRequests, started = new Set
   const treeOf = new Map(keyed.filter((k) => k.key).sort((a, b) => worth(a) - worth(b)).map((k) => [k.key, k.tree]));
 
   const make = (key, tree, issue) => cardOf({
-    issue, key, tree, started,
+    issue, key, tree, started, run: runOf(key, tree),
     agents: tree ? inTree(tree) : agents.filter((a) => a.key === key),
     pr: tree && pullRequests.get(tree.path),
   });

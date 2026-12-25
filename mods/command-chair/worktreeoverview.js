@@ -4,14 +4,17 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { isDemo } from "./demoswitch.js";
 import { elapsed } from "./fleet.js";
+import { Forecast } from "./forecast.js";
+import { forecastTrees, warnings } from "./forecastview.js";
 import { agentOn } from "./handoff.js";
 import { issueKeyOf } from "./issuebranch.js";
-import { MONO, dot, emptyNote, heading, notice, statusColor, textButton } from "./kit.js";
+import { MONO, emptyNote, heading, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { PrLookup } from "./prlookup.js";
-import { goToSpace } from "./state.js";
+import { trunkOf } from "./repo.js";
+import { openWorktree } from "./state.js";
 import { inOrder } from "./worktreemodel.js";
-import { newSpace, removeWorktree, spaceAt } from "./worktrees.js";
+import { removeWorktree } from "./worktrees.js";
 import { readWorktrees } from "./worktreestate.js";
 
 const READ_MS = 15000;
@@ -27,6 +30,7 @@ export class WorktreeOverview extends RepoPanel {
 
   show(repo) {
     super.show(repo);
+    this.forecast = new Forecast();
     this.trees = null;
     this.prs = new PrLookup();
   }
@@ -43,16 +47,18 @@ export class WorktreeOverview extends RepoPanel {
     const listed = JSON.stringify(worktrees);
     if (listed !== this.listed) this.restart();
     this.listed = listed;
-    this.refresh(cx, READ_MS, async (repo) => ({ trees: await readWorktrees(repo, worktrees) }));
+    this.refresh(cx, READ_MS, async (repo) => {
+      const trunk = await trunkOf(repo, true);
+      return { trunk, trees: await readWorktrees(repo, worktrees, trunk) };
+    });
     this.prs.ask(cx, repo, this.trees ?? []);
+    forecastTrees(cx, this);
   }
 
   goTo(cx, path) {
     this.panel.act(cx, "Opening", async (repo) => {
       if (isDemo()) throw new Error("The simulation doesn't open spaces.");
-      const space = spaceAt(path, repo.on);
-      if (space) goToSpace(space);
-      else newSpace(path, repo.on);
+      openWorktree(path, repo.on);
     });
   }
 
@@ -81,8 +87,9 @@ export class WorktreeOverview extends RepoPanel {
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(branch ?? "No branch"))
         .children(tags.map(([text, color]) => div().flex_none().text_color(t[color]).child(text)))
         .child(div().flex_none().text_color(t.dim).child(elapsed(at, Date.now()))))
+      .children(warnings(t, this, tree))
       .children(agent ? [h_flex().pr(6).pt(2).gap(6).items_center().text_size(11).text_color(t.muted)
-        .child(dot(statusColor(t, agent.status), 6))
+        .child(stateMark(t, agent.status, { size: 6 }))
         .child(div().flex_1().min_w(0).truncate().child(agent.pane_name || agent.title || agent.program.name))] : [])
       .child(h_flex().gap(4).items_center()
         .child(div().flex_1().min_w(0).truncate().text_size(11).text_color(t.dim)

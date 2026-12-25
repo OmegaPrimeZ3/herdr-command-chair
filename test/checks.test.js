@@ -184,6 +184,21 @@ test("settings are shared across worktrees and the Git controls use the selected
   assert.match(textOf(dialog.render()), /last line/);
 });
 
+test("with no command, Git offers to set up checks until that's dismissed for the repository", t => {
+  const repo = checkout(t);
+  const other = { ...checkout(t) };
+  const opened = [];
+  app.launch = { openOverlay: (spec) => opened.push(spec) };
+  t.after(() => { app.launch = null; });
+  const rows = (of) => checkRows({}, { repo: of }, { branch: "main" });
+  byId(rows(repo), "checks-set-up").press({ notify() {} });
+  assert.deepEqual([opened[0].props.section, opened[0].props.repo.root], ["checks", repo.root]);
+  byId(rows(repo), "checks-set-up-dismiss").press({ notify() {} });
+  assert.deepEqual(rows(repo), []);
+  assert.ok(byId(rows(other), "checks-set-up"));
+  assert.deepEqual(rows({ ...other, on: "elsewhere" }), []);
+});
+
 test("the failure goes only to the same agent on unchanged files, without force", async t => {
   const repo = checkout(t);
   const branch = "issue/1/test";

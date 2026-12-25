@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,7 +10,7 @@ const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
 register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
 const { app, setShared, shared } = await import("./app-stub.js");
-const { byId } = await import("./gpui-stub.js");
+const { byId, textOf } = await import("./gpui-stub.js");
 const mod = "../mods/command-chair/";
 const { GitPanel } = await import(`${mod}gitpanel.js`);
 const { IssuesPanel } = await import(`${mod}issuespanel.js`);
@@ -310,18 +310,44 @@ test("an issue action that ends late leaves other drafts and views alone", async
   assert.equal(panel.at.view, "list");
 });
 
-test("following a remote no tracker knows goes to the settings", async (t) => {
+test("with no tracker the panel offers to set one up, and takes it up once saved", async (t) => {
   const repo = await makeRepo(folder(t), "a").found();
-  saveSource(repo, { tracker: github, config: { project: "some/a" } });
+  const opened = [];
+  app.launch = { openOverlay: (spec) => opened.push(spec) };
+  t.after(() => { app.launch = null; });
   const { cx, panel } = await issuesPanel(t, repo);
-  assert.equal(panel.at.view, "list");
-  saveSource(repo, null);
-  panel.setup.onSaved(cx);
+  assert.equal(panel.at.view, "none");
+  byId(panel.render(), "issues-set-up").press(cx);
+  assert.deepEqual([opened[0].props.section, opened[0].props.repo.root], ["tracker", repo.root]);
+  saveSource(repo, { tracker: github, config: { project: "some/a" } });
+  panel.tick(cx);
   await cx.settle();
-  assert.deepEqual([panel.at.view, panel.readError], ["setup", null]);
-  panel.open(cx, { view: "list" });
-  assert.equal(panel.at.view, "setup");
-  panel.render();
+  assert.deepEqual([panel.at.view, panel.issues], ["list", []]);
+  byId(panel.render(), "issues-setup").press(cx);
+  assert.equal(opened[1].props.section, "tracker");
+  saveSource(repo, null);
+  panel.tick(cx);
+  await cx.settle();
+  assert.deepEqual([panel.at.view, panel.readError], ["none", null]);
+});
+
+test("another tracker or project is never sent the words searched for in the old one", async (t) => {
+  const repo = await makeRepo(folder(t), "a").found();
+  const asked = [];
+  saveSource(repo, { tracker: github, config: { project: "some/a" } });
+  const { cx, panel } = await issuesPanel(t, repo, { list: async (_mine, words) => { asked.push(words); return []; } });
+  panel.find.set_value("secret");
+  panel.search(cx);
+  await cx.settle();
+  saveSource(repo, { tracker: github, config: { project: "some/a" } });
+  panel.tick(cx);
+  await cx.settle();
+  assert.equal(panel.find.value(), "secret", "saved again as it was, the search stays");
+  asked.length = 0;
+  saveSource(repo, { tracker: github, config: { project: "some/other" } });
+  panel.tick(cx);
+  await cx.settle();
+  assert.deepEqual([asked, panel.words, panel.find.value()], [[""], "", ""]);
 });
 
 test("a terminal in a dialog doesn't move the panels", async (t) => {
@@ -393,7 +419,7 @@ test("the Keychain is asked every few seconds, never twice at once", async (t) =
   t.mock.timers.enable({ apis: ["Date"], now: 1e12 });
   folder(t);
   const cx = context();
-  const setup = new TrackerSetup(() => {});
+  const setup = new TrackerSetup();
   setup.show({ root: "/r", main: "/r", on: null, remote: { host: "gitlab.com", path: "some/a" } });
   setup.choose([...setup.inputs.keys()].find((tracker) => tracker.id === "gitlab"));
   const wait = gate();
@@ -511,7 +537,7 @@ test("a remote added to the repository on screen is noticed", async (t) => {
 test("turns in subfolders respect the checkpoint switch and restore asks twice", async (t) => {
   const { watchStarts } = await import(`${mod}checkpoints.js`);
   const { CheckpointList } = await import(`${mod}checkpointlist.js`);
-  const { WorktreeSetup } = await import(`${mod}worktreesetup.js`);
+  const { CheckpointSetup } = await import(`${mod}checkpointsetup.js`);
   const { root, found, git } = makeRepo(folder(t), "turn");
   const repo = await found();
   const cwd = join(root, "src");
@@ -521,7 +547,7 @@ test("turns in subfolders respect the checkpoint switch and restore asks twice",
   const event = { kind: "start", body: { id: "t1", status: "working", name: "Test", hasPane: true } };
   const turn = async () => { watchStarts(cx, [event]); await cx.settle(); };
   await turn();
-  const setup = new WorktreeSetup();
+  const setup = new CheckpointSetup();
   setup.show(repo);
   byId(setup.render({}), "setup-checkpoints").press(cx);
   writeFileSync(join(root, "a.txt"), "later");
@@ -768,4 +794,282 @@ test("a floating terminal uses the active space folder and machine for launch", 
   t.after(() => { delete app.launch; app.props = {}; });
   openLaunch();
   assert.deepEqual(app.props.where, { tries: ["/sample"], on: "remote" });
+});
+
+test("Saved in Start an agent appends a repository instruction without starting", async t => {
+  const { box, cx, started } = await launchBox(t);
+  const home = process.env.HERDR_APP_HOME;
+  process.env.HERDR_APP_HOME = folder(t);
+  t.after(() => {
+    if (home === undefined) delete process.env.HERDR_APP_HOME;
+    else process.env.HERDR_APP_HOME = home;
+  });
+  const dir = join(box.menu.repo.root, ".command-chair/instructions");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "check.md"), "# Local\nCheck locally.");
+  const press = id => byId(box.render(), "instructions-" + id).press(cx);
+  press("open");
+  await cx.settle();
+  assert.equal(byId(box.render(), "instructions-delete-0"), undefined);
+  press("insert-0");
+  assert.equal(box.text.value(), "Check tests\n\nCheck locally.");
+  assert.deepEqual(started, []);
+});
+
+test("Saved in a simulated message can save, edit, rename and delete without running anything", async t => {
+  folder(t);
+  setShared("command-chair.demo", 0);
+  t.after(() => setShared("command-chair.demo", null));
+  const box = new MessageRole();
+  const cx = context();
+  box.init(cx);
+  const press = async id => {
+    byId(box.render(), "instructions-" + id).press(cx);
+    await cx.settle();
+  };
+  box.text.type("Keep me", cx);
+  await press("open");
+  await press("new");
+  box.picker.name.type("Personal", cx);
+  await press("save");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Personal", cx);
+  await press("edit-0");
+  assert.equal(box.text.value(), "Keep me");
+  box.text.type("", cx);
+  await press("edit-0");
+  assert.equal(box.text.value(), "Keep me");
+  box.text.type("Updated", cx);
+  await press("update");
+  assert.equal(box.text.value(), "");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Updated", cx);
+  await press("edit-0");
+  await press("cancel");
+  assert.equal(box.text.value(), "");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Updated", cx);
+  await press("edit-0");
+  box.text.type("Keep my changes", cx);
+  await press("cancel");
+  assert.equal(box.text.value(), "Keep my changes");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Updated", cx);
+  await press("rename-0");
+  box.picker.name.type("Changed", cx);
+  await press("save");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Changed", cx);
+  await press("delete-0");
+  await press("confirm");
+  assert.equal(box.picker.items.some(i => i.name === "Changed"), false);
+  assert.deepEqual(app.ran, []);
+});
+
+test("Message uses the recipient's checkout and machine, falling back to the active space", async t => {
+  folder(t);
+  const { openMessage } = await import(mod + "state.js");
+  app.launch = { openOverlay: ({ props }) => { app.props = props; } };
+  t.after(() => { delete app.launch; app.props = {}; });
+  app.spaces = [{ id: "a", active: true, folder: "/A" }, { id: "b", machine: "remote" }];
+  app.focused = { pane: "p1", cwd: "/A" };
+  app.agents = [{ address: "t2", space: "b" }];
+  app.panes = [{ terminal: "t2", cwd: "/B" }];
+  openMessage("t2");
+  assert.deepEqual(app.props.where, { tries: ["/B"], on: "remote" });
+  app.focused = { terminal: "floating", pane: null };
+  openMessage(null);
+  assert.deepEqual(app.props.where, { tries: ["/A"], on: null });
+});
+
+test("Git predicts once per commit pair and asks only on click, after checking both tips", async t => {
+  const { root, git, found } = makeRepo(folder(t), "forecast");
+  git("branch", "feature");
+  for (const branch of ["main", "feature"]) {
+    git("switch", branch);
+    writeFileSync(join(root, "a.txt"), branch);
+    git("commit", "-qam", branch);
+  }
+  app.sent = [];
+  app.agents = [{ address: "t1", status: "idle", title: "Writer" }];
+  app.panes = [{ terminal: "t1", cwd: root, branch: "feature" }];
+  const { panel, cx } = await gitPanel(await found());
+  const tick = async () => { panel.tick(cx); await cx.settle(); };
+  const probes = () => app.ran.filter(line => line.includes("merge-tree")).length;
+  app.active = false;
+  await tick();
+  assert.equal(probes(), 0);
+  app.active = true;
+  await tick();
+  await tick();
+  assert.equal(probes(), 1);
+  assert.deepEqual(app.sent, []);
+  panel.open(cx, "worktrees");
+  await cx.settle();
+  await tick();
+  assert.match(textOf(byId(panel.render(), "git-worktree-" + root)), /Conflicts with main/);
+  assert.equal(probes(), 1, "the list reuses the panel's result");
+  panel.close();
+  const ask = () => byId(panel.render(), "git-forecast-ask").press(cx);
+  ask();
+  await cx.settle();
+  assert.equal(app.sent[0][0], "t1");
+  assert.match(app.sent[0][1], /Merge "refs\/heads\/main" into "feature".*a.txt.*tests.*commit.*push/i);
+  git("branch", "-f", "main", "HEAD");
+  ask();
+  await cx.settle();
+  assert.match(panel.error, /Nothing was sent/);
+  assert.equal(app.sent.length, 1);
+  await tick();
+  assert.equal(byId(panel.render(), "git-forecast-ask"), undefined);
+});
+
+const { Forecast, probe, changedFiles } = await import(mod + "forecast.js");
+const { forecastTrees } = await import(mod + "forecastview.js");
+
+async function forecastFixture(t) {
+  const { git, root, found } = makeRepo(folder(t), "forecast");
+  const commit = branch => {
+    writeFileSync(join(root, "a.txt"), branch);
+    git("commit", "-qam", branch);
+    return { branch, head: git("rev-parse", "HEAD"), current: true, changed: 1, progress: "open", path: root };
+  };
+  git("branch", "issue/12/other");
+  git("branch", "topic");
+  const trunk = { name: "main", ...commit("main") };
+  git("switch", "issue/12/other");
+  const other = commit("issue/12/other");
+  git("switch", "topic");
+  const topic = commit("topic");
+  const repo = await found();
+  const cx = context();
+  const tick = async (forecast, trees = [topic]) => {
+    forecast.tick(cx, repo, trunk, trees, () => true);
+    await cx.settle();
+  };
+  return { git, repo, cx, trunk, topic, other, tick };
+}
+
+test("forecast ignores checkout, info and global attributes and configured programs", async t => {
+  const { git, repo, topic, trunk } = await forecastFixture(t);
+  const marker = join(repo.root, "SIDE_EFFECT");
+  const command = `echo ran >> '${marker}'`;
+  const attrs = "a.txt merge=custom filter=custom diff=custom\n";
+  git("config", "merge.custom.driver", command);
+  git("config", "diff.custom.textconv", command);
+  git("config", "filter.custom.clean", command);
+  git("config", "core.fsmonitor", command);
+  const hooks = join(repo.root, ".git/hooks");
+  mkdirSync(hooks, { recursive: true });
+  writeFileSync(join(hooks, "reference-transaction"), "#!/bin/sh\n" + command + "\n", { mode: 0o755 });
+  writeFileSync(join(repo.root, ".gitattributes"), attrs);
+  writeFileSync(join(repo.root, ".git/info/attributes"), attrs);
+  const global = join(repo.root, "global");
+  writeFileSync(global, `[core]\n attributesFile = ${repo.root}/.gitattributes\n[merge "custom"]\n driver = ${command}\n`);
+  const prior = process.env.GIT_CONFIG_GLOBAL;
+  t.after(() => {
+    if (prior === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = prior;
+  });
+  process.env.GIT_CONFIG_GLOBAL = global;
+  const files = await probe(repo, topic.head, trunk.head);
+  assert.equal((await changedFiles(repo, trunk.head, topic.head)).get("a.txt"), "M");
+  assert.equal(existsSync(marker), false);
+  assert.deepEqual(files, ["a.txt"]);
+});
+
+test("forecast retries a rejected merge and file read after a delay", async t => {
+  const { topic, other, trunk, tick } = await forecastFixture(t);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  const failed = new Set();
+  app.ran = [];
+  app.before = line => {
+    const kind = line.includes("merge-tree") ? "merge" : "paths";
+    if (!failed.has(kind)) {
+      failed.add(kind);
+      throw new Error("offline");
+    }
+  };
+  t.after(() => { app.before = null; });
+  const forecast = new Forecast();
+  const run = () => tick(forecast, [topic, other]);
+  await run();
+  await run();
+  assert.equal(app.ran.length, 4);
+  now += 60000;
+  for (let i = 0; i < 4; i++) await run();
+  assert.deepEqual(forecast.forTree(topic, trunk).map(r => r.text), ["Conflicts with main", "Conflicts with #12"]);
+});
+
+test("forecast hides a squash merge in both the worktree view and Git", async t => {
+  const { repo, topic, trunk, cx } = await forecastFixture(t);
+  const { panel, cx: gitCx } = await gitPanel(repo);
+  panel.opened = "worktrees";
+  const view = { panel, repo, trees: [topic], trunk, prs: { get: () => ({ merged: true }) }, forecast: new Forecast() };
+  forecastTrees(cx, view);
+  await cx.settle();
+  panel.close();
+  Object.assign(panel.pullRequest, { branch: topic.branch, pr: { state: "MERGED", headRefOid: topic.head } });
+  panel.pullRequest.checkLanded(gitCx, repo, panel.status);
+  await gitCx.settle();
+  panel.tick(gitCx);
+  await gitCx.settle();
+  assert.equal(panel.pullRequest.landed.all, true);
+  assert.equal(view.forecast.forTree(topic, trunk).length, 0);
+  assert.doesNotMatch(textOf(panel.render()), /Conflicts with main/);
+});
+
+test("forecast tries a folder rename against a new file left there", async t => {
+  const { root, git, found } = makeRepo(folder(t), "rename");
+  mkdirSync(join(root, "old"));
+  git("mv", "a.txt", "old/a");
+  git("commit", "-qm", "folder");
+  const trunk = { name: "main", head: git("rev-parse", "HEAD") };
+  const branch = name => ({ branch: name, head: git("rev-parse", "HEAD"), progress: "open", current: true });
+  git("switch", "-c", "rename");
+  git("mv", "old", "new");
+  git("commit", "-qm", "move");
+  const a = branch("rename");
+  git("switch", "-c", "add", "main");
+  writeFileSync(join(root, "old/b"), "new");
+  git("add", ".");
+  git("commit", "-qm", "add");
+  const b = branch("add");
+  const cx = context(), forecast = new Forecast(), repo = await found();
+  for (let i = 0; i < 4; i++) {
+    forecast.tick(cx, repo, trunk, [a, b], () => true);
+    await cx.settle();
+  }
+  assert.deepEqual(forecast.forTree(a, trunk)[0]?.files, ["new/b"]);
+});
+
+test("forecast shows cached peer conflicts in Git without offering a peer merge", async t => {
+  const { repo, topic, other, tick } = await forecastFixture(t);
+  const forecast = new Forecast();
+  for (let i = 0; i < 4; i++) await tick(forecast, [topic, other]);
+  const { panel, cx } = await gitPanel(repo);
+  panel.worktrees.push({ branch: other.branch, head: other.head });
+  panel.tick(cx);
+  await cx.settle();
+  assert.match(textOf(panel.render()), /Conflicts with #12/);
+  assert.doesNotMatch(textOf(panel.render()), /bring #12/);
+});
+
+test("forecast recovers when a pane drops its task without running finally", async t => {
+  const { repo, topic, trunk, tick } = await forecastFixture(t);
+  let now = Date.now();
+  t.mock.method(Date, "now", () => now);
+  new Forecast().tick({ notify() {}, spawn() {} }, repo, trunk, [topic], () => true);
+  const next = new Forecast();
+  await tick(next);
+  assert.equal(next.forTree(topic, trunk).length, 0);
+  now += 60000;
+  await tick(next);
+  assert.equal(next.forTree(topic, trunk).length, 1);
 });

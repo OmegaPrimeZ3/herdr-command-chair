@@ -34,8 +34,8 @@ const linesOf = (text) => text.split("\n").filter(Boolean);
  *   progress   its branch against the trunk, as last fetched: "merged", "new" (no
  *              commits of its own yet) or "open". null for the trunk and for no branch
  */
-export async function readWorktrees(repo, trees) {
-  const trunk = await trunkOf(repo);
+export async function readWorktrees(repo, trees, trunk) {
+  if (trunk === undefined) trunk = await trunkOf(repo);
   const heads = [...new Set(trees.map((tree) => tree.head).filter(Boolean))];
   const times = heads.length ? linesOf(await read(repo, "log", "--no-walk", "--format=%H %ct", ...heads)) : [];
   const at = new Map(times.map((line) => line.split(" ")).map(([head, seconds]) => [head, Number(seconds) * 1000]));

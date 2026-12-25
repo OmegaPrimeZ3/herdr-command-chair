@@ -6,12 +6,13 @@ import { VirtualListScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-ba
 import { closeOverlay, props, settings, theme } from "herdr";
 import { parseDiff } from "./difftext.js";
 import { MONO, emptyNote, fileLabel, iconButton, notice } from "./kit.js";
+import { CLEAR, tint } from "./looks.js";
 import { NotesBar } from "./notesbar.js";
 import { readDiff } from "./repo.js";
 import { linesOf, movable, moveHunk } from "./stagehunk.js";
 
 // These limit what's drawn, never what's staged.
-const MAX_LINES = 5000;
+export const MAX_LINES = 5000;
 const MAX_CHARS = 400;
 const LINE_PX = 20;
 const SETTLE_MS = 500;
@@ -25,11 +26,25 @@ export class DiffRole {
     this.scroll = VirtualListScrollHandle.new();
     this.top = 0; // The first line on screen.
     this.bottom = 0;
-    this.notes = new NotesBar(this.asked.repo, this.asked.what, {
+    this.notes = this.makeNotes({
       run: (cx, action) => this.run(cx, action),
       jump: (at) => this.scroll.scroll_to_item(Math.min(at, MAX_LINES)),
     });
     this.run(cx, () => {});
+  }
+
+  /** The comments at the bottom, and where they can go. A pull request's dialog has its own. */
+  makeNotes(actions) {
+    return new NotesBar(this.asked.repo, this.asked.what, actions);
+  }
+
+  readText(repo, what) {
+    return readDiff(repo, what);
+  }
+
+  /** Buttons before the one that closes. */
+  headerButtons() {
+    return [];
   }
 
   /** Keeps what's typed and not added yet. */
@@ -43,7 +58,7 @@ export class DiffRole {
     this.busy = true;
     cx.spawn(async (cx) => {
       this.problem = await failure(action(repo, what));
-      this.error = await failure(readDiff(repo, what).then((text) => this.show(what, text)));
+      this.error = await failure(this.readText(repo, what).then((text) => this.show(what, text)));
       this.busy = false;
       this.readAt = Date.now();
       cx.notify();
@@ -60,17 +75,20 @@ export class DiffRole {
 
   render() {
     const t = theme();
-    const { title, overlay } = this.asked;
     this.notes.refresh();
     return v_flex().size_full().bg(t.popover)
-      .child(
-        h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
-          .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title))
-          .child(iconButton("diff-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))),
-      )
+      .child(this.header(t))
       .children(this.problem ? [notice(t, this.problem, "blocked")] : [])
       .child(this.content(t))
       .children(this.notes.render(t, this.busy));
+  }
+
+  header(t) {
+    const { title, overlay } = this.asked;
+    return h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
+      .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title))
+      .children(this.headerButtons(t))
+      .child(iconButton("diff-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay)));
   }
 
   content(t) {
@@ -106,13 +124,13 @@ export class DiffRole {
 
   /** One that can be commented on. A comment shows as a mark at its left edge. */
   codeLine(t, line, noted) {
-    return h_flex().w_full().h(LINE_PX).cursor_pointer().bg(noted ? t.selected : "#00000000").hover((el) => el.bg(t.hover))
-      .child(div().flex_none().w(3).h_full().bg(noted ? t.accent : "#00000000"))
+    return h_flex().w_full().h(LINE_PX).cursor_pointer().bg(noted ? t.selected : CLEAR).hover((el) => el.bg(t.hover))
+      .child(div().flex_none().w(3).h_full().bg(noted ? t.accent : CLEAR))
       .child(this.line(t, line).flex_1().min_w(0).truncate().px(11));
   }
 
   line(t, line) {
-    const look = { "+": [t.done, "#5ff0b014"], "-": [t.blocked, "#ff547014"], "@": [t.accent, "#00000000"] }[line[0]] ?? [t.muted, "#00000000"];
+    const look = { "+": [t.done, tint(t.done, "14")], "-": [t.blocked, tint(t.blocked, "14")], "@": [t.accent, CLEAR] }[line[0]] ?? [t.muted, CLEAR];
     const shown = line.slice(0, MAX_CHARS).replaceAll("\t", "    ");
     return div().h(LINE_PX).px(14).whitespace_nowrap().font_family(settings().font_family).text_size(12).text_color(look[0]).bg(look[1]).child(shown || " ");
   }
@@ -152,7 +170,7 @@ export class DiffRole {
 
   fileRow(t, file, current) {
     const count = (sign, n, color) => (n ? [div().flex_none().text_color(color).child(`${sign}${n}`)] : []);
-    return h_flex().w_full().h(26).px(10).gap(6).items_center().cursor_pointer().bg(current ? t.selected : "#00000000").hover((el) => el.bg(t.hover))
+    return h_flex().w_full().h(26).px(10).gap(6).items_center().cursor_pointer().bg(current ? t.selected : CLEAR).hover((el) => el.bg(t.hover))
       .children(fileLabel(t, file, 110))
       .child(h_flex().flex_none().gap(4).text_size(11).font_family(MONO).text_color(t.dim)
         .children(file.binary ? ["binary"] : [...count("+", file.added, t.done), ...count("−", file.removed, t.blocked)]));

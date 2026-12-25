@@ -108,8 +108,9 @@ export async function countToPush(repo, { branch, hasHead, upstream, ahead }) {
 }
 
 /** The branch others merge into, as last fetched, or null. */
-export async function trunkOf(repo) {
-  return pickTrunk(await git(repo, [...READ, "for-each-ref", `--format=${BRANCH_FORMAT}`, ...TRUNK_REFS]));
+export async function trunkOf(repo, withHead = false) {
+  const format = BRANCH_FORMAT + (withHead ? "%09%(objectname)" : "");
+  return pickTrunk(await git(repo, [...READ, "for-each-ref", `--format=${format}`, ...TRUNK_REFS]));
 }
 
 /** The checked out branch's own commits, oldest first. */
@@ -176,8 +177,8 @@ export async function push(repo, branch) {
 const DIFF = [...READ, "-c", "core.quotePath=false"];
 const PLAIN = ["--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"];
 
-/** The diff of a file, a commit, a checkpoint, a stash, or all of a branch's commits `since` a ref, as text. */
-export async function readDiff(repo, { file, staged, hash, stash, since, work, checkpoint, now, sampleCheckpoint }, context) {
+/** The diff of a file, a commit, a checkpoint, a stash, or all of a branch's commits `since` a ref (of one `path`, if given), as text. */
+export async function readDiff(repo, { file, staged, hash, stash, since, work, path, checkpoint, now, sampleCheckpoint }, context) {
   const shown = [...PLAIN, ...(context === undefined ? [] : [`--unified=${context}`])];
   if (sampleCheckpoint !== undefined) return sampleCheckpoint;
   if (checkpoint) {
@@ -185,7 +186,7 @@ export async function readDiff(repo, { file, staged, hash, stash, since, work, c
     return git(repo, [...DIFF, "diff", "--stat", "--patch", "--no-textconv", ...shown, checkpoint, now, "--"]);
   }
   // With `work`, what isn't committed yet is in it too.
-  if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...shown, ...(work ? ["--merge-base", since] : [`${since}...HEAD`])]);
+  if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...shown, ...(work ? ["--merge-base", since] : [`${since}...HEAD`]), ...(path ? ["--", path] : [])]);
   if (stash) return git(repo, [...DIFF, "stash", "show", "--include-untracked", "--stat", "--patch", ...shown, stash]);
   if (hash) return git(repo, [...DIFF, "show", "--stat", "--patch", ...shown, hash]);
   const exact = [...PLAIN, "--no-textconv", `--unified=${context ?? 3}`, "--submodule=short"];

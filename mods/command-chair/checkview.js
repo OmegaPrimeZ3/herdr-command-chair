@@ -6,8 +6,10 @@ import { active, checkLabel, fixTask, old } from "./checkmodel.js";
 import { CHECK_SETTINGS, agentCheck, checkFor, requestCheck, settingsFor, snapshot, stopCheck } from "./checks.js";
 import { isDemo } from "./demoswitch.js";
 import { agentOn, send } from "./handoff.js";
-import { MONO, art, checkbox, dot, field, iconButton, textButton } from "./kit.js";
-import { saveSetting } from "./reposettings.js";
+import { MONO, art, checkbox, field, iconButton, lineButton, statusLine, textButton } from "./kit.js";
+import { runFor } from "./pipelineruns.js";
+import { readSetting, saveSetting } from "./reposettings.js";
+import { openSettings } from "./state.js";
 
 export class CheckSetup {
   constructor() {
@@ -21,7 +23,18 @@ export class CheckSetup {
     const { command, auto } = settingsFor(repo);
     this.input.set_value(command);
     this.auto = auto;
+    this.stored = { command, auto };
     this.saved = false;
+  }
+
+  draft() {
+    const typed = { command: this.input.value(), auto: this.auto };
+    return typed.command === this.stored.command && typed.auto === this.stored.auto ? null : typed;
+  }
+
+  restore({ command, auto }) {
+    this.input.set_value(command);
+    this.auto = auto;
   }
 
   changed(cx) {
@@ -32,13 +45,13 @@ export class CheckSetup {
   save(cx) {
     const command = this.input.value().trim();
     saveSetting(CHECK_SETTINGS, this.repo, { command, auto: this.auto });
+    this.stored = { command: this.input.value(), auto: this.auto };
     this.saved = true;
     cx.notify();
   }
 
   render(t) {
-    const box = v_flex().px(12).pb(12).gap(8)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Checks"));
+    const box = v_flex().flex_none().px(12).pb(12).gap(8);
     const note = (s) => div().text_size(12).text_color(t.dim).child(s);
     if (this.repo.on) return box.child(note("Open a checkout on this computer to run checks."));
     return box.child(note(isDemo() ? "Simulated. No command will run." : "Runs on this computer, even if you quit the app. Use only trusted code."))
@@ -63,28 +76,41 @@ export function checkMark(t, b, motion) {
   return [mark.child(motion ? beam.spin(1500) : beam)];
 }
 
+const DISMISSED = "command-chair.checks-dismissed";
+
+/** Where there's no command: a quiet way to set one, until it's dismissed for the repository. */
+function setUpRows(t, repo) {
+  if (readSetting(DISMISSED, repo)) return [];
+  return [statusLine(t.dim, "No checks set up", { buttons: [
+    lineButton(t, "checks-set-up", "Set up checks", () => openSettings("checks", repo)),
+    lineButton(t, "checks-set-up-dismiss", "✕", (_e, cx) => {
+      saveSetting(DISMISSED, repo, true);
+      cx.notify();
+    }).tooltip("Don't offer this for this repository"),
+  ] })];
+}
+
 export function checkRows(t, panel, s) {
   const { repo } = panel;
   const r = checkFor(repo);
   const { command } = settingsFor(repo);
-  if (repo.on || (!command && !active(r))) return [];
+  if (repo.on) return [];
+  if (!command && !active(r)) return setUpRows(t, repo);
   const shown = r && r.command !== command && !active(r) ? null : r;
   const tone = color(t, shown);
-  const small = (id, label, go, options) => textButton(t, id, label, go, { quiet: true, ...options }).h(24).px(7).text_size(11);
-  const row = h_flex().flex_none().pl(16).pr(8).pb(6).items_center().gap(2)
-    .child(dot(shown ? tone : t.dim, 6))
-    .child(div().flex_1().min_w(0).truncate().pl(6).tooltip(shown?.command ?? command).text_color(tone).text_size(12)
-      .child(shown ? `Checks ${checkLabel(shown).toLowerCase()}` : "Checks not run yet"));
+  const small = (id, label, go, options) => lineButton(t, id, label, go, options);
+  const row = (...buttons) => statusLine(tone, shown ? `Checks ${checkLabel(shown).toLowerCase()}` : "Checks not run yet",
+    { dotColor: shown ? tone : t.dim, tooltip: shown?.command ?? command, buttons });
   const run = active(r) ? small("checks-stop", "Stop", () => stopCheck(r), { disabled: r.stop })
     : small("checks-run", shown ? "Run again" : "Run", (_e, cx) => panel.act(cx, "Running checks", () => requestCheck(repo, s.branch)), { disabled: Boolean(panel.busy) });
-  if (!shown || active(r)) return [row.child(run)];
+  if (!shown || active(r)) return [row(run)];
   const output = small("checks-output", "Output", () => openOverlay({
     mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8, props: { role: "checks", run: r },
   }));
-  row.child(output).child(run);
-  if (r.result !== "failed" || r.old || r.code == null) return [row];
+  // The pipeline asks by itself.
+  if (r.result !== "failed" || r.old || r.code == null || (!isDemo() && runFor({ root: repo.root })?.state === "going")) return [row(output, run)];
   const askRow = (go, options) => h_flex().flex_none().pl(14).pb(6).child(small("checks-ask", "Ask its agent to fix", go, options));
-  if (isDemo()) return [row, askRow(() => requestCheck(repo, s.branch, false, true))];
+  if (isDemo()) return [row(output, run), askRow(() => requestCheck(repo, s.branch, false, true))];
   const agent = agentOn(repo, s.branch);
   const ask = (_e, cx) => panel.act(cx, "Asking", async () => {
     const now = await snapshot(repo);
@@ -94,7 +120,7 @@ export function checkRows(t, panel, s) {
       throw new Error("The agent changed. Choose its checkout again.");
     await send(agent.address, fixTask(r));
   });
-  return [row, askRow(ask, { disabled: !agent || Boolean(panel.busy) })];
+  return [row(output, run), askRow(ask, { disabled: !agent || Boolean(panel.busy) })];
 }
 
 export class ChecksRole {

@@ -7,10 +7,10 @@ import { must } from "./repo.js";
 const TAIL = `set -o pipefail; n=$1; shift; gh "$@" | tail -n "$n"`;
 
 /** With `tail`, only that many of the last lines it prints. */
-export async function gh(args, { tail } = {}) {
+export async function gh(args, { tail, timeout = 60000 } = {}) {
   const [program, all] = tail ? ["bash", ["-c", TAIL, "bash", String(tail), ...args]] : ["gh", args];
   try {
-    return await must(program, all, { timeout: 60000 });
+    return await must(program, all, { timeout });
   } catch (e) {
     if (/gh auth login/.test(e.message)) throw new Error("You aren't logged in to GitHub. Run `gh auth login` in a terminal.");
     await exec("gh", ["--version"]).catch(() => {
@@ -19,4 +19,4 @@ export async function gh(args, { tail } = {}) {
     throw e;
   }
 }
-export const ghJson = async (args) => JSON.parse(await gh(args));
+export const ghJson = async (args, options) => JSON.parse(await gh(args, options));

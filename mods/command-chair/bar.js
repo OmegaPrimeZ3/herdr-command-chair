@@ -4,13 +4,19 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { checking, openOverlay, run, spaces, theme, window as win } from "herdr";
 import { countByStatus, waiting } from "./fleet.js";
-import { art, dot, iconButton, own, statusColor } from "./kit.js";
-import { boardShown, toggleBoard, wakeMap } from "./stage.js";
-import { currentFleet, panelShows, isExpanded, motionOn, openKeys, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
+import { art, iconButton, own, stateMark } from "./kit.js";
+import { CLEAR } from "./looks.js";
+import { restoreLook } from "./looksmenu.js";
+import { shownView, showView, wakeMap } from "./stage.js";
+import { currentFleet, panelShows, isExpanded, openFind, openKeys, openLaunch, openReply, openSettings, togglePanel, toggleExpanded } from "./state.js";
+
+const VIEWS = [["map", "map", "Map"], ["board", "board", "Board"], ["timeline", "timeline", "Timeline"], ["wall", "wall", "Wall"]];
 
 export class BarRole {
   init(cx) {
-    if (!checking()) wakeMap(cx);
+    if (checking()) return;
+    restoreLook();
+    wakeMap(cx);
   }
 
   render() {
@@ -38,14 +44,23 @@ export class BarRole {
       )
       .children(this.alert(t, fleet))
       .child(this.counts(t, fleet))
-      .child(iconButton("command-chair-board", art("board"), boardShown() ? "Show the map" : "Show the board", boardShown(), toggleBoard))
+      .child(this.views())
+      .child(iconButton("command-chair-find", "mods/workspace-chrome/search.svg", "Find anything", false, openFind))
       .child(iconButton("command-chair-launch", art("launch"), "Start an agent", false, openLaunch))
       .child(iconButton("command-chair-git", art("branch"), "Git", panelShows("git"), () => togglePanel("git")))
       .child(iconButton("command-chair-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
-      .child(iconButton("command-chair-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
       .child(iconButton("command-chair-expand", art(isExpanded() ? "shrink" : "expand"),
         isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded))
+      .child(iconButton("command-chair-settings", art("gear"), "Settings", false, () => openSettings()))
       .child(iconButton("command-chair-help", art("help"), "Commands and keys", false, openKeys));
+  }
+
+  /** What's above the terminals: one of four, the shown one lit. */
+  views() {
+    const shown = shownView();
+    return h_flex().flex_none().gap(2).items_center().children(
+      VIEWS.map(([view, icon, hint]) => iconButton(`command-chair-view-${view}`, art(icon), hint, shown === view, () => showView(view))),
+    );
   }
 
   tab(t, tab, space) {
@@ -59,13 +74,13 @@ export class BarRole {
       .rounded(6)
       .cursor_pointer()
       .text_size(13)
-      .bg(tab.active ? t.selected : "#00000000")
+      .bg(tab.active ? t.selected : CLEAR)
       .text_color(tab.active ? t.foreground : t.muted)
       .hover((s) => s.bg(t.hover))
       .on_click(() => run("tab.select", { id: tab.id }))
       .on_mouse_down("right", () =>
         openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } }))
-      .children(tab.status ? [dot(statusColor(t, tab.status))] : [])
+      .children(tab.status ? [stateMark(t, tab.status)] : [])
       .child(div().truncate().child(tab.name));
   }
 
@@ -89,7 +104,7 @@ export class BarRole {
       .text_color(t.blocked)
       .hover((s) => s.bg(t.hover))
       .on_click(() => openReply(asking[0]))
-      .child(dot(t.blocked))
+      .child(stateMark(t, "blocked"))
       .child(asking.length === 1 ? "1 agent needs you" : `${asking.length} agents need you`);
     return [button];
   }
@@ -99,7 +114,7 @@ export class BarRole {
     return h_flex().flex_none().gap(12).items_center().children(
       ["working", "done", "idle"].map((status) =>
         h_flex().gap(6).items_center().text_size(12).text_color(t.muted)
-          .child(dot(statusColor(t, status)))
+          .child(stateMark(t, status))
           .child(`${counts[status]} ${status}`)),
     );
   }

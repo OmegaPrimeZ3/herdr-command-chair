@@ -3,6 +3,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
+import { CLEAR } from "./looks.js";
 
 export const art = (name) => `mods/command-chair/art/${name}.svg`;
 export const MONO = "JetBrains Mono";
@@ -31,6 +32,11 @@ export function programIcon(program, size, fallback) {
 
 export function dot(color, size = 7) {
   return div().flex_none().w(size).h(size).rounded_full().bg(color);
+}
+
+/** An agent's state where a list would show a dot: a shape for each, so color isn't all that says it. */
+export function stateMark(t, status, { size = 7, color = statusColor(t, status) } = {}) {
+  return svg(art(`state-${status in STATUS_LABEL ? status : "unknown"}`)).size(size).flex_none().text_color(color);
 }
 
 /** A titled panel: the frame around every status pane. `fold` is { folded, toggle } for one that folds. */
@@ -103,11 +109,24 @@ export function field(t, id, input, height = 28) {
 /** `quiet` has no frame, for rows and filters; `primary` is the one to press. */
 export function textButton(t, id, label, onClick, { primary, quiet, active, disabled } = {}) {
   const button = div().id(id).flex_none().h(28).px(10).flex().items_center().rounded(6).text_size(12).truncate()
-    .border(1).border_color(quiet || primary ? "#00000000" : t.input)
-    .bg(primary && !disabled ? t.solid ?? t.accent : active ? t.selected : "#00000000")
+    .border(1).border_color(quiet || primary ? CLEAR : t.input)
+    .bg(primary && !disabled ? t.solid ?? t.accent : active ? t.selected : CLEAR)
     .text_color(disabled ? t.dim : primary ? t.solid_foreground ?? t.background : quiet && !active ? t.muted : t.foreground)
     .child(label);
   return disabled ? button : button.cursor_pointer().hover((s) => (primary ? s.opacity(0.88) : s.bg(t.hover))).on_click(onClick);
+}
+
+/** A quiet button for the end of a statusLine(). */
+export const lineButton = (t, id, label, onClick, options) =>
+  textButton(t, id, label, onClick, { quiet: true, ...options }).h(24).px(7).text_size(11);
+
+/** One line under the branch in Git: how something stands, and what can be done about it. */
+export function statusLine(color, text, { dotColor = color, tooltip, buttons = [] } = {}) {
+  const words = div().flex_1().min_w(0).truncate().pl(6).text_color(color).text_size(12).child(text);
+  return h_flex().flex_none().h(26).pl(16).pr(8).mb(4).items_center().gap(2)
+    .child(dot(dotColor, 6))
+    .child(tooltip ? words.tooltip(tooltip) : words)
+    .children(buttons);
 }
 
 export function checkbox(t, id, label, on, onClick, { disabled } = {}) {
@@ -116,6 +135,13 @@ export function checkbox(t, id, label, on, onClick, { disabled } = {}) {
       .children(on ? [div().size(8).rounded(2).bg(t.accent)] : []))
     .child(label);
   return disabled ? box : box.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(onClick);
+}
+
+/** One of several to pick from, with what it is under its name. */
+export function choiceRow(t, id, label, detail, on, onClick, options) {
+  const body = v_flex().flex_1().min_w(0).child(div().truncate().child(label));
+  if (detail) body.child(div().text_size(11).text_color(t.muted).whitespace_normal().max_h(32).overflow_hidden().tooltip(detail).child(detail));
+  return checkbox(t, id, body, on, onClick, options).py(5);
 }
 
 /** An icon with a number beside it, when there is one. */

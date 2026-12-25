@@ -1,8 +1,11 @@
 // GitHub's pull requests, through the person's own `gh` login.
 
+import { appHome, exec, writeTextFile } from "herdr";
 import { cleanLog } from "../feedbackmodel.js";
 import { gh, ghJson } from "../github.js";
 import { failedChecks } from "../prmodel.js";
+import { MAX_WAITING } from "../prreviewmodel.js";
+import { reason } from "../trackers/http.js";
 
 const FIELDS = "number,title,url,state,headRefOid,baseRefName,closedAt,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviews,updatedAt";
 
@@ -12,6 +15,48 @@ const REQUIRED = `query($owner: String!, $name: String!, $number: Int!) {
     ... on StatusContext { name: context isRequired(pullRequestNumber: $number) }
   } } } } } } } }
 }`;
+
+const checkOf = (c, isRequired) => ({ name: c.name || c.context, conclusion: c.conclusion, state: c.state, url: c.detailsUrl || c.targetUrl, ...(isRequired && { isRequired: isRequired.has(c.name || c.context) }) });
+
+const WAITING = "number,title,author,url,createdAt,additions,deletions,statusCheckRollup,isDraft,headRefOid,baseRefOid,baseRefName";
+const EVENTS = { approve: "APPROVE", changes: "REQUEST_CHANGES", comment: "COMMENT" };
+// Together well under the 2 minutes after which a send counts as not known (SEND_MS in prsending.js),
+// so neither is still running then.
+const CHECK_MS = 20000;
+const POST_MS = 30000;
+
+/** An error that means nothing was sent: only then may it be sent again without asking. */
+const refused = (message) => Object.assign(new Error(message), { refused: true });
+
+/**
+ * Posts JSON from a file, so nothing a person wrote is on a command line. Gives the id of what was
+ * made. An error not `refused` leaves it unknown whether it arrived.
+ */
+async function post(endpoint, data) {
+  const folder = `${appHome()}/data/command-chair`;
+  const path = `${folder}/post-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.json`;
+  try {
+    await exec("mkdir", ["-p", folder]);
+    await writeTextFile(path, JSON.stringify(data), null);
+  } catch (e) {
+    throw refused(`Couldn't write it out, so nothing was sent. ${e?.message ?? e}`);
+  }
+  try {
+    const r = await exec("gh", ["api", endpoint, "--method", "POST", "--input", path], { timeout: POST_MS });
+    if (r.code !== 0) {
+      const why = reason(r.stdout) || r.stderr.trim();
+      // Only GitHub saying no is a refusal: after a 502 or a time-out it may be there.
+      if (/\(HTTP 4\d\d\)/.test(r.stderr)) throw refused(`GitHub didn't take it. ${why}`);
+      throw new Error(`No answer from GitHub. ${why}`);
+    }
+    const { id } = JSON.parse(r.stdout);
+    if (!id) throw new Error("GitHub's answer didn't say it was sent.");
+    return id;
+  } finally {
+    // Whatever happens to the file, what happened to the review stays.
+    await exec("rm", ["-f", "--", path]).catch(() => {});
+  }
+}
 
 /** The names of the checks that must pass. */
 async function requiredChecks(repo, number) {
@@ -71,6 +116,15 @@ export const github = {
   mark: "#",
   closes: (_repo, { tracker }) => tracker.id === "github",
   ready: async () => {}, // `gh` says itself when it isn't logged in.
+  async requests(repo, since) {
+    const state = since ? ["--state", "merged", "--search", `merged:>=${since}`] : ["--state", "open"];
+    const fields = "number,title,url,headRefName,headRefOid,mergeCommit,mergedAt,isCrossRepository";
+    const all = await ghJson(["pr", "list", "--repo", repo.remote.path, ...state, "--limit", "100", "--json", fields]);
+    return { cut: all.length === 100, items: all.filter((p) => !p.isCrossRepository).map((p) => ({
+      number: p.number, title: p.title, url: p.url, branch: p.headRefName, head: p.headRefOid,
+      mergeHash: p.mergeCommit?.oid, merged: since ? Date.parse(p.mergedAt) : null,
+    })) };
+  },
   async branchPr(repo, branch) {
     const at = ["--repo", repo.remote.path];
     // Those of forks have the same `--head`, so there can be many before the repository's own.
@@ -81,10 +135,7 @@ export const github = {
     // One more request, so only when the answer matters. Without it the card still says it's blocked.
     const asks = pr.state === "OPEN" && pr.mergeStateStatus === "BLOCKED";
     const required = asks ? await requiredChecks(repo, pr.number).catch(() => new Set()) : new Set();
-    const checks = (pr.statusCheckRollup ?? []).map((c) => {
-      const name = c.name || c.context;
-      return { name, conclusion: c.conclusion, state: c.state, url: c.detailsUrl || c.targetUrl, isRequired: required.has(name) };
-    });
+    const checks = (pr.statusCheckRollup ?? []).map((c) => checkOf(c, required));
     return { ...pr, statusCheckRollup: checks };
   },
   createPr: ({ remote }, { branch, base, title, body }) =>
@@ -98,6 +149,27 @@ export const github = {
   },
   mergePr: ({ remote }, { number, headRefOid }, way) =>
     gh(["pr", "merge", String(number), "--repo", remote.path, `--${way}`, "--match-head-commit", headRefOid]),
+  async waiting({ remote }) {
+    const all = await ghJson(["pr", "list", "--repo", remote.path, "--state", "open", "--search", "review-requested:@me", "--limit", String(MAX_WAITING + 1), "--json", WAITING]);
+    return all.map((pr) => ({
+      number: pr.number, title: pr.title, author: pr.author?.login ?? "ghost", url: pr.url, createdAt: pr.createdAt,
+      additions: pr.additions, deletions: pr.deletions, checks: (pr.statusCheckRollup ?? []).map((c) => checkOf(c)),
+      draft: pr.isDraft, head: pr.headRefOid, base: pr.baseRefOid, baseRef: pr.baseRefName,
+    }));
+  },
+  // `gh pr diff` gives whatever it is by now; this is of the commits named.
+  prDiff: ({ remote }, { base, head }) => gh(["api", `repos/${remote.path}/compare/${base}...${head}`, "-H", "Accept: application/vnd.github.diff"]),
+  async sendReview({ remote }, { number, head, base, baseRef }, { verdict, body, comments }) {
+    const now = await ghJson(["pr", "view", String(number), "--repo", remote.path, "--json", "headRefOid,baseRefOid,baseRefName"], { timeout: CHECK_MS })
+      .catch((e) => { throw refused(e.message); });
+    if (now.headRefOid !== head) throw refused("It has new commits since you read it, so nothing was sent. Close this and open it again. Your comments are kept.");
+    if (now.baseRefName !== baseRef || now.baseRefOid !== base) throw refused("The branch it goes into has changed since you read it, so nothing was sent. Close this and open it again. Your comments are kept.");
+    return post(`repos/${remote.path}/pulls/${number}/reviews`, {
+      commit_id: head, event: EVENTS[verdict], body,
+      comments: comments.map(({ path, line, side, text }) => ({ path, line, side: side === "old" ? "LEFT" : "RIGHT", body: text })),
+    });
+  },
+  headRef: ({ number }) => `refs/pull/${number}/head`,
   async feedback(repo, pr) {
     const { reviewThreads } = await askAbout(repo, pr.number, THREADS);
     const open = reviewThreads.nodes.filter((thread) => !thread.isResolved && thread.comments.nodes.length);

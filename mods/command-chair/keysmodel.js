@@ -13,16 +13,22 @@ export const GROUPS = [
   { name: "Map", commands: [
     { command: "command-chair.expand", does: "Fill the window with the map, or bring the terminals back", offer: "cmd-shift-m" },
     { command: "command-chair.board", does: "Show the board of issues in place of the map", offer: "cmd-shift-b" },
+    { command: "command-chair.timeline", does: "Show the timeline of agents in place of the map", offer: "cmd-shift-t" },
+    { command: "command-chair.summary", does: "Copy a summary of the work", offer: "cmd-shift-j" },
+    { command: "command-chair.wall", does: "Show every agent's screen in place of the map", offer: "cmd-shift-w" },
     { command: "command-chair.keys", does: "Move around the map with the keyboard", offer: "cmd-shift-k" },
     { command: "command-chair.half", does: "Split the height evenly between map and terminals", offer: "cmd-shift-h" },
     { command: "command-chair.fit", does: "Keep the map only as tall as its agents need", offer: "cmd-shift-f" },
     { command: "command-chair.motion", does: "Turn animation off or on", offer: "cmd-shift-o" },
+    { command: "command-chair.looks", does: "Choose how Command Chair looks", offer: "cmd-shift-y" },
   ] },
   { name: "Panels", commands: [
     { command: "command-chair.git", does: "Show or hide Git", offer: "cmd-shift-g" },
     { command: "command-chair.issues", does: "Show or hide issues", offer: "cmd-shift-i" },
   ] },
   { name: "Help", commands: [
+    { command: "command-chair.settings", does: "Change settings", offer: "cmd-shift-n" },
+    { command: "command-chair.find", does: "Find anything: agents, issues, branches, commands", offer: "cmd-k" },
     { command: "command-chair.help", does: "Open this list", offer: "cmd-shift-u" },
     { command: "command-chair.demo", does: "Start or stop the simulation", offer: "cmd-shift-s" },
   ] },
