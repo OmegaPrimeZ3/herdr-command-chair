@@ -2,7 +2,7 @@
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme } from "herdr";
+import { closeOverlay, theme } from "herdr";
 import { CLEAR } from "./looks.js";
 
 export const art = (name) => `mods/command-chair/art/${name}.svg`;
@@ -152,6 +152,10 @@ export function countButton(t, id, name, count, hint, onClick, disabled) {
     .children(count ? [div().text_size(11).font_family(MONO).text_color(color).child(String(count))] : []);
   return disabled ? button : button.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(onClick);
 }
+
+/** The button that closes a dialog. */
+export const closeButton = (id, overlay) =>
+  iconButton(id, "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay));
 
 export function iconButton(id, name, hint, active, onClick, size = 16) {
   const t = theme();

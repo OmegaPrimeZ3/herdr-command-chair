@@ -9,6 +9,7 @@ import { checkbox, emptyNote, heading, notice, textButton } from "./kit.js";
 import { previewMerge } from "./merge.js";
 import { MessageFields } from "./messagefields.js";
 import { checkoutKey } from "./repo.js";
+import { plural } from "./words.js";
 
 const SETTING = "command-chair.mergeMessage";
 const writesMessage = () => shared(SETTING) !== false;
@@ -73,7 +74,7 @@ export class MergeForm {
     const count = this.preview.commits.length;
     if (!count) return form.child(emptyNote(`${this.target} already has everything on ${this.branch.name}.`));
     return form.child(v_flex().px(8).gap(8)
-      .child(div().px(4).text_size(12).text_color(t.muted).child(count === 1 ? "1 commit" : `${count} commits`))
+      .child(div().px(4).text_size(12).text_color(t.muted).child(plural(count, "commit")))
       .child(checkbox(t, "merge-writes", "Write the message for me", writesMessage(), (_e, cx) => {
         setShared(SETTING, !writesMessage());
         this.fields.set(this.written());

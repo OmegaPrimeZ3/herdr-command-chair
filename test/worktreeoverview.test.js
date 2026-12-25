@@ -10,7 +10,8 @@ import { hadCommits, inOrder } from "../mods/command-chair/worktreemodel.js";
 const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const { listWorktrees } = await import("../mods/command-chair/worktrees.js");
-const { eachOf, mergedByPr, readWorktrees } = await import("../mods/command-chair/worktreestate.js");
+const { forgeFor } = await import("../mods/command-chair/forges/index.js");
+const { eachOf, readWorktrees, wentIn } = await import("../mods/command-chair/worktreestate.js");
 
 /** A repository on `main`, in a folder with a space in its name. `tree` adds a worktree on a new branch. */
 function setup(t) {
@@ -146,7 +147,7 @@ test("a squash merge counts only if the pull request had every commit here", asy
   const merged = (head, pr) => {
     writeFileSync(join(dir, "pr.json"), JSON.stringify({ state: "MERGED", headRefOid: last, closedAt: "2100-01-01T00:00:00Z", ...pr }));
     writeFileSync(join(dir, "list.json"), JSON.stringify(pr ? [{ number: 1, isCrossRepository: false }] : []));
-    return mergedByPr(repo, { branch: "squashed", head });
+    return forgeFor(repo).branchPr(repo, "squashed").then((found) => wentIn(repo, found, head));
   };
   assert.equal(await merged(last, {}), true, "the same commit");
   assert.equal(await merged(early, {}), true, "behind it");

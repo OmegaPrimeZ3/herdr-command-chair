@@ -652,6 +652,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 
 | File in `mods/command-chair` | Its job |
 |---|---|
+| `words.js` | Wording that more than one module needs. Pure |
 | `fleet.js` | Who the agents are, who launched whom, what changed. Pure |
 | `chart.js` | Where everything sits on the map. Pure |
 | `state.js` | Reads Herdr and runs its commands for every pane |

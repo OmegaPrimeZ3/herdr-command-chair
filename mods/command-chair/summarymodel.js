@@ -2,6 +2,7 @@
 
 import { issueKeyOf } from "./issuebranch.js";
 import { duration } from "./timelinemodel.js";
+import { plural } from "./words.js";
 
 export const ranges = { today: "Today", yesterday: "Yesterday", week: "7 days" };
 
@@ -85,7 +86,7 @@ function sections({ range, requests = [], issues = [], agents = [], commits = []
     const what = key && issues.some((i) => i.key === key) ? describe(branch) + " — " : "";
     const lines = detailed ? list.map((c) =>
       `\n  - ${c.hash.slice(0, 8)} ${plain(c.subject)}${names.length > 1 ? " — " + plain(c.author) : ""}`).join("") : "";
-    other.push(`${what}${plain(branch)} — ${list.length} commit${list.length === 1 ? "" : "s"}${who}${lines}`);
+    other.push(`${what}${plain(branch)} — ${plural(list.length, "commit")}${who}${lines}`);
   }
   return [["Merged", merged], ["In review", review], ["Being worked on", working],
     ["Waiting for you", waiting], ["Other commits", other]];
