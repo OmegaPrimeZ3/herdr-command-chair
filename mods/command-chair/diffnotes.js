@@ -8,6 +8,11 @@
 
 import { plural } from "./words.js";
 
+// Where they're kept, and what was in the box when a dialog closed, one per diff. The
+// simulation's are apart, so that none takes the place of a real one.
+export const REAL_NOTES = { notes: "command-chair.diffnotes", typing: "command-chair.diffnotes.typing" };
+export const DEMO_NOTES = { notes: "command-chair.demo-diffnotes", typing: "command-chair.demo-diffnotes.typing" };
+
 export const MAX_KEPT = 200;
 export const MAX_COMMENT = 2000;
 // Farther than this, a line that reads the same is taken to be another one.

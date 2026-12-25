@@ -1268,3 +1268,36 @@ test("a box reopened for one of several shows that it's being sent", async t => 
   await cx.settle();
   assert.deepEqual(app.sent, [["t1", "Continue"], ["t2", "Continue"]]);
 });
+
+/** `hc send` that refuses t1 and takes the rest. */
+const refuseFirst = () => {
+  app.launch = { hc: async (args) => {
+    const [to, text] = args.slice(2);
+    if (to === "t1") return { code: 1, stdout: "", stderr: "Busy" };
+    app.sent.push([to, text]);
+    return { code: 0, stdout: "", stderr: "" };
+  } };
+};
+
+test("the draft stays if one of two messages with the same words didn't arrive", async t => {
+  const { cx, second } = continueMessage(t);
+  refuseFirst();
+  byId(second.render(), "message-send").press(cx);
+  await cx.settle();
+  assert.deepEqual(app.sent, [["t2", "Continue"]]);
+  assert.equal(shared("command-chair.draft"), "Continue");
+});
+
+test("who didn't get a message to several is told once its box is closed", async t => {
+  const { cx, second } = continueMessage(t);
+  await cx.settle();
+  refuseFirst();
+  app.notices = [];
+  second.text.type("Stop", cx);
+  second.toggle("t1", cx);
+  byId(second.render(), "message-send").press({ ...cx, spawn() {} });
+  second.close();
+  await cx.settle();
+  assert.equal(app.notices.length, 1);
+  assert.match(app.notices[0].title, /^Couldn't send to /);
+});

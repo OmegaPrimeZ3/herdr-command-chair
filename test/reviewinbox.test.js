@@ -715,3 +715,17 @@ test("the programs that post are stopped well before a send counts as not known"
   const longest = gh.limits.reduce((sum, ms) => sum + ms, 0);
   assert.ok(longest <= SEND_MS / 2, `${longest} of ${SEND_MS}`);
 });
+
+test("a real pull request open when the simulation begins can't be reviewed from it", async (t) => {
+  reset();
+  const gh = fakeGh(t);
+  const d = await ready();
+  setShared("command-chair.demo", 0);
+  t.after(() => setShared("command-chair.demo", null));
+  await d.press("pr-send");
+  assert.equal(gh.posted.length, 0);
+  assert.match(textOf(d.draw()), /simulation is on/);
+  setShared("command-chair.demo", null);
+  await d.press("pr-send");
+  assert.equal(gh.posted.length, 1);
+});

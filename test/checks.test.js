@@ -343,3 +343,23 @@ test("Run is disabled while Git is busy", t => {
   const rows = checkRows({}, { repo, busy: "Pushing" }, { branch });
   assert.ok(!("press" in byId(rows, "checks-run")));
 });
+
+test("the time the computer slept isn't counted against a check", async t => {
+  const repo = checkout(t);
+  const began = Date.now();
+  const job = { ...repo, name: "check-long", demo: false, address: "t5", result: "running", startedAt: began - 60000 };
+  setShared("command-chair.checks", [job]);
+  const asked = [];
+  app.hc = ([verb]) => {
+    asked.push(verb);
+    const terminal = { ...job, state: "live" };
+    return { code: 0, stdout: JSON.stringify(verb === "ls" ? { terminals: [terminal] } : terminal) };
+  };
+  t.mock.timers.enable({ apis: ["Date"], now: began });
+  const watcher = new CheckWatcher();
+  await watcher.poll();
+  t.mock.timers.setTime(began + 70 * 60000);
+  await watcher.poll();
+  assert.ok(!asked.includes("kill"));
+  assert.equal(checkFor(repo).result, "running");
+});
