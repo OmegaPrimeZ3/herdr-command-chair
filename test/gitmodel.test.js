@@ -15,7 +15,7 @@ test("status and log read what real git prints", () => {
     git("init", "-q", "-b", "trunk");
     writeFileSync(join(dir, "a file.txt"), "one\n");
     assert.deepEqual(status(), {
-      branch: "trunk", hasHead: false, upstream: null, ahead: 0, behind: 0,
+      branch: "trunk", head: null, hasHead: false, upstream: null, ahead: 0, behind: 0,
       staged: [], unstaged: [{ path: "a file.txt", mark: "A", fresh: true }],
     });
     git("add", ".");
