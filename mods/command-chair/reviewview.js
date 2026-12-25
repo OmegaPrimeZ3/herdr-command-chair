@@ -7,7 +7,7 @@ import { closeOverlay, openOverlay, props, run, spaces, theme } from "herdr";
 import { isDemo } from "./demoswitch.js";
 import { elapsed } from "./fleet.js";
 import { agentOn } from "./handoff.js";
-import { MONO, checkbox, choiceRow, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
+import { MONO, checkbox, choiceRow, dot, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { menu } from "./launcher.js";
 import { changedPaths, readNow, reviewFor, reviewable, sendFindings, startReview, tabOf } from "./review.js";
 import { findingCount, isOld, reviewLine, suggest } from "./reviewmodel.js";
@@ -36,9 +36,10 @@ export function reviewRow(t, repo, head) {
   if (!review) return [];
   const bad = review.findings?.some((f) => f.severity === "blocker");
   const color = review.state === "open" && !review.quiet ? t.working : bad ? t.blocked : t.muted;
-  return [div().id("git-review").flex_none().mx(8).mb(8).px(8).py(4).rounded(6).truncate().text_size(12).text_color(color)
-    .cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Open the review")
-    .on_click(() => openReview(repo)).child(reviewLine(review, head, Date.now()))];
+  return [h_flex().id("git-review").flex_none().h(24).mx(8).mb(6).px(8).gap(6).items_center().rounded(6)
+    .cursor_pointer().hover((s) => s.bg(t.hover)).tooltip("Open the review").on_click(() => openReview(repo))
+    .child(dot(color, 6))
+    .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(color).child(reviewLine(review, head, Date.now())))];
 }
 
 export class ReviewRole {
