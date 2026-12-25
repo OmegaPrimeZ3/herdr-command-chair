@@ -4,26 +4,26 @@
 const USUAL = 3;
 const MOST = 10;
 // An agent takes a moment to report itself. Until then, having started it is all there is to go by.
-export const GRACE_MS = 60000;
+const GRACE_MS = 60000;
 const ACTIVE = new Set(["working", "blocked"]);
 
 export const asLimit = (n) => Math.min(MOST, Math.max(1, Math.round(n ?? USUAL)));
 
+export const recentStarts = (started, now) => [...started].filter(([, at]) => now - at < GRACE_MS);
+
 /**
  * What the agents in a repository's issue worktrees, [{ key, status }], leave open.
- * `started` is a Map of issue keys to when an agent was last started on each.
+ * `reserved` holds issue keys with a place even if no agent is working yet.
  * `taken` has the keys that have an agent, `running` is how many are working or waiting.
  */
-export function standing(agents, started, now) {
+export function standing(agents, reserved) {
   const active = agents.filter((a) => ACTIVE.has(a.status));
-  const recent = [...started].filter(([, at]) => now - at < GRACE_MS).map(([key]) => key);
+  const recent = [...reserved];
   return {
     taken: new Set([...agents.map((a) => a.key), ...recent]),
     running: active.length + recent.filter((key) => !active.some((a) => a.key === key)).length,
   };
 }
-
-const atMost = (limit) => `${limit} ${limit === 1 ? "agent" : "agents"} at most`;
 
 /** The picked `issues` split into those to start now and those for later, with the button's label. */
 export function planFor(issues, limit, running) {
@@ -31,7 +31,7 @@ export function planFor(issues, limit, running) {
   const now = issues.slice(0, room);
   const later = issues.slice(room);
   let label = now.length === 1 ? "Start 1 agent" : `Start ${now.length} agents`;
-  if (later.length) label = now.length ? `Start ${now.length} of ${issues.length}: ${atMost(limit)}` : `No room now: ${atMost(limit)}`;
+  if (later.length) label = now.length ? `Start ${now.length}, queue ${later.length}` : `Queue ${later.length}`;
   return { now, later, label };
 }
 

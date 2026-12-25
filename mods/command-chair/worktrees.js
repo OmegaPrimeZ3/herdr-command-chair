@@ -41,12 +41,13 @@ export async function filesFolder(repo) {
  * title counts too, as issues are renamed, but not once it's merged: then it may be about another
  * issue with this number, from before the project changed trackers. `trunk` finds what it's merged into.
  */
-async function branchOf(repo, issue, refs, trunk) {
+async function branchOf(repo, issue, refs, trunk, newOnly) {
   const under = `${refs}/${branchFor(issue).split("/").slice(0, 2).join("/")}`;
   const list = async (...which) => (await inMain(repo, [...READ, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", ...which, under]))
     .split("\n").map((ref) => ref.slice(refs.length + 1)).filter((name) => issueKeyOf(name) === issue.key);
   const own = branchFor(issue);
   const all = await list();
+  if (newOnly) return all[0];
   if (all.includes(own)) return own;
   if (!all.length) return undefined;
   const into = await trunk();
@@ -54,19 +55,19 @@ async function branchOf(repo, issue, refs, trunk) {
 }
 
 /** The arguments of `git worktree add` for the issue's branch, after its path. */
-async function checkoutOf(repo, issue, base) {
+async function checkoutOf(repo, issue, base, newOnly) {
   // As it is on the remote now, or offline as last fetched.
   const known = async () => (await trunkOf({ ...repo, root: repo.main }))?.ref;
   const trunk = () => freshBase(repo).then((ref) => (ref === "HEAD" ? known() : ref), known);
   // The branch outlives a removed worktree, and the work on it goes on.
-  const kept = await branchOf(repo, issue, "refs/heads", trunk);
+  const kept = await branchOf(repo, issue, "refs/heads", trunk, newOnly);
   if (kept) return { branch: kept, how: [kept] };
   if (await hasOrigin(repo)) {
     const pattern = branchFor(issue).replace(/[^/]*$/, "*");
     // Pruned, so one deleted there after its merge doesn't come back.
     await inMain(repo, ["fetch", "--prune", "origin", `+refs/heads/${pattern}:refs/remotes/origin/${pattern}`], NETWORK_MS);
-    const theirs = await branchOf(repo, issue, "refs/remotes/origin", trunk);
-    if (theirs) return { branch: theirs, how: ["-b", theirs, `origin/${theirs}`] };
+    const theirs = await branchOf(repo, issue, "refs/remotes/origin", trunk, newOnly);
+    if (theirs) return { branch: theirs, remote: true, how: ["-b", theirs, `origin/${theirs}`] };
   }
   const branch = branchFor(issue);
   return { branch, how: ["--no-track", "-b", branch, await base()], made: true };
@@ -76,12 +77,24 @@ async function checkoutOf(repo, issue, base) {
  * This issue's worktree as { path, branch }, made if there is none. `copy` lists
  * files to bring over from filesFolder(), and `base()` resolves with what a
  * new branch starts from. A worktree just made is `fresh`, and `made` if its
- * branch is new too.
+ * branch is new too. beforeNew can refuse even an old, merged branch.
  */
-export async function worktreeFor(repo, issue, copy = [], base = () => freshBase(repo)) {
+export async function worktreeFor(repo, issue, copy = [], base = () => freshBase(repo), beforeNew) {
   const there = (await issueWorktrees(repo)).find((w) => w.key === issue.key);
-  if (there) return there;
-  return addWorktree(repo, await checkoutOf(repo, issue, base), copy);
+  if (!there) {
+    const checkout = await checkoutOf(repo, issue, base, Boolean(beforeNew));
+    if (checkout.remote) beforeNew?.(false, checkout.branch, null);
+    return addWorktree(repo, checkout, copy, beforeNew);
+  }
+  if (!beforeNew) return there;
+
+  // An interrupted queue start can leave its checkout before setup runs.
+  beforeNew(false, there.branch, there.head);
+  const from = copy.length && await filesFolder(repo);
+  const dirty = await git({ ...repo, root: there.path }, [...READ, "status", "--porcelain"]);
+  beforeNew(false, there.branch, there.head, Boolean(dirty));
+  if (copy.length) await copyFiles(repo, from, there.path, copy);
+  return { ...there, fresh: true, made: true };
 }
 
 export async function taskWorktree(repo, branch, copy) {
@@ -89,12 +102,23 @@ export async function taskWorktree(repo, branch, copy) {
   return addWorktree(repo, { branch, base, how: ["--no-track", "-b", branch, base] }, copy);
 }
 
-async function addWorktree(repo, { branch, how, base, made }, copy) {
+const copyFiles = (repo, from, path, copy) =>
+  must("sh", ["-c", COPY, "copy", from, path, ...copy], { on: repo.on, timeout: CHECKOUT_MS });
+
+async function addWorktree(repo, { branch, how, base, made }, copy, beforeNew) {
   const path = `${await worktreeRoot(repo)}/${repo.name}/${branch.replaceAll("/", "-")}`;
   const from = await filesFolder(repo);
+  if (beforeNew) {
+    const ref = made ? how.at(-1) : "refs/heads/" + branch;
+    const tip = (await inMain(repo, ["rev-parse", "--verify", ref + "^{commit}"])).trim();
+    if (made) how[how.length - 1] = tip;
+    beforeNew(Boolean(made), branch, tip);
+    // A retry after a failed copy has a branch but no checkout yet.
+    made = true;
+  }
   await inMain(repo, ["worktree", "add", ...how.slice(0, -1), path, how.at(-1)], CHECKOUT_MS);
   try {
-    await must("sh", ["-c", COPY, "copy", from, path, ...copy], { on: repo.on, timeout: CHECKOUT_MS });
+    await copyFiles(repo, from, path, copy);
   } catch (e) {
     // Nobody has worked in it yet. Left behind, it would pass for one that was set up.
     await inMain(repo, ["worktree", "remove", "--force", path]);

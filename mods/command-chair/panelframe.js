@@ -29,6 +29,10 @@ export class PanelFrame {
     cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
   }
 
+  close() {
+    this.panel.dispose?.();
+  }
+
   get repo() {
     return this.finder.repo;
   }
