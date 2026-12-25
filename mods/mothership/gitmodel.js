@@ -56,6 +56,17 @@ export function parseLog(text) {
   });
 }
 
+export const STASH_FORMAT = "%H%x1f%ct%x1f%gs";
+
+/** `git stash list`, latest first. One made without a name has a null `name`. */
+export function parseStashes(text) {
+  return text.split("\n").filter(Boolean).map((line) => {
+    const [hash, seconds, ...rest] = line.split("\x1f");
+    const [, kind, branch, name] = /^(WIP on|On) (.+?): (.*)$/.exec(rest.join("\x1f")) ?? [];
+    return { hash, at: Number(seconds) * 1000, branch: branch ?? "", name: kind === "WIP on" ? null : name ?? rest.join("\x1f") };
+  });
+}
+
 export const BRANCH_FORMAT = "%(refname)%09%(symref)";
 
 /** `git for-each-ref` as [{ name, ref, remote }]. A remote's HEAD only points at another one. */

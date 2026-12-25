@@ -11,6 +11,7 @@ const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const repoGit = await import("../mods/mothership/repo.js");
 const { abortMerge, finishMerge, merge, previewMerge, readMerge } = await import("../mods/mothership/merge.js");
+const { dropStash, readStashes, restoreStash, stash } = await import("../mods/mothership/stash.js");
 
 /** A repository on `main` with a remote, and a second clone standing in for a colleague. */
 function setup(t) {
@@ -73,7 +74,7 @@ test("a merge refuses when there is work to lose or something moved", async (t) 
   me.git("switch", "-q", "main");
   const preview = await previewMerge(repo, await find(repo, "x"));
   appendFileSync(join(me.cwd, "a.txt"), "edit\n");
-  await assert.rejects(merge(repo, preview, "m"), /Commit your changes first/);
+  await assert.rejects(merge(repo, preview, "m"), /Commit or stash your changes first/);
   me.git("commit", "-qam", "Edit");
   await assert.rejects(merge(repo, preview, "m"), /new commits since/);
   const again = await previewMerge(repo, await find(repo, "x"));
@@ -161,4 +162,40 @@ test("a remote's branch is checked out as a local one that follows it", async (t
   assert.equal(me.git("rev-parse", "--abbrev-ref", "HEAD", "@{upstream}"), "feat/theirs\norigin/feat/theirs");
   await repoGit.switchBranch(repo, { name: "main", remote: false });
   assert.deepEqual(switchable(await repoGit.readBranches(repo)).map((b) => b.name).sort(), ["feat/theirs", "main"]);
+});
+
+test("stash takes new files too, and is found by hash when its number changes", async (t) => {
+  const { me, repo } = setup(t);
+  appendFileSync(join(me.cwd, "a.txt"), "edit\n");
+  writeFileSync(join(me.cwd, "new.txt"), "new\n");
+  await stash(repo, "Half done: tax");
+  assert.equal(me.git("status", "--porcelain"), "");
+  const [first] = await readStashes(repo);
+  assert.deepEqual([first.name, first.branch], ["Half done: tax", "main"]);
+  const diff = await repoGit.readDiff(repo, { stash: first.hash });
+  assert.match(diff, /\+edit/);
+  assert.match(diff, /\+new/);
+
+  writeFileSync(join(me.cwd, "later.txt"), "later\n");
+  await stash(repo, "");
+  const [later] = await readStashes(repo);
+  assert.equal(later.name, null);
+  await restoreStash(repo, first.hash);
+  assert.equal(me.git("status", "--porcelain"), "M a.txt\n?? new.txt");
+  assert.deepEqual((await readStashes(repo)).map((s) => s.hash), [later.hash]);
+  await dropStash(repo, later.hash);
+  await assert.rejects(dropStash(repo, later.hash), /gone/);
+});
+
+test("a stash that conflicts stays in the list; one that can't apply changes nothing", async (t) => {
+  const { me, repo } = setup(t);
+  writeFileSync(join(me.cwd, "a.txt"), "stashed\n");
+  await stash(repo, "x");
+  const [entry] = await readStashes(repo);
+  writeFileSync(join(me.cwd, "a.txt"), "dirty\n");
+  await assert.rejects(restoreStash(repo, entry.hash), (e) => !/Restored with conflicts/.test(e.message));
+  me.git("commit", "-qam", "Other");
+  await assert.rejects(restoreStash(repo, entry.hash), /Restored with conflicts/);
+  assert.deepEqual((await repoGit.readRepo(repo)).unstaged, [{ path: "a.txt", mark: "U" }]);
+  assert.equal((await readStashes(repo)).length, 1);
 });

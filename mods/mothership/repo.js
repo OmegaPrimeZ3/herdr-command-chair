@@ -102,9 +102,10 @@ export async function pull(repo) {
 export const push = (repo, upstream) =>
   git(repo, upstream ? ["push"] : ["push", "-u", "origin", "HEAD"], HOOKS_MS);
 
-/** The diff of a file or a commit, as text. */
-export async function readDiff(repo, { file, staged, hash }) {
+/** The diff of a file, a commit or a stash, as text. */
+export async function readDiff(repo, { file, staged, hash, stash }) {
   const plain = ["--no-color", "--no-ext-diff"];
+  if (stash) return git(repo, [...READ, "stash", "show", "--include-untracked", "--stat", "--patch", ...plain, stash]);
   if (hash) return git(repo, [...READ, "show", "--stat", "--patch", ...plain, hash]);
   if (!file.fresh) return git(repo, [...READ, "diff", ...plain, ...(staged ? ["--cached"] : []), "--", file.path]);
   // An untracked file is compared with nothing; git exits 1 when they differ.

@@ -23,7 +23,7 @@ export async function previewMerge(repo, branch) {
 export async function merge(repo, { branch, at }, message) {
   // Git can't promise to bring uncommitted changes back when a merge is aborted.
   if (await git(repo, [...READ, "status", "--porcelain", "--untracked-files=no"])) {
-    throw new Error("Commit your changes first. Aborting a merge could lose them.");
+    throw new Error("Commit or stash your changes first. Aborting a merge could lose them.");
   }
   if ((await tips(repo, branch)) !== at) {
     throw new Error("There are new commits since this opened. Cancel and open it again to include them.");

@@ -18,8 +18,8 @@ The map expanded, with `mothership.expand`:
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **Answer from the map.** Click a red body, or the alert in the title bar, and that agent's
   live terminal opens over whatever you're doing. It closes once the agent has its answer.
-- **Git beside the terminals.** Stage, commit, switch or create a branch, fetch, pull,
-  push and merge, read any diff, and see the branch's pull request with its checks.
+- **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
+  pull, push and merge, read any diff, and see the branch's pull request with its checks.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **Click any other body** to go to its terminal. A helper without a pane opens as a peek.
@@ -74,8 +74,12 @@ to both and is kept for the space. Click its name to pick another.
   and who wrote them. Click a file or a commit to read its diff.
 - Click the branch to switch, find one or create one. Picking a remote's branch makes a local
   one that follows it.
+- **Stash** puts everything uncommitted aside, new files too, under the name typed in the
+  message box. Stashes are listed below the changes, to read, **Restore** or **Delete**. A
+  repository's worktrees share them. Edits come back unstaged.
 - Pull only fast-forwards. When you and the remote both have new commits, it opens a merge.
-- Nothing force-pushes, and only aborting a merge discards anything. It asks first.
+- Nothing force-pushes. Only aborting a merge and deleting a stash discard anything, and both
+  ask first.
 - "Open a pull request" opens GitHub's form; you send it from there.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/mothership/issues`.
@@ -163,6 +167,7 @@ npm run art    # redraws mods/mothership/art from tools/build-art.mjs
 | `handoff.js`, `handofftext.js` | Giving an issue to an agent |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
 | `merge.js`, `mergeform.js` | Merging, and its form |
+| `stash.js` | Putting work aside |
 | `branchpicker.js` | The list of branches to switch to or merge |
 | `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
 | `reply.js` | The bar over a waiting agent's terminal |

@@ -1,5 +1,5 @@
-// The Git panel: branch, remote, merging and pull request, over a tab of changes to stage and
-// commit and a tab of history.
+// The Git panel: branch, remote, merging and pull request, over a tab of changes
+// to stage, commit or stash and a tab of history.
 
 import { div, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
@@ -13,6 +13,7 @@ import { abortMerge, finishMerge, merge, readMerge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
 import * as git from "./repo.js";
+import { dropStash, readStashes, restoreStash, stash } from "./stash.js";
 
 const READ_MS = 4000;
 const PR_MS = 60000;
@@ -52,6 +53,8 @@ export class GitPanel extends RepoPanel {
     super.show(repo);
     this.status = null;
     this.merging = null;
+    this.stashes = [];
+    this.dropping = null; // The stash whose Delete was pressed once.
     this.close();
     this.pr = undefined;
     this.prFor = null;
@@ -59,7 +62,7 @@ export class GitPanel extends RepoPanel {
   }
 
   tick(cx) {
-    this.refresh(cx, READ_MS, async (repo) => ({ status: await git.readRepo(repo), merging: await readMerge(repo) }));
+    this.refresh(cx, READ_MS, async (repo) => ({ status: await git.readRepo(repo), merging: await readMerge(repo), stashes: await readStashes(repo) }));
     this.refreshPr(cx);
   }
 
@@ -86,6 +89,12 @@ export class GitPanel extends RepoPanel {
       this.message.set_value("");
       after?.(cx);
     });
+  }
+
+  /** Named after the message box, if something is typed there. */
+  stash(cx) {
+    const name = this.message.value().trim();
+    this.act(cx, "Stashing", (repo) => stash(repo, name), () => this.message.set_value(""));
   }
 
   push(cx) {
@@ -174,7 +183,28 @@ export class GitPanel extends RepoPanel {
       .children(this.files(t, "Staged", s.staged, true))
       .children(conflicts.length ? [heading(t, `Conflicts ${conflicts.length}`), ...this.rows(t, conflicts, false, resolve, "Mark as resolved")] : [])
       .children(this.files(t, "Not staged", s.unstaged.filter((f) => !conflicts.includes(f)), false, stageAll))
-      .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")]);
+      .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")])
+      .children(this.stashes.length ? [heading(t, `Stashed ${this.stashes.length}`), ...this.stashes.map((e) => this.stashRow(t, e))] : []);
+  }
+
+  stashRow(t, entry) {
+    const { hash, name, branch, at } = entry;
+    const sure = this.dropping === hash;
+    const press = (go) => (_e, cx) => {
+      cx.stop_propagation();
+      go(cx);
+      cx.notify();
+    };
+    return h_flex().id(`git-stash-${hash}`).flex_none().pl(12).pr(6).py(4).gap(4).items_center().cursor_pointer()
+      .hover((el) => el.bg(t.hover)).on_click(() => this.diff(name ?? "Unnamed stash", { stash: hash }))
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().truncate().text_size(12).text_color(t.foreground).child(name ?? "Unnamed"))
+        .child(div().truncate().text_size(11).text_color(t.dim).child(`${branch}  ${elapsed(at, Date.now())}`)))
+      .child(textButton(t, `git-stash-restore-${hash}`, "Restore", press((cx) => this.act(cx, "Restoring", (repo) => restoreStash(repo, hash))), { quiet: true, disabled: Boolean(this.merging) }))
+      .child(textButton(t, `git-stash-drop-${hash}`, sure ? "Delete for good?" : "Delete", press((cx) => {
+        this.dropping = sure ? null : hash;
+        if (sure) this.act(cx, "Deleting", (repo) => dropStash(repo, hash));
+      }), { quiet: true }));
   }
 
   branchRow(t, s) {
@@ -216,10 +246,13 @@ export class GitPanel extends RepoPanel {
   }
 
   commitBox(t, s) {
+    const canStash = s.hasHead && s.staged.length + s.unstaged.length > 0 && !conflictsIn(s).length;
     const disabled = !s.staged.length || !this.message.value().trim();
     return v_flex().flex_none().px(8).pb(8).gap(6)
       .child(h_flex().child(field(t, "git-message", Input.new(this.message))))
-      .child(h_flex().gap(6).justify_end()
+      .child(h_flex().gap(6)
+        .child(textButton(t, "git-stash", "Stash", (_e, cx) => this.stash(cx), { disabled: !canStash }))
+        .child(div().flex_1())
         .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, (cx) => this.push(cx)), { disabled })] : [])
         .child(textButton(t, "git-commit", s.staged.length ? `Commit ${s.staged.length}` : "Commit", (_e, cx) => this.commit(cx), { primary: true, disabled })));
   }
