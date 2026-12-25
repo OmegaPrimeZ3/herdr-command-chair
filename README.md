@@ -37,6 +37,8 @@ The map expanded, with `command-chair.expand`:
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **Have another agent review the branch.** Its findings come back as a list, and the ones you tick
   go to the agent that did the work.
+- **Or let an issue carry itself** from its agent through your checks, a review and the fixes, to
+  ready for you. Off until you turn it on.
 - **The first time, the map explains itself.** With no agent running it offers to start one or to
   watch the simulation, and names what's missing (`git`, `gh` and its login, a coding agent) with the
   command that gets it, on the machine of the space you're in. It goes once an agent runs, or with **Don't show again**.
@@ -290,6 +292,44 @@ and the age of its last commit.
 - **Open** goes to its space, or makes one. **Remove…** opens Herdr's own dialog. The main
   checkout and locked worktrees have no **Remove…**.
 
+### From issue to ready
+
+In Issues, open the sliders and tick **Carry issues through by themselves** under **Carry issues
+through**, then **Save**. It's off by default and set for each repository. Pick the steps (checks
+need a command under **Checks**, a review needs who reviews), how many rounds are allowed (1 to 5,
+3 at first), and what goes back from a review: blockers, or blockers and should-fix.
+
+An agent you then start on an issue from Command Chair goes on by itself:
+
+1. It builds. When it's finished, the checks run. A failure goes back to it.
+2. Once they pass, another agent reviews the branch. The findings you chose go back to it.
+3. After a fix the checks and the review run again, until there's nothing to send: **Ready to review**.
+
+A round is one time something goes back to the agent. The board's card, **Agents** and Git show the
+step and round, such as "Reviewing, round 2 of 3". The card and Git have **Pause**, **Resume** and
+**Stop**, and **Clear** once it's over.
+
+- Only new issue branches are carried. A branch that was already there, here or on `origin`, isn't,
+  nor is one on another machine.
+- It waits while its agent, or the reviewer, asks you something, and goes on once you've answered.
+- "Checks passed" means they ran on the files as they are. If the files moved meanwhile they run
+  again, three times at most, so have Git ignore what your checks write, such as test reports.
+- **Ready to review** goes away once the branch or the files change, or the agent goes back to work.
+- It waits for a review you asked for yourself, then stops: yours is never replaced.
+- It stops, says why in the log, and with a notice if you're elsewhere, when: the rounds are used
+  up; a finding it sent comes up again; the agent hits an error or exits; a second agent works in
+  the worktree; the branch changes; the agent changed nothing; work is still uncommitted after it was
+  asked once to commit, or appeared during a review; the files keep changing; the checks are stopped
+  or can't run; a review can't be read, another takes its place, or the reviewer writes nothing in
+  its first 3 minutes and sits idle; or nothing has moved for 60 minutes.
+- It types only at the agent it started, and only while that one is idle or finished. If you're
+  typing there, it gives up after a few seconds and tries again a minute later. It never commits,
+  pushes, merges, opens a pull request, resets, answers for you or starts a second builder.
+- No more are carried at once in a repository than **Agents at once**. The rest wait their turn.
+- What's saved applies to agents started after. Pause and Stop don't stop checks or a review
+  already running.
+- In the simulation, the agent on #128 goes through every step in about 40 seconds. Nothing starts.
+
 ### A second opinion
 
 **Have it reviewed…** in the **…** menu starts another agent on the branch checked out.
@@ -457,6 +497,9 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
 | `review.js`, `reviewview.js` | A second agent's review: starting and following it; its dialog and the line in Git |
 | `reviewmodel.js` | What the reviewer is told and may write back, whom to suggest, what's old. Pure |
+| `pipeline.js`, `pipelineruns.js` | Moving an issue on to ready; the runs, their settings, pausing and stopping |
+| `pipelinemodel.js` | What to do next with a run, and what to say about it. Pure |
+| `pipelineview.js` | The line about a run, its settings, and the note where agents start |
 | `reviewers.js` | Which terminals hold reviewers, so none is given work |
 | `fingerprint.js` | A checkout's commit, branch and uncommitted work, to tell whether it has moved |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |

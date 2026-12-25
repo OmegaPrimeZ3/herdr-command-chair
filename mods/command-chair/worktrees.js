@@ -69,13 +69,14 @@ async function checkoutOf(repo, issue, base) {
     if (theirs) return { branch: theirs, how: ["-b", theirs, `origin/${theirs}`] };
   }
   const branch = branchFor(issue);
-  return { branch, how: ["--no-track", "-b", branch, await base()] };
+  return { branch, how: ["--no-track", "-b", branch, await base()], made: true };
 }
 
 /**
  * This issue's worktree as { path, branch }, made if there is none. `copy` lists
  * files to bring over from filesFolder(), and `base()` resolves with what a
- * new branch starts from. A worktree just made is `fresh`.
+ * new branch starts from. A worktree just made is `fresh`, and `made` if its
+ * branch is new too.
  */
 export async function worktreeFor(repo, issue, copy = [], base = () => freshBase(repo)) {
   const there = (await issueWorktrees(repo)).find((w) => w.key === issue.key);
@@ -88,7 +89,7 @@ export async function taskWorktree(repo, branch, copy) {
   return addWorktree(repo, { branch, base, how: ["--no-track", "-b", branch, base] }, copy);
 }
 
-async function addWorktree(repo, { branch, how, base }, copy) {
+async function addWorktree(repo, { branch, how, base, made }, copy) {
   const path = `${await worktreeRoot(repo)}/${repo.name}/${branch.replaceAll("/", "-")}`;
   const from = await filesFolder(repo);
   await inMain(repo, ["worktree", "add", ...how.slice(0, -1), path, how.at(-1)], CHECKOUT_MS);
@@ -101,7 +102,7 @@ async function addWorktree(repo, { branch, how, base }, copy) {
     if (base) await inMain(repo, ["update-ref", "-d", "refs/heads/" + branch, base]).catch(() => {});
     throw e;
   }
-  return { path, branch, fresh: true };
+  return { path, branch, fresh: true, made };
 }
 
 const hasOrigin = async (repo) => (await inMain(repo, ["remote"])).split("\n").includes("origin");

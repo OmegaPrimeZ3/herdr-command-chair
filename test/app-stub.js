@@ -16,6 +16,7 @@ export async function exec(command, args, options) {
   const line = [command, ...args].join(" ");
   app.ran.push(line);
   await app.before?.(line);
+  if (command === "hc") return hc(args); // Never the real one: it types at live agents.
   if (command === "security") return { code: 44, stdout: "", stderr: "" }; // Never the real Keychain.
   if (command === "gh") return { code: 1, stdout: "", stderr: "no gh in tests" };
   return stub.exec(command, args, options);
@@ -45,7 +46,7 @@ export const knownAgents = own("knownAgents", async () => [{ installed: true, ru
 export const run = own("run", (command, args) => { app.started.push([command, args]); });
 export const hc = own("hc", async (args) => {
   if (app.sendFails) return { code: 1, stdout: "", stderr: app.sendFails };
-  app.sent.push(args.slice(2));
+  app.sent.push(args.slice(args.indexOf("--") + 1));
   return { code: 0, stdout: "", stderr: "" };
 });
 export const openOverlay = own("openOverlay", unused);

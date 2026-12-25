@@ -8,7 +8,8 @@ import { isDemo } from "./demoswitch.js";
 import { briefName, briefText, taskFor } from "./handofftext.js";
 import { isReviewer } from "./reviewers.js";
 import { hcError } from "./messaging.js";
-import { mustBeOn, repoKey } from "./repo.js";
+import { carries, carry } from "./pipelineruns.js";
+import { findRepo, git, mustBeOn, repoKey } from "./repo.js";
 import { withSetup } from "./setupscript.js";
 import { GRACE_MS } from "./startplan.js";
 import { clientFor } from "./trackers/index.js";
@@ -55,11 +56,25 @@ async function usualAgent(on) {
   return agent.run;
 }
 
+// `hc send` waits, up to a minute, for what the person is typing there. Longer
+// than it takes otherwise, and short enough that what was looked at still holds.
+const AT_ONCE_MS = 8000;
+
+/** Types only at an idle agent and only if that works right away. Else it wasn't sent, and throws to try later. */
+async function sendAtOnce(address, text) {
+  const began = Date.now();
+  const r = await exec("hc", ["send", "--if", "idle", "--", address, text], { timeout: AT_ONCE_MS }).catch(() => null);
+  if (!r || (r.code !== 0 && Date.now() - began >= AT_ONCE_MS)) {
+    throw Object.assign(new Error("It couldn't be typed right away, so it wasn't sent."), { later: true });
+  }
+  return r;
+}
+
 /** Types `text` at an agent. Never forced: `hc` refuses while it's asking something, which this could answer. */
-export async function send(address, text) {
+export async function send(address, text, { ifIdle = false } = {}) {
   refuseInDemo();
   // After `--`, text that starts with a dash isn't read as an option.
-  const r = await hc(["send", "--", address, text]);
+  const r = ifIdle ? await sendAtOnce(address, text) : await hc(["send", "--", address, text]);
   if (r.code !== 0) throw new Error(hcError(r.stderr));
 }
 
@@ -72,8 +87,10 @@ export async function startAgent(source, repo, issue, { background = false, base
   checkMayStart(repo);
   const agent = await usualAgent(repo.on);
   const { command, copy } = setupFor(repo);
-  const { path, branch, fresh } = await worktreeFor(repo, issue, copy, base);
+  const { path, branch, fresh, made } = await worktreeFor(repo, issue, copy, base);
   const task = await taskOf(source, repo, issue, branch);
+  // The pipeline takes only work that begins here, never a branch with a past.
+  const carried = made && carries(repo) && await startOf(path, repo.on);
   const name = `${issue.key} ${issue.title}`.slice(0, 40);
   const first = { argv: fresh && command ? withSetup(command, agent) : agent, task, focus: !background };
   const space = spaceAt(path, repo.on);
@@ -84,6 +101,13 @@ export async function startAgent(source, repo, issue, { background = false, base
   if (space) run("tab.new", { space: space.id, folder: path, name, ...first });
   else newSpace(path, repo.on, { name, tab: name, ...first });
   noteStarted(repo, issue.key);
+  if (carried) carry({ ...carried, branch, issue, tab: name });
+}
+
+/** A new worktree's repository and the commit it starts at. */
+async function startOf(path, on) {
+  const repo = await findRepo({ tries: [path], on });
+  return { repo, tip: (await git(repo, ["rev-parse", "HEAD"])).trim() };
 }
 
 /** The whole issue, as it is now. One closed since it was listed gets no agent. */
@@ -140,9 +164,10 @@ async function worksIn(repo, { address }) {
 /**
  * Gives a job to that agent, or to a new one in a tab named `name`. With `to`, an
  * address or null for a new one, only if that's still who would get it. `check` throws
- * if anything else has changed, and is asked last.
+ * if anything else has changed, and is asked after looking. `last` is the same with
+ * nothing awaited between it and the typing. `ifIdle` is send()'s.
  */
-export async function assign(repo, branch, name, task, { to, check } = {}) {
+export async function assign(repo, branch, name, task, { to, check, last, ifIdle } = {}) {
   const first = agentOn(repo, branch);
   let agent = null;
   for (const a of first ? new Set([first, ...writersOn(repo, branch)]) : []) {
@@ -158,6 +183,7 @@ export async function assign(repo, branch, name, task, { to, check } = {}) {
   if (to !== undefined && [agent, agentOn(repo, branch)].some((a) => (a?.address ?? null) !== to)) {
     throw new Error("The agent on this branch isn't the one the button named. Nothing was sent. Look again, then send.");
   }
-  if (agent) await send(agent.address, task);
+  last?.();
+  if (agent) await send(agent.address, task, { ifIdle });
   else run("tab.new", { name, folder: repo.root, argv, task });
 }

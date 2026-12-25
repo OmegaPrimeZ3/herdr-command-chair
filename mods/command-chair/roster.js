@@ -7,6 +7,7 @@ import { setAgentOrder, theme } from "herdr";
 import { checkMark } from "./checkview.js";
 import { isDemo } from "./demoswitch.js";
 import { byUrgency, elapsed } from "./fleet.js";
+import { agentRun } from "./pipelineview.js";
 import { MONO, STATUS_LABEL, art, dot, emptyNote, iconButton, panel, statusColor } from "./kit.js";
 import { currentFleet, currentSpaces, focusedId, motionOn, openBody, openMessage, openSpace } from "./state.js";
 import { EVERY_MS, refreshUsage, usageOf } from "./usage.js";
@@ -72,7 +73,8 @@ export class RosterRole {
         v_flex().flex_1().min_w(0)
           .child(div().truncate().text_size(13).text_color(t.foreground).child(b.name))
           .child(div().truncate().text_size(11).text_color(["blocked", "error"].includes(b.status) ? t.blocked : t.dim)
-            .child(b.activity || STATUS_LABEL[b.status])),
+            .child(b.activity || STATUS_LABEL[b.status]))
+          .children(agentRun(t, b)),
       )
       .children(usageMark(t, b.id, usageOf(b.id)))
       .children(checkMark(t, b, motionOn()))

@@ -17,6 +17,9 @@ const KINDS = {
   error: { color: "blocked", text: () => "hit an error" },
   finish: { color: "done", text: (e) => (e.parent ? `finished for ${e.parent}` : "finished") },
   leave: { color: "dim", text: () => "exited" },
+  ready: { color: "done", text: (e) => e.note },
+  waiting: { color: "blocked", text: (e) => e.note },
+  stopped: { color: "blocked", text: (e) => e.note },
 };
 
 function clock(at) {
