@@ -1,6 +1,8 @@
 // Which repository the Git and Issues panels are about, and every git command it runs.
 
 import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
+import { DEMO_REMOTE, demoRoot, isDemoRoot } from "./demorepo.js";
+import { isDemo } from "./demoswitch.js";
 import { BRANCH_FORMAT, LOG_FORMAT, TRUNK_REFS, pickTrunk, parseBranches, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
 
 export const NETWORK_MS = 120000;
@@ -25,6 +27,7 @@ export const repoKey = (repo) => JSON.stringify([repo.on, repo.main]);
 
 /** Where to look: the focused pane's folder, then the repo picked for this space. */
 export function place() {
+  if (isDemo()) return { on: null, folders: [], tries: [demoRoot()] };
   const space = activeSpace();
   const at = focused();
   const pane = panes().find((p) => p.pane === at?.pane);
@@ -49,7 +52,8 @@ export async function findRepo({ tries, on }) {
     const [root, common] = top.stdout.split(/\r?\n/);
     const main = common.endsWith("/.git") ? common.slice(0, -"/.git".length) : root;
     const origin = await exec("git", ["remote", "get-url", "origin"], { cwd: root, on });
-    return { root, main, on, name: main.split("/").pop(), remote: origin.code === 0 ? parseRemote(origin.stdout) : null };
+    const remote = isDemoRoot(main) ? DEMO_REMOTE : origin.code === 0 ? parseRemote(origin.stdout) : null;
+    return { root, main, on, name: main.split("/").pop(), remote };
   }
   return null;
 }

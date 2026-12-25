@@ -1,18 +1,16 @@
 // What every role reads (the fleet, spaces, switches) and the actions they
-// share. The only module that knows whether the simulation is running.
+// share.
 
 import { agents, focused, layout, openOverlay, panes, run, setShared, shared, spaces, terminals } from "herdr";
 import { buildFleet } from "./fleet.js";
 import { demoFleet, demoSpaces } from "./demo.js";
+import { makeDemoRepo } from "./demorepo.js";
+import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { fillFor, isFolded, unfold } from "./folding.js";
 import { findNode, hidden } from "./layouttree.js";
 import { addEntries } from "./logbook.js";
 
 const STRIP_PX = 320;
-
-export const demoStep = () => shared("command-chair.demo") ?? null;
-export const isDemo = () => demoStep() !== null;
-export const setDemoStep = (step) => setShared("command-chair.demo", step);
 
 export const motionOn = () => shared("command-chair.motion") !== false;
 export const toggleMotion = () => setShared("command-chair.motion", !motionOn());
@@ -49,7 +47,20 @@ export function record(events, fleet) {
   setShared("command-chair.log", addEntries(logEntries(), fresh.reverse()));
 }
 
-export const clearLog = () => setShared("command-chair.log", []);
+const KEPT = "command-chair.log.kept"; // The person's own log, while the simulation writes over it.
+
+export async function toggleDemo() {
+  if (isDemo()) {
+    setDemoStep(null);
+    setShared("command-chair.log", shared(KEPT) ?? []);
+    setShared(KEPT, null);
+    return;
+  }
+  await makeDemoRepo();
+  setShared(KEPT, logEntries());
+  setShared("command-chair.log", []);
+  setDemoStep(0);
+}
 
 // ---- the map's size
 

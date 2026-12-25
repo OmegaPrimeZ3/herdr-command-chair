@@ -4,9 +4,10 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { setAgentOrder, theme } from "herdr";
+import { isDemo } from "./demoswitch.js";
 import { byUrgency, elapsed } from "./fleet.js";
 import { MONO, STATUS_LABEL, dot, emptyNote, panel, statusColor } from "./kit.js";
-import { currentFleet, currentSpaces, focusedId, isDemo, openBody, openSpace } from "./state.js";
+import { currentFleet, currentSpaces, focusedId, openBody, openSpace } from "./state.js";
 
 const CLOCK_MS = 30000;
 

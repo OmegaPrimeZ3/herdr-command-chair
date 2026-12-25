@@ -4,15 +4,16 @@
 
 import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { nextCommand, settings, theme, window as win } from "herdr";
+import { nextCommand, notify, settings, theme, window as win } from "herdr";
 import { chart, fitHeight } from "./chart.js";
 import { collisions, readCollisions } from "./collisions.js";
 import { STEP_MS } from "./demo.js";
+import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
-  clearLog, currentFleet, currentSpaces, demoStep, fitMap, focusedId, isDemo, motionOn, openBody, openReply, openSpace,
-  record, refitMap, setDemoStep, togglePanel, toggleExpanded, toggleMotion,
+  currentFleet, currentSpaces, fitMap, focusedId, motionOn, openBody, openReply, openSpace,
+  record, refitMap, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
 const WATCH_MS = 300;
@@ -59,10 +60,7 @@ export class MapRole {
     if (name === "fit") refitMap();
     if (name === "motion") toggleMotion();
     if (name === "git" || name === "issues") togglePanel(name);
-    if (name === "demo") {
-      clearLog();
-      setDemoStep(isDemo() ? null : 0);
-    }
+    if (name === "demo") toggleDemo().catch((e) => notify({ title: "The simulation didn't start", body: String(e?.message ?? e) }));
   }
 
   /** Sizes the map to its agents. */
