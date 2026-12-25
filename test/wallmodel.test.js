@@ -124,3 +124,7 @@ test("the header counts each group there is", () => {
   const fleet = ["blocked", "working", "unknown", "done", "done"].map((status, i) => body(String(i), status));
   assert.deepEqual(counts(fleet).map((c) => c.label), ["1 waiting", "2 working", "2 finished"]);
 });
+
+test("a picture's placeholders are left out", () => {
+  assert.deepEqual(cleanScreen("one\n \u{10EEEE}\u0305\u{10EEEE}\ntwo", { lines: 9, columns: 40 }), ["one", "two"]);
+});

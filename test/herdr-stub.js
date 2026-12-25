@@ -19,4 +19,4 @@ export const shared = (key) => kept.get(key);
 export const setShared = (key, value) => { kept.set(key, value); };
 export const theme = () => ({});
 const unused = () => { throw new Error("Not in tests."); };
-export { unused as agents, unused as closeOverlay, unused as focused, unused as hc, unused as home, unused as knownAgents, unused as openOverlay, unused as panes, unused as run, unused as spaces };
+export { unused as agents, unused as closeOverlay, unused as focused, unused as hc, unused as home, unused as knownAgents, unused as openOverlay, unused as panes, unused as run, unused as spaces, unused as terminals };

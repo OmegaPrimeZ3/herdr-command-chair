@@ -12,7 +12,7 @@ import { isDemo } from "./demoswitch.js";
 import { Forecast } from "./forecast.js";
 import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
-import { issueAgents, openIssue, startAgent, startedOn, writersOn } from "./handoff.js";
+import { helpersIn, issueAgents, openIssue, startAgent, startedOn, writersOn } from "./handoff.js";
 import { noteIssues } from "./known.js";
 import { HEADER_PX, MONO, STATUS_LABEL, checkbox, emptyNote, field, lineButton, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
@@ -127,10 +127,16 @@ export class BoardRole extends RepoPanel {
   agents() {
     const fleet = currentFleet();
     if (isDemo()) return fleet.filter((b) => b.issue).map((b) => ({ ...b, key: b.issue }));
-    return this.trees.flatMap((tree) => writersOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
+    return this.trees.flatMap((tree) => this.at(tree).flatMap(({ address }) => {
       const body = fleet.find((b) => b.id === address);
       return body ? [{ ...body, tree: tree.path }] : [];
     }));
+  }
+
+  /** Those in a worktree, the ones with a pane first. A helper is known by the folder it was started in. */
+  at(tree) {
+    const checkout = { ...this.repo, root: tree.path };
+    return [...writersOn(checkout, tree.branch), ...helpersIn(checkout)];
   }
 
   /** null while there's still something to read. */
