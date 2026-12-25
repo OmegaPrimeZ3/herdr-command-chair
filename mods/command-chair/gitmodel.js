@@ -99,10 +99,13 @@ export const TRUNK_REFS = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main
 
 /** The branch others merge into as { ref, name }, from TRUNK_REFS in BRANCH_FORMAT, or null. */
 export function pickTrunk(text) {
-  const found = new Map(text.split("\n").filter(Boolean).map((line) => line.split("\t")));
-  const first = TRUNK_REFS.find((r) => found.has(r));
-  const ref = first && (found.get(first) || first);
-  return ref ? { ref, name: ref.replace(/^refs\/(heads|remotes\/origin)\//, "") } : null;
+  const rows = text.split("\n").map(line => line.split("\t"));
+  const first = TRUNK_REFS.find(r => rows.some(([ref]) => ref === r));
+  if (!first) return null;
+  const [, target, head] = rows.find(([ref]) => ref === first);
+  const ref = target || first;
+  const name = ref.replace(/^refs\/(heads|remotes\/origin)\//, "");
+  return head ? { ref, name, head } : { ref, name };
 }
 
 /** Branches to switch to: a remote's is left out when there is a local one by its name. */

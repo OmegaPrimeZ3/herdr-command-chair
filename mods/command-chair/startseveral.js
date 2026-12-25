@@ -5,6 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agentLimit } from "./agentlimit.js";
 import { issueAgents, openIssue, startAgent } from "./handoff.js";
 import { checkbox, textButton } from "./kit.js";
+import { carryNote } from "./pipelineview.js";
 import { once, planFor, planText, progressText, resultText, standing, startEach } from "./startplan.js";
 import { freshBase, issueWorktrees } from "./worktrees.js";
 
@@ -91,7 +92,7 @@ export class StartSeveral {
       .children(this.results.length ? [v_flex().id("issues-results").max_h(140).overflow_y_scrollbar().gap(4)
         .children(this.results.map((r) => said(resultText(r), r.error === null ? t.done : t.blocked)))] : [])
       .children(this.progress ? [said(`${this.progress}…`, t.working)] : [
-        ...(issues.length ? [said(planText(plan), t.muted)] : []),
+        ...(issues.length ? [said(planText(plan), t.muted), ...carryNote(t, this.repo)] : []),
         h_flex().gap(6).children(issues.length ? [start] : []).child(clear),
       ])];
   }

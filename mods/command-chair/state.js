@@ -9,7 +9,10 @@ import { makeDemoRepo } from "./demorepo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { fillFor, isFolded, unfold } from "./folding.js";
 import { findNode, hidden } from "./layouttree.js";
+import { askForIssue } from "./issuefocus.js";
 import { addEntries } from "./logbook.js";
+import { DEMO_RUN } from "./pipelineruns.js";
+import { newSpace, spaceAt } from "./worktrees.js";
 
 const EVEN = { weight: 1 }; // Half each: the terminals weigh the same.
 
@@ -47,6 +50,7 @@ export function record(events, fleet) {
     status: body.status,
     issue: body.issue,
     inside: body.inside,
+    note: body.note,
   }));
   setShared("command-chair.log", addEntries(logEntries(), fresh.reverse()));
 }
@@ -72,6 +76,7 @@ export async function toggleDemo() {
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
   setShared("command-chair.demo-checks", []);
+  setShared(DEMO_RUN, null);
   setDemoStep(0);
 }
 
@@ -174,6 +179,26 @@ export function openReply(body) {
   });
 }
 
+/** Shows the issue in Issues. */
+export function showIssue(repo, id) {
+  askForIssue(repo, id);
+  if (!panelShows("issues")) togglePanel("issues");
+}
+
+export function openWorktree(path, on) {
+  const space = spaceAt(path, on);
+  if (space) goToSpace(space);
+  else newSpace(path, on);
+}
+
+export function openDiff(repo, title, what) {
+  openOverlay({ mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8, props: { role: "diff", title, repo, what } });
+}
+
+export function openConflict(repo, path) {
+  openOverlay({ mod: "command-chair", kind: "dialog", width: 0.8, height: 0.8, props: { role: "conflict", repo, path } });
+}
+
 /** The list of commands and their keys. */
 export function openKeys() {
   openOverlay({ mod: "command-chair", kind: "dialog", width: 620, height: 520, props: { role: "keys" } });
@@ -212,12 +237,20 @@ function messagePlace(id) {
   return dialogPlace(spaces().find(s => s.active));
 }
 
-/** The message box, with this agent ticked if it can be sent one. */
-export function openMessage(id) {
+/** The box that finds anything. Where the person is can only be told before it opens. */
+export function openFind() {
+  openOverlay({
+    mod: "command-chair", kind: "dialog", width: 620, height: 420,
+    props: { role: "find", where: dialogPlace(spaces().find((s) => s.active)), here: focusedId(currentFleet()) },
+  });
+}
+
+/** The message box, with this agent ticked if it can be sent one. `add` goes after the draft. */
+export function openMessage(id, add) {
   openOverlay({
     // Modal, so a stray click doesn't close it before it says who got the message.
     mod: "command-chair", kind: "dialog", modal: true, width: 520, height: 360,
-    props: { role: "message", terminal: id, where: messagePlace(id) },
+    props: { role: "message", terminal: id, where: messagePlace(id), add },
   });
 }
 

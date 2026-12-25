@@ -15,6 +15,7 @@ import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { runPending } from "./launcher.js";
 import { currentLook, tint } from "./looks.js";
 import { MapKeys } from "./mapkeys.js";
+import { followRuns } from "./pipeline.js";
 import { followReviews } from "./review.js";
 import { MONO, art, programIcon, stateMark, statusColor } from "./kit.js";
 import { shownView, takeAsked } from "./stage.js";
@@ -55,6 +56,7 @@ export class MapRole {
     this.welcome = new Welcome(() => this.command("demo"));
     cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
     cx.timer.every(1000, (cx) => followReviews(cx));
+    cx.timer.every(3000, (cx) => followRuns(cx));
     cx.timer.every(STEP_MS, () => {
       if (isDemo()) setDemoStep(demoStep() + 1);
     });

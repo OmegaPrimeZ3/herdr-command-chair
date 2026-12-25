@@ -104,9 +104,17 @@ export class TrackerSetup {
     this.reshow(cx);
   }
 
-  /** Reads back what was just saved, and says so. */
+  /** Reads back what was just saved, and says so. What's typed for other trackers stays. */
   reshow(cx) {
+    const saved = this.tracker;
+    const before = this.stored.values;
+    const typed = this.values();
     this.show(this.repo);
+    for (const [tracker, inputs] of this.inputs) {
+      const { id } = tracker;
+      if (tracker === saved || JSON.stringify(typed[id]) === JSON.stringify(before[id])) continue;
+      inputs.forEach(({ input }, i) => input.set_value(typed[id][i]));
+    }
     this.saved = true;
     this.tick(cx);
     cx.notify();

@@ -14,6 +14,7 @@ import { checking, closeOverlay, props, theme } from "herdr";
 import { CheckSetup } from "./checkview.js";
 import { dot, emptyNote, iconButton, textButton } from "./kit.js";
 import { LookSettings } from "./looksettings.js";
+import { PipelineSetup } from "./pipelineview.js";
 import { findRepo, repoKey } from "./repo.js";
 import { TrackerSetup } from "./trackersetup.js";
 import { WorktreeSetup } from "./worktreesetup.js";
@@ -22,6 +23,7 @@ const SECTIONS = [
   { id: "tracker", title: "Issues and tracker", scope: "repository", make: () => new TrackerSetup() },
   { id: "worktrees", title: "New worktrees", scope: "repository", make: () => new WorktreeSetup() },
   { id: "checks", title: "Checks", scope: "repository", make: () => new CheckSetup() },
+  { id: "pipeline", title: "Pipeline", scope: "repository", make: () => new PipelineSetup() },
   { id: "look", title: "Look and agents", scope: "everything", make: () => new LookSettings() },
 ];
 

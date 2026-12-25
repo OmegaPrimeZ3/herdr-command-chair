@@ -44,6 +44,7 @@ export function requestCheck(repo, branch, auto = false, simulateFix = false) {
   const next = enqueue(list, { root, main, on, command, branch, name, auto, session: SESSION, demo: isDemo(), fixed, baseline });
   if (list !== next) setShared(key(), next);
   else if (!active(previous)) throw new Error("The checks queue is full. Try again later.");
+  return checkFor(repo)?.name;
 }
 
 export function stopCheck(job) {
@@ -72,7 +73,8 @@ async function start(job) {
       return;
     }
     const fixed = job.fixed || Boolean(job.baseline && old(job.baseline, stamp));
-    update(job, { ...stamp, fixed, startedAt: Date.now(), result: "running" });
+    // `before` outlives the stamp taken when it ends, to tell whether the files moved under it.
+    update(job, { ...stamp, before: { tip: stamp.tip, dirty: stamp.dirty }, fixed, startedAt: Date.now(), result: "running" });
     if (job.demo) return;
     launching = true;
     const reply = await core(["run", "--json", "--bg", "--no-notify", "--no-parent", "--name", job.name,

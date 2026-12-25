@@ -9,6 +9,8 @@ import { elapsed } from "./fleet.js";
 import { selectedAgent, sendToAgent, startAgent } from "./handoff.js";
 import { takeIssue } from "./issuefocus.js";
 import { matchingIssues } from "./issuesearch.js";
+import { carryNote } from "./pipelineview.js";
+import { noteIssues } from "./known.js";
 import { MONO, art, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { repoKey } from "./repo.js";
@@ -19,6 +21,9 @@ import { issueWorktrees, removeWorktree, spaceAt } from "./worktrees.js";
 
 const READ_MS = 60000;
 const TWO_LINES = 38;
+
+/** Which tracker and project a source is. */
+const placeOf = (source) => source && JSON.stringify([source.tracker.id, source.config]);
 
 export class IssuesPanel extends RepoPanel {
   init(cx) {
@@ -101,8 +106,11 @@ export class IssuesPanel extends RepoPanel {
   /** Settings can change the tracker while the panel is up. */
   retrack(cx) {
     const source = this.repo && sourceFor(this.repo);
-    if (JSON.stringify(source) === JSON.stringify(this.source)) return;
+    if (placeOf(source) === placeOf(this.source)) return;
     this.source = source;
+    // Words searched for in one place aren't the next one's business.
+    this.words = "";
+    this.find.set_value("");
     this.several.clear();
     this.issues = null;
     this.go({ view: "list" });
@@ -127,9 +135,10 @@ export class IssuesPanel extends RepoPanel {
     this.refresh(cx, READ_MS, async (repo) => {
       const client = await clientFor(source);
       const worktrees = await issueWorktrees(repo);
-      return at.view === "issue"
-        ? { worktrees, issue: await client.read(at.id) }
-        : { worktrees, issues: await client.list(mine, words) };
+      if (at.view === "issue") return { worktrees, issue: await client.read(at.id) };
+      const issues = await client.list(mine, words);
+      if (!mine && !words) noteIssues(repo, source, issues);
+      return { worktrees, issues };
     });
   }
 
@@ -253,6 +262,7 @@ export class IssuesPanel extends RepoPanel {
             this.change(cx, open ? "Closing" : "Reopening", (client) => client.setOpen(issue.id, !open)), { disabled: Boolean(this.busy) }))
           .children(worktree ? [textButton(t, "issue-worktree-remove", "Remove worktree…", () => removeWorktree(worktree.path, this.repo.on))] : []),
       )
+      .children(space ? [] : carryNote(t, this.repo))
       .child(prose("issue-body", issue.author, issue.body))
       .children(issue.comments.map((c, i) => prose(`issue-comment-${i}`, c.author, c.body)))
       .child(field(t, "issue-reply", Textarea.new(this.reply), 72))

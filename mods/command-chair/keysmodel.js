@@ -28,6 +28,7 @@ export const GROUPS = [
   ] },
   { name: "Help", commands: [
     { command: "command-chair.settings", does: "Change settings", offer: "cmd-shift-n" },
+    { command: "command-chair.find", does: "Find anything: agents, issues, branches, commands", offer: "cmd-k" },
     { command: "command-chair.help", does: "Open this list", offer: "cmd-shift-u" },
     { command: "command-chair.demo", does: "Start or stop the simulation", offer: "cmd-shift-s" },
   ] },

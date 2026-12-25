@@ -1,5 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { register } from "node:module";
 
 const at = (file) => new URL(file, import.meta.url).href;
@@ -121,4 +125,71 @@ test("opening it asks for that section, about where the person is", () => {
   assert.deepEqual([opened[0].props.role, opened[0].props.section, opened[0].kind, opened[0].width, opened[0].height, opened[0].modal], ["settings", "checks", "dialog", 720, 560, true]);
   assert.ok(opened[0].props.where);
   assert.equal(opened[1].props.repo.name, "e");
+});
+
+/** The New worktrees section of a real repository, with `.env` ignored. Git's answer about it waits for `release()`. */
+function slowSave(t) {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  execFileSync("git", ["init", "-q", "-b", "main", root]);
+  writeFileSync(join(root, ".gitignore"), ".env\n");
+  let release;
+  const held = new Promise((done) => { release = done; });
+  app.before = (line) => (line.includes("check-ignore") ? held : null);
+  t.after(() => { app.before = null; });
+  const s = open({ section: "worktrees", repo: repo("slow", { root, main: root }) });
+  const tasks = [];
+  s.cx.spawn = (work) => tasks.push(work(s.cx));
+  return { ...s, view: section(s, "worktrees"), release: async () => { release(); await Promise.all(tasks); } };
+}
+
+test("of two saves in a row the latest wins, however long the first takes", async (t) => {
+  const s = slowSave(t);
+  s.view.copy.type(".env", s.cx);
+  s.view.command.type("old", s.cx);
+  s.press("setup-save");
+  s.view.copy.type("", s.cx);
+  s.view.command.type("new", s.cx);
+  s.press("setup-save");
+  await s.release();
+  assert.deepEqual(Object.values(shared("command-chair.setup")).at(-1), { command: "new", copy: [] });
+  assert.match(s.drawn(), /Saved\./);
+  assert.doesNotMatch(s.drawn(), /Not saved/);
+});
+
+test("Saved never stands beside text that isn't", async (t) => {
+  const s = slowSave(t);
+  s.view.copy.type(".env", s.cx);
+  s.press("setup-save");
+  s.view.command.type("typed meanwhile", s.cx);
+  await s.release();
+  assert.match(s.drawn(), /Not saved yet/);
+  assert.doesNotMatch(s.drawn(), /Saved\./);
+});
+
+test("saving one tracker keeps what's typed for the others", () => {
+  const s = open({ section: "tracker", repo: repo("f") });
+  const fields = (id) => [...section(s, "tracker").inputs].find(([tracker]) => tracker.id === id)[1];
+  fields("gitlab")[1].input.type("some/half-typed", s.cx);
+  fields("github")[0].input.type("some/f", s.cx);
+  s.press("tracker-save");
+  assert.equal(fields("gitlab")[1].input.value(), "some/half-typed");
+  assert.match(s.drawn(), /Not saved yet/);
+  s.press("tracker-reset");
+  assert.equal(fields("gitlab")[1].input.value(), "some/half-typed");
+});
+
+test("the pipeline has a section, which says what isn't saved", () => {
+  const where = repo("g");
+  const s = open({ section: "pipeline", repo: where });
+  assert.match(textOf(s.find("settings-body-pipeline")), /For g/);
+  s.press("pipeline-on");
+  assert.match(s.drawn(), /Not saved yet/);
+  s.role.close();
+  const again = open({ section: "pipeline", repo: where });
+  assert.match(again.drawn(), /Not saved yet/);
+  again.press("pipeline-on");
+  assert.doesNotMatch(again.drawn(), /Not saved/, "back as it was");
+  again.press("settings-close");
+  assert.deepEqual(again.closed, ["o1"]);
 });

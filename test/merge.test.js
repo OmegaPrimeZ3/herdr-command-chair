@@ -244,7 +244,9 @@ test("the simulation's repository has something to show in every tab, and a remo
   await makeDemoRepo(); // Again, over the last one.
   const repo = await repoGit.findRepo({ tries: [demoRoot()], on: null });
   assert.equal(repo.remote.host, "demo.invalid");
+  const { probe } = await import("../mods/command-chair/forecast.js");
   const status = await repoGit.readRepo(repo);
+  assert.deepEqual(await probe(repo, status.head, (await repoGit.trunkOf(repo, true)).head), ["src/pay.js"]);
   assert.deepEqual([status.branch, status.staged.length, status.unstaged.length, status.trunk.name], ["feat/checkout", 1, 2, "main"]);
   assert.equal((await readStashes(repo)).length, 1);
   assert.equal((await forgeFor(repo).branchPr(repo, "feat/checkout")).number, 140);
@@ -296,4 +298,51 @@ test("a branch checked out while the other one is fetched isn't merged into", as
   me.git("config", "remote.origin.uploadpack", `git -C '${me.cwd}' switch -q other; git-upload-pack`);
   await assert.rejects(previewMerge(repo, branch, "main"), /main isn't checked out any more/);
   assert.equal(me.git("branch", "--show-current"), "other");
+});
+
+test("forecast reads committed conflicts without leaving objects, refs, index or file changes", async (t) => {
+  const { probe, changedFiles, checkTips } = await import("../mods/command-chair/forecast.js");
+  const { me: { git, cwd }, repo } = setup(t);
+  const write = (file, text) => writeFileSync(join(cwd, file), text);
+  const base = git("rev-parse", "HEAD");
+  write("old", "rename");
+  write("bin", "\0base");
+  const link = hash => git("update-index", "--add", "--cacheinfo", "160000," + hash + ",module");
+  git("add", ".");
+  link(base);
+  git("commit", "-qm", "base");
+  git("branch", "topic");
+  const side = name => {
+    git("mv", "old", name);
+    write("bin", "\0" + name);
+    if (name === "left") git("rm", "a.txt");
+    else write("a.txt", "changed");
+    git("add", ".");
+    link(git("rev-parse", "HEAD"));
+    git("commit", "-qm", name);
+    return git("rev-parse", "HEAD");
+  };
+  const main = side("left");
+  git("remote", "remove", "origin");
+  git("switch", "-q", "topic");
+  // Different gitlinks, with no submodule checkout.
+  git("commit", "--allow-empty", "-qm", "extra");
+  const topic = side("right");
+  write("dirty", "staged");
+  git("add", "dirty");
+  write("dirty", "unstaged");
+  const snapshot = () => [git("show-ref"), git("count-objects", "-v"), readFileSync(join(cwd, ".git/index")),
+    git("--no-optional-locks", "status", "--porcelain"), readFileSync(join(cwd, "dirty")), git("diff"), git("diff", "--cached")];
+  const before = snapshot();
+  assert.deepEqual(await probe(repo, base, topic), []);
+  assert.deepEqual((await probe(repo, main, topic)).sort(), ["a.txt", "bin", "left", "module", "old", "right"]);
+  assert.ok((await changedFiles(repo, main, topic)).has("old"));
+  const status = { head: topic, branch: "topic", trunk: { ref: "refs/heads/main", head: main } };
+  await checkTips(repo, status);
+  assert.deepEqual(snapshot(), before);
+  git("branch", "-f", "main", base);
+  await assert.rejects(checkTips(repo, status), /Nothing was sent/);
+  git("switch", "--orphan", "other", "--discard-changes");
+  git("commit", "--allow-empty", "-qm", "unrelated");
+  assert.equal(await probe(repo, topic, git("rev-parse", "HEAD")), null);
 });

@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { exec } from "herdr";
 import { field, notice, textButton } from "./kit.js";
+import { repoKey } from "./repo.js";
 import { readSetting, saveSetting } from "./reposettings.js";
 import { parsePaths } from "./setupscript.js";
 import { filesFolder } from "./worktrees.js";
@@ -13,6 +14,9 @@ const SAVED = "command-chair.setup";
 
 /** { command, copy: [path] } */
 export const setupFor = (repo) => readSetting(SAVED, repo) ?? { command: "", copy: [] };
+
+// The latest Save of each repository, by repoKey(). Git can take longer over an earlier one.
+const latest = new Map();
 
 /** A copied file Git doesn't ignore would end up in the agent's commits. */
 async function checkIgnored(repo, paths) {
@@ -63,16 +67,20 @@ export class WorktreeSetup {
     const { repo } = this;
     const sent = this.typed();
     const command = sent.command.trim();
+    const key = repoKey(repo);
+    const turn = {};
+    latest.set(key, turn);
     cx.spawn(async (cx) => {
       let said = { text: "Saved.", color: "done" };
       try {
         const copy = parsePaths(sent.copy);
         await checkIgnored(repo, copy);
+        if (latest.get(key) !== turn) return;
         saveSetting(SAVED, repo, { command, copy });
       } catch (e) {
         said = { text: String(e?.message ?? e), color: "blocked" };
       }
-      if (repo !== this.repo) return;
+      if (latest.get(key) !== turn || repo !== this.repo) return;
       if (said.color === "done") this.stored = sent;
       this.said = said;
       cx.notify();
@@ -87,7 +95,8 @@ export class WorktreeSetup {
       .child(div().text_size(12).text_color(t.dim).child("What Start an agent does in a new worktree before the agent starts."))
       .child(row(this.repo.bare ? "Copy from the default branch's worktree" : "Copy from the main checkout", "setup-copy", this.copy))
       .child(row("Then run", "setup-command", this.command))
-      .children(this.said ? [notice(t, this.said.text, this.said.color)] : [])
+      // "Saved." is only true of what's on screen while nothing has been typed since.
+      .children(this.said && !(this.said.color === "done" && this.draft()) ? [notice(t, this.said.text, this.said.color)] : [])
       .child(h_flex().justify_end().child(textButton(t, "setup-save", "Save", (_e, cx) => this.save(cx))));
   }
 }
