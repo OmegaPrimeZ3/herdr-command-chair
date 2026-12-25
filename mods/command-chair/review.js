@@ -8,7 +8,7 @@ import { assign, refuseInDemo } from "./handoff.js";
 import { enqueue, pendingLaunch } from "./launcher.js";
 import { identify, markReviewer, reviewerAt } from "./reviewers.js";
 import { snapshot } from "./fingerprint.js";
-import { REVIEWS, findingsTask, isOld, keepReview, parseReview, reviewTask } from "./reviewmodel.js";
+import { REVIEWS, findingName, findingsTask, isOld, keepReview, parseReview, reviewTask } from "./reviewmodel.js";
 import { READ, checkoutKey, git, mustBeOn, readStatus, trunkOf } from "./repo.js";
 
 const LOOK_MS = 5000;
@@ -215,7 +215,7 @@ export async function sendFindings(repo, review, picked, shown, to, more = {}) {
     await more.check?.();
   };
   await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { ...more, to, check });
-  update(review.id, { sent: Date.now() });
+  update(review.id, { sent: Date.now(), sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
 }
 
 // ---- the simulation

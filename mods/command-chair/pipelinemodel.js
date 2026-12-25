@@ -5,6 +5,7 @@
 // round is one return to the agent with something to fix.
 
 import { active } from "./checkmodel.js";
+import { findingName } from "./reviewmodel.js";
 
 export const DEFAULTS = { on: false, checks: true, review: false, reviewer: null, rounds: 3, fix: "blockers" };
 export const MOST_ROUNDS = 5;
@@ -83,6 +84,15 @@ const exact = ({ before, tip, dirty }, seen) =>
 const finished = (check, command) => Boolean(check) && check.command === command && (check.result === "passed" || check.result === "failed");
 const passedNow = ({ check, command, ...seen }) => finished(check, command) && check.result === "passed" && exact(check, seen);
 
+/** The step in which the agent is waited for. */
+const itsTurn = ({ round }) => (round > 0 ? "fix" : "build");
+
+/** A reviewer reads the branch, so what isn't committed would be missed. Asked for once. */
+function askCommit(run, seen, now) {
+  if (run.askedCommit) return stop("Its work is still uncommitted after it was asked to commit.");
+  return { do: "askCommit", patch: { ...asked(seen, now), step: itsTurn(run), askedCommit: true, reviewId: null, checkName: null } };
+}
+
 /** Building or fixing: the agent is at work until it has done something and stopped. */
 function atWork(run, seen, now) {
   const { agent, tip, uncommitted, print, worked } = seen;
@@ -91,11 +101,7 @@ function atWork(run, seen, now) {
     ? worked || tip !== run.startTip || uncommitted > 0
     : worked || agent.since > run.sentAt || print !== run.sentPrint;
   if (!acted) return WAIT;
-  // The reviewer reads the branch, so what isn't committed would be missed.
-  if (run.conf.review && uncommitted > 0) {
-    if (run.askedCommit) return stop("Its work is still uncommitted after it was asked to commit.");
-    return { do: "askCommit", patch: { ...asked(seen, now), askedCommit: true } };
-  }
+  if (run.conf.review && uncommitted > 0) return askCommit(run, seen, now);
   if (run.step === "build" && tip === run.startTip && !uncommitted) return stop("Its agent finished without changing anything.");
   return move({ step: run.conf.checks ? "check" : "review", reviewId: null, changedAt: now });
 }
@@ -118,7 +124,8 @@ function checking(run, seen, now) {
   return { do: "check", patch: {} };
 }
 
-const named = (f) => `${f.path}: ${f.title}`;
+/** What has been sent, with what a review says was sent of it, by the run or by hand. */
+const allSent = (run, review) => [...new Set([...run.sentFindings, ...(review?.sentFindings ?? [])])];
 
 /** Only a review this run started counts. */
 function reviewing(run, seen, now) {
@@ -127,6 +134,11 @@ function reviewing(run, seen, now) {
   if (mine && review.state === "open") {
     if (!review.quiet) return WAIT;
     return now - review.at < REVIEWER_MS ? hold(run, SLOW_REVIEWER) : stop("The reviewer stopped without findings.");
+  }
+  // The run lets go of a review as it sends it, so this one the person sent. Their agent has it now.
+  if (mine && review.sent) {
+    return move({ step: itsTurn(run), reviewId: null, checkName: null, sentFindings: allSent(run, review),
+      sentAt: review.sent, sentPrint: run.reviewPrint, askedCommit: false, changedAt: now });
   }
   if (!isIdle(seen.agent, now)) return WAIT;
   if (run.reviewId && !mine) return stop(review ? "Another review was started on this branch." : "Its review is gone.");
@@ -138,26 +150,28 @@ function reviewing(run, seen, now) {
     if (review.state === "failed") return stop(`The review didn't finish. ${review.problem ?? ""}`.trim());
     // New commits are checked and reviewed again.
     if (review.tip !== seen.tip) return move({ step: run.conf.checks ? "check" : "review", reviewId: null, checkName: null, changedAt: now });
-    if (seen.print !== run.reviewPrint) return stop("Files changed without a commit while it was being reviewed, so the review doesn't cover them.");
   }
   if (run.conf.checks && !passedNow(seen)) return move({ step: "check", reviewId: null, changedAt: now });
   if (mine) {
     const picked = review.findings.filter((f) => SENT_BACK[run.conf.fix].includes(f.severity));
-    const again = picked.map(named).filter((name) => run.sentFindings.includes(name));
+    const again = picked.map(findingName).filter((name) => run.sentFindings.includes(name));
     if (again.length) return stop(`Its agent and the reviewer disagree. These came up again after they were sent: ${again.join("; ")}`);
-    if (!picked.length) return ready(seen);
-    return sendBack(run, seen, now, { do: "sendFindings", picked }, { sentFindings: [...run.sentFindings, ...picked.map(named)] });
+    if (!picked.length) return seen.uncommitted > 0 ? askCommit(run, seen, now) : ready(seen);
+    return sendBack(run, seen, now, { do: "sendFindings", picked }, { sentFindings: [...run.sentFindings, ...picked.map(findingName)] });
   }
   if (seen.launching) return hold(run, LAUNCHING);
+  if (seen.uncommitted > 0) return askCommit(run, seen, now);
   if (run.reviews >= run.conf.rounds + 3) return stop("The branch keeps changing under the reviewer.");
-  return { do: "review", patch: { reviews: run.reviews + 1, changedAt: now } };
+  // The last one can have been sent by hand since the run was done with it.
+  return { do: "review", patch: { reviews: run.reviews + 1, sentFindings: allSent(run, run.own.includes(review?.id) ? review : null), changedAt: now } };
 }
 
 const STEPS = { build: atWork, fix: atWork, check: checking, review: reviewing };
 
 function decide(run, seen, now) {
   if (seen.queued) return hold(run, QUEUED);
-  const stalled = seen.still >= STALL_MS;
+  // While it waits for the person, or anything else it names, no time passes.
+  const stalled = !run.why && seen.still >= STALL_MS;
   if (!run.agent) {
     if (seen.others > 0) return stop("More than one agent works in its worktree.");
     if (seen.found) return move({ agent: seen.found, changedAt: now });

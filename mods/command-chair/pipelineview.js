@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settingsFor } from "./checks.js";
 import { isDemo } from "./demoswitch.js";
-import { checkbox, choiceRow, iconButton, art, textButton } from "./kit.js";
+import { art, checkbox, choiceRow, dot, iconButton, textButton } from "./kit.js";
 import { menu } from "./launcher.js";
 import { asRounds, planText, refusal, runLabel, runNote } from "./pipelinemodel.js";
 import { SETTINGS, carries, clearRun, pause, pipelineSettings, resume, runFor, runOfAgent, stopRun } from "./pipelineruns.js";
@@ -16,12 +16,12 @@ const color = (t, run) => (run.state === "ready" ? t.done : run.state === "stopp
   : run.state === "paused" ? t.dim : run.why ? t.blocked : t.accent);
 
 /** Pause or Resume and Stop, or Clear once it's over. Pressing one does nothing else. */
-function buttons(t, prefix, suffix, run) {
+function buttons(t, prefix, suffix, run, [height, pad] = [22, 6]) {
   const button = (what, label, go) => textButton(t, `${prefix}-${what}${suffix}`, label, (_e, cx) => {
     cx.stop_propagation?.();
     go(run);
     cx.notify();
-  }, { quiet: true }).h(22).px(6).text_size(11);
+  }, { quiet: true }).h(height).px(pad).text_size(11);
   if (run.state === "stopped" || run.state === "ready") return [button("clear", "Clear", clearRun)];
   return [run.state === "paused" ? button("resume", "Resume", resume) : button("pause", "Pause", pause), button("stop", "Stop", stopRun)];
 }
@@ -34,13 +34,18 @@ function lines(t, run) {
   ];
 }
 
-/** Under the branch in Git. */
+/** Under the branch in Git, laid out as the checks' line is. */
 export function pipelineRows(t, repo) {
   const run = runFor({ root: repo.root });
   if (!run) return [];
-  return [h_flex().id("git-pipeline").flex_none().pl(16).pr(8).pb(6).gap(2).items_center()
-    .child(v_flex().flex_1().min_w(0).children(lines(t, run)))
-    .children(buttons(t, "pipeline", "", run))];
+  const tone = color(t, run);
+  const note = runNote(run);
+  return [v_flex().id("git-pipeline").flex_none().pb(6)
+    .child(h_flex().pl(16).pr(8).items_center().gap(2)
+      .child(dot(tone, 6))
+      .child(div().flex_1().min_w(0).truncate().pl(6).text_size(12).text_color(tone).tooltip(runLabel(run)).child(runLabel(run)))
+      .children(buttons(t, "pipeline", "", run, [24, 7])))
+    .children(note ? [div().pl(30).pr(8).whitespace_normal().max_h(48).overflow_hidden().text_size(11).text_color(t.muted).tooltip(note).child(note)] : [])];
 }
 
 /** On a board card. */

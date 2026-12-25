@@ -60,12 +60,16 @@ function since(kept, key, so, now) {
   return Math.max(1, now - kept[key]);
 }
 
-/** A fingerprint of the checkout, with the uncommitted files counted. */
+/**
+ * A fingerprint of the checkout, with the uncommitted files counted, all of one
+ * moment: null if HEAD moved in between, to look again next time.
+ */
 async function look(run, kept, now) {
   try {
     const { tip, branch, dirty } = await snapshot(run.repo);
-    const { staged, unstaged } = await readStatus(run.repo);
+    const { staged, unstaged, head } = await readStatus(run.repo);
     kept.unreadableAt = null;
+    if (head !== tip) return null;
     const uncommitted = new Set([...staged, ...unstaged].map((f) => f.path)).size;
     return { tip, branch, dirty, print: `${tip} ${dirty}`, uncommitted, unreadable: 0 };
   } catch {
@@ -102,8 +106,9 @@ async function see(run, waiting, now) {
   if (run.state === "ready") {
     const agent = agentOf(run);
     if (agent?.status === "working" || now - (kept.lookedAt ?? 0) < READY_MS) return { agent };
-    kept.lookedAt = now;
-    return { agent, ...await look(run, kept, now) };
+    const files = await look(run, kept, now);
+    if (files) kept.lookedAt = now;
+    return files && { agent, ...files };
   }
   if (waiting) {
     kept.movedAt = now;
@@ -119,6 +124,7 @@ async function see(run, waiting, now) {
   const review = reviewFor(run.repo);
   const check = checkFor(run.repo) ?? null;
   const files = mustLook(run, kept, agent, review, check, now) ? await look(run, kept, now) : { unreadable: 0 };
+  if (!files) return null;
   return {
     agent, goneFor: since(kept, "goneAt", !agent, now), others: here.filter((a) => a.address !== run.agent).length,
     worked: Boolean(kept.worked), still: still(run, kept, files.print, now), ...files,
@@ -167,7 +173,7 @@ async function review(run, seen) {
   job.done.then((error) => {
     if (!error) return;
     if (runById(run.id)?.reviewId === id) save(run.id, { reviewId: null });
-    if (error !== NOT_NOW && runById(run.id)?.state === "going") halt(run, `The reviewer didn't start. ${error}`);
+    if (error !== NOT_NOW) halt(run, `The reviewer didn't start. ${error}`);
   });
 }
 
@@ -191,7 +197,9 @@ function tell(run, kind, note) {
   if (win()?.active === false) notify({ title: name, body: note, level: kind === "ready" ? "success" : "warning" });
 }
 
+/** Only a run that's going can stop: one stopped or paused meanwhile stays as it is. */
 function halt(run, why) {
+  if (runById(run.id)?.state !== "going") return;
   save(run.id, { state: "stopped", why });
   tell(run, "stopped", why);
 }
@@ -206,6 +214,7 @@ export async function advance(id, { waiting = false, now = Date.now() } = {}) {
     const run = runById(id);
     if (!run) return;
     const seen = await see(run, waiting, now);
+    if (!seen) return;
     const current = runById(id);
     // The person can have paused or stopped it while it was looked at.
     if (!current || current.state !== run.state || isDemo()) return;
@@ -227,7 +236,7 @@ export async function advance(id, { waiting = false, now = Date.now() } = {}) {
     if (e.later && SENDS.has(action?.do)) kept.notBefore = now + HELD_MS;
     // What moved, and another launch in the way, are only a matter of waiting.
     if (!e.later && !pendingLaunch()) kept.failures += 1;
-    if (run?.state === "going" && kept.failures >= TRIES) halt(run, String(e?.message ?? e).slice(0, 300));
+    if (run && kept.failures >= TRIES) halt(run, String(e?.message ?? e).slice(0, 300));
   } finally {
     kept.busy = false;
   }

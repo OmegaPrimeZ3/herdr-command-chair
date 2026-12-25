@@ -149,7 +149,7 @@ test("a review of work that has moved is followed by checks and another", () => 
   assert.equal(step(reviewingIt, moved).patch.step, "check");
   const unchecked = { ...reviewingIt, conf: { ...conf, checks: false } };
   assert.deepEqual([step(unchecked, moved).patch.step, step(unchecked, moved).patch.reviewId], ["review", null]);
-  assert.match(step(reviewingIt, { review: review(), print: "p2" }).why, /while it was being reviewed/);
+  assert.equal(step(reviewingIt, { ...passed, review: review(), print: "p2", uncommitted: 1 }).do, "askCommit");
   assert.match(step({ step: "review", own: ["v1"], reviews: 6 }, { ...passed, review: review() }).why, /keeps changing/);
 });
 
@@ -280,4 +280,9 @@ test("the simulation's run goes through every step in about 40 seconds", () => {
   assert.deepEqual([...new Set(steps.map((r) => r.step))], ["build", "check", "fix", "review", "ready"]);
   assert.equal(steps.findIndex((r) => r.state === "ready") * 2.6, 39);
   assert.equal(demoRun(4, { held: "paused", root: "/d" }).state, "paused");
+});
+
+test("time spent waiting for the person isn't time without progress", () => {
+  const answered = step({ why: "Waiting for your answer to its agent." }, { agent: working, still: STALL_MS });
+  assert.deepEqual(answered.patch, { why: "", changedAt: NOW });
 });

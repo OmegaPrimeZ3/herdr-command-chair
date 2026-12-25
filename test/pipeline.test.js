@@ -22,7 +22,7 @@ const { RUNS, SETTINGS, DEMO_RUN, allRuns, pause, resume, stopRun, runFor } = aw
 const { PipelineSetup, pipelineRows, carryNote } = await import(`${mod}pipelineview.js`);
 const { findRepo } = await import(`${mod}repo.js`);
 const { saveSetting } = await import(`${mod}reposettings.js`);
-const { look, reviewFor, startReview } = await import(`${mod}review.js`);
+const { look, readNow, reviewFor, sendFindings, startReview } = await import(`${mod}review.js`);
 const { github } = await import(`${mod}trackers/github.js`);
 
 const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
@@ -394,15 +394,6 @@ test("A: a result for files that moved while it ran is checked again, three time
   assert.match(work.run.why, /keep changing/);
 });
 
-test("A: work that isn't committed, come up during a review, isn't called reviewed", async (t) => {
-  const { work } = await atReview(t);
-  writeFileSync(join(work.root, "late.txt"), "late\n");
-  await reviewed(work, []);
-  await work.look();
-  assert.equal(work.run.state, "stopped");
-  assert.match(work.run.why, /while it was being reviewed/);
-});
-
 test("B: Stop pressed at the last moment sends nothing", async (t) => {
   const { work } = await atChecks(t);
   await checked(work, "failed");
@@ -551,4 +542,90 @@ test("G: an agent still editing after an hour isn't given up on, one that change
   assert.equal(work.run.state, "going");
   await advance(work.id, { now: Date.now() + 122 * 60000 });
   assert.match(work.run.why, /60 minutes/);
+});
+
+test("1: with a review, uncommitted work is never ready, wherever it came from", async (t) => {
+  const { work } = await atReview(t);
+  await reviewed(work, []);
+  // Come up after the review, as a test report or an edit would.
+  writeFileSync(join(work.root, "late.txt"), "late\n");
+  await work.look();
+  assert.deepEqual([work.run.state, app.sent.map(([, text]) => text)], ["going", [COMMIT_TASK]]);
+  work.become("working", 0);
+  await work.look();
+  work.become("done");
+  await work.look();
+  assert.equal(work.run.state, "stopped");
+  assert.match(work.run.why, /still uncommitted/);
+});
+
+test("1: uncommitted work before the reviewer is started is asked for first", async (t) => {
+  const { work } = await atChecks(t, conf);
+  await checked(work, "passed");
+  writeFileSync(join(work.root, "late.txt"), "late\n");
+  await work.look();
+  await checked(work, "passed");
+  await work.look();
+  assert.deepEqual([app.sent.map(([, text]) => text), pendingLaunch()], [[COMMIT_TASK], null]);
+});
+
+test("2: a commit made while the files are looked at decides nothing", async (t) => {
+  const { work } = await atChecks(t);
+  await checked(work, "passed");
+  during(t, (line) => line.includes("status --porcelain=v2"), () => work.commit("meanwhile.txt"));
+  await advance(work.id);
+  assert.deepEqual([work.run.state, work.run.step], ["going", "check"]);
+});
+
+test("3: findings the person sent by hand aren't sent again", async (t) => {
+  const { work } = await atReview(t);
+  await reviewed(work, [blocker]);
+  const theirs = reviewFor(work.run.repo);
+  await sendFindings(work.run.repo, theirs, theirs.findings, await readNow(work.run.repo, theirs), "t5");
+  assert.equal(app.sent.length, 1);
+  await work.look();
+  assert.equal(app.sent.length, 1, "not before the agent has got to them either");
+  work.become("working", 0);
+  await work.look();
+  work.become("done");
+  await work.look();
+  await reviewed(work, [blocker]);
+  await work.look();
+  assert.equal(app.sent.length, 1);
+  assert.match(work.run.why, /disagree.*Wrong/);
+});
+
+test("4: an hour waiting for the person's answer isn't an hour without progress", async (t) => {
+  const found = await setup(t);
+  const work = await start(found);
+  work.become("blocked");
+  await work.look();
+  const later = Date.now() + 2 * 3600000;
+  work.become("working", -2 * 3600000);
+  await advance(work.id, { now: later });
+  await advance(work.id, { now: later + 3000 });
+  assert.deepEqual([work.run.state, work.run.why], ["going", ""]);
+});
+
+test("5: a run that was stopped keeps its reason", async (t) => {
+  const found = await setup(t, { ...conf, checks: false });
+  const work = await start(found);
+  work.commit("b.txt");
+  work.become("done");
+  // Stopped while it asks what can review, which then turns out to be nothing.
+  app.launch.knownAgents = async () => {
+    stopRun(work.run);
+    return [];
+  };
+  await work.look();
+  assert.equal(work.run.why, "You stopped it.");
+});
+
+test("the Git panel's line has the checks line's dot", async (t) => {
+  const found = await setup(t);
+  const work = await start(found);
+  const [row] = pipelineRows({ accent: "#abc" }, { root: work.root });
+  const head = row.kids[0];
+  assert.equal(head.kids.length, 4, "a dot, the label, Pause and Stop");
+  assert.deepEqual(textOf(head.kids[0]), "");
 });

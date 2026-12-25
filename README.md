@@ -381,6 +381,8 @@ step and round, such as "Reviewing, round 2 of 3". The card and Git have **Pause
 - Only new issue branches are carried. A branch that was already there, here or on `origin`, isn't,
   nor is one on another machine.
 - It waits while its agent, or the reviewer, asks you something, and goes on once you've answered.
+- With a review, nothing uncommitted is ever called ready: the agent is asked once to commit it,
+  wherever it came from. Findings you send yourself count as sent.
 - "Checks passed" means they ran on the files as they are. If the files moved meanwhile they run
   again, three times at most, so have Git ignore what your checks write, such as test reports.
 - **Ready to review** goes away once the branch or the files change, or the agent goes back to work.
@@ -388,7 +390,7 @@ step and round, such as "Reviewing, round 2 of 3". The card and Git have **Pause
 - It stops, says why in the log, and with a notice if you're elsewhere, when: the rounds are used
   up; a finding it sent comes up again; the agent hits an error or exits; a second agent works in
   the worktree; the branch changes; the agent changed nothing; work is still uncommitted after it was
-  asked once to commit, or appeared during a review; the files keep changing; the checks are stopped
+  asked once to commit; the files keep changing; the checks are stopped
   or can't run; a review can't be read, another takes its place, or the reviewer writes nothing in
   its first 3 minutes and sits idle; or nothing has moved for 60 minutes.
 - It types only at the agent it started, and only while that one is idle or finished. If you're
