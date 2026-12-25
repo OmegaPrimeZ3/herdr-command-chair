@@ -3,7 +3,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { openOverlay, theme } from "herdr";
+import { theme } from "herdr";
 import { readAvatars } from "./avatars.js";
 import { BranchPicker } from "./branchpicker.js";
 import { ChangesTab, conflictsIn } from "./changestab.js";
@@ -13,6 +13,7 @@ import { changedCount, switchable } from "./gitmodel.js";
 import { GitReader } from "./gitreader.js";
 import { agentOn, assign } from "./handoff.js";
 import { historyTab } from "./history.js";
+import { noteBranches } from "./known.js";
 import { art, countButton, counted, emptyNote, iconButton, notice, textButton } from "./kit.js";
 import { merge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
@@ -23,6 +24,7 @@ import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
 import { openReview, reviewRow } from "./reviewview.js";
 import { stash } from "./stash.js";
+import { openDiff } from "./state.js";
 import { StashTab } from "./stashtab.js";
 import { WorktreeOverview } from "./worktreeoverview.js";
 
@@ -140,6 +142,7 @@ export class GitPanel extends RepoPanel {
     cx.spawn(async (cx) => {
       const branches = await git.readBranches(repo).catch(() => []);
       if (repo !== this.repo) return;
+      if (branches.length) noteBranches(repo, branches);
       this.opened = what;
       this.changes.abandoning = false;
       if (what === "branches") this.picker.show(switchable(branches), status.branch);
@@ -163,10 +166,7 @@ export class GitPanel extends RepoPanel {
   }
 
   diff(title, what) {
-    openOverlay({
-      mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8,
-      props: { role: "diff", title, repo: this.repo, what },
-    });
+    openDiff(this.repo, title, what);
   }
 
   render() {

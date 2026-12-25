@@ -33,6 +33,8 @@ const state = ({ value: text = "" } = {}) => {
     set_value: (value) => { text = value; },
     focus() {},
     blur() {},
+    /** What Enter does. */
+    submit: (cx) => handlers.submit?.({}, cx),
     /** What a person's typing does. */
     type(value, cx) {
       text = value;
@@ -42,6 +44,7 @@ const state = ({ value: text = "" } = {}) => {
 };
 export const [InputState, TextareaState] = Array(2).fill({ new: state });
 export const [Input, Textarea] = Array(2).fill({ new: element });
+export const ScrollHandle = { new: () => ({ scroll_to_item(at) { this.at = at; } }) };
 export const TextView = { markdown: element };
 export class View {}
 

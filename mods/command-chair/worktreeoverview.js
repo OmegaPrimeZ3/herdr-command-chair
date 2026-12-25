@@ -9,9 +9,9 @@ import { issueKeyOf } from "./issuebranch.js";
 import { MONO, emptyNote, heading, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { PrLookup } from "./prlookup.js";
-import { goToSpace } from "./state.js";
+import { openWorktree } from "./state.js";
 import { inOrder } from "./worktreemodel.js";
-import { newSpace, removeWorktree, spaceAt } from "./worktrees.js";
+import { removeWorktree } from "./worktrees.js";
 import { readWorktrees } from "./worktreestate.js";
 
 const READ_MS = 15000;
@@ -50,9 +50,7 @@ export class WorktreeOverview extends RepoPanel {
   goTo(cx, path) {
     this.panel.act(cx, "Opening", async (repo) => {
       if (isDemo()) throw new Error("The simulation doesn't open spaces.");
-      const space = spaceAt(path, repo.on);
-      if (space) goToSpace(space);
-      else newSpace(path, repo.on);
+      openWorktree(path, repo.on);
     });
   }
 

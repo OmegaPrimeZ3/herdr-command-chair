@@ -8,6 +8,7 @@ import { BoardRole } from "./board.js";
 import { ConflictRole } from "./conflict.js";
 import { DiffRole } from "./diff.js";
 import { FeedbackRole } from "./feedbackdialog.js";
+import { FindRole } from "./finder.js";
 import { GitPanel } from "./gitpanel.js";
 import { IssuesPanel } from "./issuespanel.js";
 import { KeysRole } from "./keyslist.js";
@@ -30,6 +31,7 @@ const ROLES = {
   conflict: () => new ConflictRole(),
   diff: () => new DiffRole(),
   feedback: () => new FeedbackRole(),
+  find: () => new FindRole(),
   git: () => new PanelFrame("git", "Git", new GitPanel()),
   issues: () => new PanelFrame("issues", "Issues", new IssuesPanel()),
   keys: () => new KeysRole(),

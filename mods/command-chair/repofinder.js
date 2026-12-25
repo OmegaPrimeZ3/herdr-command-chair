@@ -5,6 +5,7 @@ import { window as win } from "herdr";
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { MONO, emptyNote, notice, textButton } from "./kit.js";
+import { noteRepo } from "./known.js";
 import { findRepo, nearbyRepos, pickRepo, place } from "./repo.js";
 
 const LOOK_MS = 10000; // For a repository, while there is none.
@@ -53,6 +54,7 @@ export class RepoFinder {
       this.picked = at.picked;
       if (moved || this.repo === undefined) {
         this.repo = repo;
+        noteRepo(repo);
         this.onRepo(repo, cx);
       }
       cx.notify();

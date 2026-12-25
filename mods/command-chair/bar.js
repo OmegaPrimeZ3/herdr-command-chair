@@ -8,7 +8,7 @@ import { art, iconButton, own, stateMark } from "./kit.js";
 import { CLEAR } from "./looks.js";
 import { restoreLook } from "./looksmenu.js";
 import { shownView, showView, wakeMap } from "./stage.js";
-import { currentFleet, panelShows, isExpanded, motionOn, openKeys, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
+import { currentFleet, panelShows, isExpanded, motionOn, openFind, openKeys, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
 
 const VIEWS = [["map", "map", "Map"], ["board", "board", "Board"], ["timeline", "timeline", "Timeline"]];
 
@@ -45,6 +45,7 @@ export class BarRole {
       .children(this.alert(t, fleet))
       .child(this.counts(t, fleet))
       .child(this.views())
+      .child(iconButton("command-chair-find", "mods/workspace-chrome/search.svg", "Find anything", false, openFind))
       .child(iconButton("command-chair-launch", art("launch"), "Start an agent", false, openLaunch))
       .child(iconButton("command-chair-git", art("branch"), "Git", panelShows("git"), () => togglePanel("git")))
       .child(iconButton("command-chair-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
