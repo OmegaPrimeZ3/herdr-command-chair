@@ -14,6 +14,12 @@ test("only an agent that can't be asking something is sent a message", () => {
   assert.match(whyNot(body("a", "unknown", false)), /Doesn't say/);
 });
 
+test("one that runs inside another isn't offered", () => {
+  const inner = { ...body("a#1"), inside: true };
+  assert.match(whyNot(inner), /message that one/);
+  assert.deepEqual(listed([body("a"), inner], "a", []).map((b) => b.id), ["a"]);
+});
+
 test("one failing doesn't stop the others, and a blocked one is never typed at", async () => {
   const typed = [];
   const results = await deliver([body("gone"), body("asking", "blocked"), body("ok")], async (id) => {

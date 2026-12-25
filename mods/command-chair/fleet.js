@@ -14,6 +14,7 @@ function statusOf(word) {
 function fromAgent(a, terminal, pane) {
   return {
     id: a.address,
+    terminal: a.address,
     name: a.pane_name || a.title || a.program?.name || a.address,
     status: statusOf(a.status),
     since: a.since,
@@ -29,6 +30,7 @@ function fromAgent(a, terminal, pane) {
 function fromHelper(t, parent) {
   return {
     id: t.address,
+    terminal: t.address,
     name: t.name || t.template || t.title || t.address,
     status: statusOf(t.status),
     since: t.status_ms ?? t.created_ms ?? null,
@@ -41,9 +43,28 @@ function fromHelper(t, parent) {
   };
 }
 
+/** One an agent runs inside itself: it reports on it, and has it in its own terminal. */
+function fromRecord(key, record, parent) {
+  return {
+    id: `${parent.id}#${key}`,
+    terminal: parent.terminal,
+    name: record.title || record.app || key,
+    status: statusOf(record.state),
+    since: null,
+    activity: record.msg ?? "",
+    program: parent.program,
+    space: parent.space,
+    issue: null,
+    parent: parent.id,
+    hasPane: false,
+    inside: true,
+  };
+}
+
 /**
  * Every agent as a body, parents before their helpers. A body's `root` is the
- * lead at the top of its chain and `depth` its distance from it.
+ * lead at the top of its chain and `depth` its distance from it. `terminal` is
+ * where it can be seen: its own, or for one `inside` another, that one's.
  */
 export function buildFleet(agents, terminals, panes = []) {
   const byAddress = new Map(terminals.map((t) => [t.address, t]));
@@ -58,6 +79,13 @@ export function buildFleet(agents, terminals, panes = []) {
       if (found.has(t.address) || !found.has(t.parent) || (t.state && t.state !== "live")) continue;
       found.set(t.address, fromHelper(t, found.get(t.parent)));
       adopted = true;
+    }
+  }
+
+  for (const body of [...found.values()]) {
+    for (const [key, record] of Object.entries(byAddress.get(body.id)?.records ?? {})) {
+      const inner = fromRecord(key, record, body);
+      found.set(inner.id, inner);
     }
   }
 
