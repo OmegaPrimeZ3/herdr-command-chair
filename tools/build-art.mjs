@@ -60,6 +60,7 @@ save("issue", icon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.
 save("board", icon(`<path d="M5 5v14M12 5v8M19 5v11" stroke-width="4"/>`));
 save("map", icon(`<circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 15.5 16 8M8.5 17.2l7 .6"/>`));
 save("timeline", icon(`<path d="M5 6h8M9 12h10M6 18h7" stroke-width="4"/>`));
+save("wall", icon(`<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>`));
 save("launch", icon(`<circle cx="12" cy="12" r="9"/><path d="M7 12h10M12 7v10"/>`));
 save("message", icon(`<path d="M4 5h16v11H10l-5 4v-4H4z"/>`));
 save("refresh", icon(`<path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/>`));
