@@ -87,7 +87,7 @@ async function prOf(call, token, mr) {
     : [[], { missing: false, reviews: [] }];
   return {
     number: mr.iid, title: mr.title, url: mr.web_url, state: STATE[mr.state] ?? "OPEN", headRefOid: mr.sha, baseRefName: mr.target_branch,
-    closedAt: mr.merged_at ?? mr.closed_at, isDraft: mr.draft, isCrossRepository: mr.source_project_id !== mr.target_project_id,
+    closedAt: mr.merged_at ?? mr.closed_at, isDraft: mr.draft,
     mergeable: undecided ? "UNKNOWN" : status === "conflict" ? "CONFLICTING" : "MERGEABLE",
     mergeStateStatus: undecided ? "UNKNOWN" : MERGE_STATE[status] ?? "BLOCKED",
     // Without a token nobody can merge: asking to is what explains that.
@@ -104,11 +104,12 @@ export const gitlab = {
   ready: connectToWrite,
   async branchPr(repo, branch) {
     const { call, token } = await connect(repo);
-    const latest = `/merge_requests?${query({ source_branch: branch, state: "all", order_by: "created_at", sort: "desc", per_page: 1 })}`;
-    const [found] = await call("GET", latest).catch((e) => {
+    const latest = `/merge_requests?${query({ source_branch: branch, state: "all", order_by: "created_at", sort: "desc", per_page: 100 })}`;
+    const all = await call("GET", latest).catch((e) => {
       if (token) throw e;
       return []; // A private project hides itself. Saying "none" lets creating one explain the token.
     });
+    const found = all.find((mr) => mr.source_project_id === mr.target_project_id); // A fork's can have the same name.
     return found ? prOf(call, token, await call("GET", `/merge_requests/${found.iid}`)) : null;
   },
   async createPr(repo, { branch, base, title, body }) {

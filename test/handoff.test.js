@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { conflictTask, fixTask } from "../mods/command-chair/handofftext.js";
+import { briefName, conflictTask, fixTask } from "../mods/command-chair/handofftext.js";
 import { parsePaths, withSetup } from "../mods/command-chair/setupscript.js";
 
 const start = (command, input = "") => {
@@ -26,6 +26,19 @@ test("a failed setup asks before the agent starts", () => {
 test("paths to copy stay inside the repository", () => {
   assert.deepEqual(parsePaths(" .env, config/local.json,, node_modules/ "), [".env", "config/local.json", "node_modules"]);
   for (const bad of ["/etc/passwd", "~/.ssh", "../x", "a/../../x", ".git/config"]) assert.throws(() => parsePaths(bad), /isn't a file/, bad);
+});
+
+test("no two issues share the file a copy is kept in", () => {
+  const gitlab = { id: "gitlab" };
+  const name = (host, project, id = 12) => briefName(gitlab, { host, project }, { id });
+  assert.equal(name("gitlab.com", "g/r"), "gitlab,gitlab.com,g%2Fr,12.md");
+  const names = [
+    name("gitlab.com", "g/r"), name("gitlab.com", "g/other"), name("git.corp.example", "g/r"), name("git.corp.example:8443", "g/r"), name("gitlab.com", "g-r"),
+    name("gitlab.com", "g%2Fr"), name("gitlab.com", "g/r,1", 2), name("gitlab.com", "g/r", "1,2"), briefName({ id: "jira" }, { host: "x.atlassian.net", project: "P" }, { id: "P-12" }),
+    briefName({ id: "shortcut" }, { filter: "", workflow: "" }, { id: 12 }),
+  ];
+  assert.equal(new Set(names).size, names.length);
+  for (const one of names) assert.match(one, /^[\w.,%-]+$/);
 });
 
 test("an agent given conflicts is told not to finish the merge", () => {

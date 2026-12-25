@@ -1,13 +1,15 @@
 // Reads what git and gh print. Pure: no Herdr, so it runs in Node's tests.
 
-/** `git status --porcelain=v2 --branch -z --no-renames` as staged and unstaged files. */
+/** `git status --porcelain=v2 --branch -z --no-renames` as staged and unstaged files. `head` is the commit's full hash. */
 export function parseStatus(text) {
-  const status = { branch: null, hasHead: true, upstream: null, ahead: 0, behind: 0, staged: [], unstaged: [] };
+  const status = { branch: null, head: null, hasHead: true, upstream: null, ahead: 0, behind: 0, staged: [], unstaged: [] };
   for (const entry of text.split("\0").filter(Boolean)) {
     if (entry.startsWith("# ")) readHeader(status, entry);
     else if (entry.startsWith("? ")) status.unstaged.push({ path: entry.slice(2), mark: "A", fresh: true });
     else readChange(status, entry);
   }
+  // Git counts no commits against a remote's branch that is gone.
+  if (status.hasHead && !text.includes("\0# branch.ab ")) status.upstream = null;
   return status;
 }
 
@@ -15,7 +17,10 @@ function readHeader(status, entry) {
   const [, key, ...rest] = entry.split(" ");
   const value = rest.join(" ");
   if (key === "branch.head") status.branch = value === "(detached)" ? null : value;
-  if (key === "branch.oid") status.hasHead = value !== "(initial)";
+  if (key === "branch.oid") {
+    status.hasHead = value !== "(initial)";
+    status.head = status.hasHead ? value : null;
+  }
   if (key === "branch.upstream") status.upstream = value;
   if (key === "branch.ab") [status.ahead, status.behind] = rest.map((n) => Math.abs(Number(n)));
 }

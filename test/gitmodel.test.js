@@ -15,7 +15,7 @@ test("status and log read what real git prints", () => {
     git("init", "-q", "-b", "trunk");
     writeFileSync(join(dir, "a file.txt"), "one\n");
     assert.deepEqual(status(), {
-      branch: "trunk", hasHead: false, upstream: null, ahead: 0, behind: 0,
+      branch: "trunk", head: null, hasHead: false, upstream: null, ahead: 0, behind: 0,
       staged: [], unstaged: [{ path: "a file.txt", mark: "A", fresh: true }],
     });
     git("add", ".");
@@ -29,6 +29,7 @@ test("status and log read what real git prints", () => {
     writeFileSync(join(dir, "a file.txt"), "three\n");
     const both = status();
     assert.equal(both.hasHead, true);
+    assert.equal(both.head, git("rev-parse", "HEAD").trim());
     assert.deepEqual(both.staged, [{ path: "a file.txt", mark: "M" }]);
     assert.deepEqual(both.unstaged, [{ path: "a file.txt", mark: "M" }]);
     const [entry] = parseLog(git("log", `--format=${LOG_FORMAT}`));

@@ -24,6 +24,7 @@ export class PullRequest {
   /** Reads again on the next tick, as if for the first time. */
   forget() {
     this.pr = undefined; // undefined: not read. null: the branch has none.
+    this.problem = null; // Why the last read failed.
     this.branch = null;
     this.turn = {};
     this.landed = null;
@@ -42,9 +43,15 @@ export class PullRequest {
     const turn = {};
     Object.assign(this, { turn, branch, at: Date.now() });
     cx.spawn(async (cx) => {
-      const pr = await forge.branchPr(repo, branch).catch(() => this.pr);
+      let { pr } = this;
+      let problem = null;
+      try {
+        pr = await forge.branchPr(repo, branch);
+      } catch (e) {
+        problem = String(e?.message ?? e).split("\n")[0].slice(0, 300);
+      }
       if (turn !== this.turn) return;
-      this.pr = pr;
+      Object.assign(this, { pr, problem });
       this.merging.recheck(pr);
       cx.notify();
     });
@@ -84,7 +91,11 @@ export class PullRequest {
   render(t, repo, status) {
     const { pr } = this;
     // The tracker settings can stop naming the remote's host as a GitLab.
-    if (!forgeFor(repo) || !pr || this.branch !== status.branch) return [];
+    const forge = forgeFor(repo);
+    if (!forge || this.branch !== status.branch) return [];
+    const trouble = this.problem ? [div().flex_none().px(12).pb(8).text_size(12).whitespace_normal().text_color(t.dim)
+      .child(`Can't read this branch's ${forge.noun}. ${this.problem}`)] : [];
+    if (!pr) return trouble;
     const blockers = pr.state === "OPEN" ? mergeBlockers(pr) : [];
     const asking = Boolean(this.merging.pr);
     const actions = [
@@ -92,7 +103,7 @@ export class PullRequest {
       ...(pr.state === "OPEN" && !blockers.length && !asking
         ? [textButton(t, "git-pr-merge", "Merge…", (_e, cx) => this.merging.ask(cx, repo, pr), { quiet: true, disabled: Boolean(this.panel.busy) })] : []),
     ];
-    return [v_flex().flex_none().mx(8).mb(8).rounded(6).bg(t.raised)
+    return [...trouble, v_flex().flex_none().mx(8).mb(8).rounded(6).bg(t.raised)
       .child(this.header(t, repo))
       .children(this.open ? [this.checks(t), ...blockers.map((text) =>
         div().px(8).pb(6).text_size(12).whitespace_normal().text_color(t.muted).child(text))] : [])
@@ -136,7 +147,7 @@ export class PullRequest {
     if (pr.state === "MERGED" && repo.root !== repo.main && this.landed?.all && this.landed.key === landedKey(pr, status)) {
       return [textButton(t, "git-pr-done", "Remove this worktree…", () => removeWorktree(repo.root, repo.on), { quiet: true })];
     }
-    if (pr.state !== "OPEN" || status.ahead) return []; // Unpushed commits may be the fix.
+    if (pr.state !== "OPEN" || status.toPush) return []; // Unpushed commits may be the fix.
     const failing = failingChecks(pr);
     const reviewed = reviewedSince(pr, status.log[0]?.at ?? 0);
     if (!failing.length && !reviewed) return [];

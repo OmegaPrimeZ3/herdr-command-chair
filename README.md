@@ -112,6 +112,9 @@ to both and is kept for the space. Click its name to pick another.
   the message box. A **Stashes** tab then lists them, to read, **Restore** or **Delete**. A
   repository's worktrees share them. Edits come back unstaged.
 - Pull only fast-forwards. When you and the remote both have new commits, it opens a merge.
+- A branch is only ever pushed to its own name, whatever `push.default` says. It goes to the remote
+  it follows, else to `remote.pushDefault`, else to `origin`. One made from `origin/main` still pulls
+  from there, and the up arrow publishes it under its own name.
 - Nothing force-pushes. Only aborting a merge and deleting a stash discard anything, and both
   ask first.
 - Typing in **Find an issue** narrows the ones loaded. Enter searches the whole tracker, inside
@@ -154,13 +157,15 @@ other's files or yours.
   worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
   single issue always starts one.
 - Starting again on the same issue goes back to its worktree. If you removed the worktree,
-  its branch is still there and is checked out again.
+  its branch is still there and is checked out again, even if the issue has been renamed. If it's
+  only on `origin`, it's fetched from there.
 - The branch name is the only link between an issue and its agent. An agent that switches
   branches loses its issue key on the map.
 - **Remove worktree** opens Herdr's own dialog, which warns about uncommitted changes. The
   branch stays.
 - The sliders icon in Issues also has **New worktrees**, for each repository: files to copy
   from the main checkout, and a command to run before the agent starts, such as `npm install`.
+  In a bare repository they come from the default branch's worktree.
   Only files Git ignores can be copied, so none ends up in a commit. If the command fails, the
   agent turns red and waits for you.
 - Worktrees go in `~/.herdr/worktrees/<repository>`, or the folder set in Herdr's
@@ -183,12 +188,14 @@ and the age of its last commit.
 - **Review what's new** shows everything the branch's commits change, against the remote's default branch.
 - **Create a pull request…** is in the **…** menu too, on GitHub and GitLab, where it says merge
   request. It fills in the title and the commits, and "Closes #12" on an issue's branch. Edit it, then **Push and create**.
+  If the branch has new commits by then, or another is checked out, nothing is pushed and the form reads again.
+- If pull requests can't be read, such as when `gh` is logged out, a line under the branch says why.
 - Click the arrow or the state on the pull request's card to list its checks, and a check to open
   its page. The title opens the pull request's own page.
 - **Merge…** shows the ways the repository allows, and asks first. When it can't be merged, there is
   no button and the opened card says why, such as conflicts, a required check or a missing review.
   If someone has pushed since the card was read, nothing is merged. No rule is ever bypassed, and
-  the branch isn't deleted unless GitHub is set to do that. One from a fork is merged on its page.
+  the branch isn't deleted unless GitHub is set to do that.
 - When checks fail or a reviewer comments, **Ask its agent to fix** tells the agent on that
   branch what failed and where to read it. If there is none, it starts one. The agent commits
   but doesn't push.
@@ -228,6 +235,7 @@ and in Shortcut the first done state.
 
 - Jira Data Center isn't supported, nor two Shortcut workspaces at once.
 - Pull requests work on github.com and GitLab, not on GitHub Enterprise Server or Bitbucket.
+- Pull requests from a fork aren't shown or made, not even your own.
 - GitLab names one thing at a time that blocks a merge request, so another can follow it.
 - Herdr reports who launched a helper, but not messages between agents, so the map
   doesn't show messages.
@@ -260,6 +268,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `difftext.js` | Reads a diff, writes a patch of one hunk. Pure |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |
+| `reposettings.js` | Keeping a setting for each repository |
 | `handoff.js`, `handofftext.js` | Giving an agent an issue or a job |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
 | `merge.js`, `mergeform.js` | Merging, and its form |
@@ -269,6 +278,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `branchpicker.js` | The list of branches to switch to or merge |
 | `pullrequest.js`, `prmerge.js` | The branch's pull request with its checks; merging it |
 | `prform.js`, `messagefields.js` | The form for a new one |
+| `propose.js` | What goes into a new one, and creating it |
 | `prmodel.js` | What a pull request's fields mean, and what blocks it. Pure |
 | `avatars.js` | Authors' pictures |
 | `collisions.js` | Agents changing the same files |

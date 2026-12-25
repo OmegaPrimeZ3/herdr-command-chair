@@ -3,7 +3,7 @@
 import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
 import { DEMO_REMOTE, demoRoot, isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
-import { BRANCH_FORMAT, LOG_FORMAT, TRUNK_REFS, pickTrunk, parseBranches, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
+import { BRANCH_FORMAT, LOG_FORMAT, TRUNK_REFS, pickTrunk, parseBranches, parseLog, parseRemote, parseStatus, parseWorktrees } from "./gitmodel.js";
 
 export const NETWORK_MS = 120000;
 // Commits, merges and pushes run the repository's hooks, which may run its tests.
@@ -42,21 +42,28 @@ export function place() {
 }
 
 /**
- * The first of `tries` inside a repository, or null. `root` is the checkout there
- * and `main` the repository's first one: they differ in a worktree.
+ * The first of `tries` inside a repository, or null. `root` is the checkout there and
+ * `main` the repository's first one: they differ in a worktree. A `bare` repository has
+ * only worktrees, so its `main` is the repository itself, and `checkouts` are their folders.
  */
 export async function findRepo({ tries, on }) {
   for (const cwd of tries) {
     const top = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir"], { cwd, on }).catch(() => null);
     if (top?.code !== 0) continue;
     const [root, common] = top.stdout.split(/\r?\n/);
-    const main = common.endsWith("/.git") ? common.slice(0, -"/.git".length) : root;
+    const bare = (await exec("git", ["rev-parse", "--is-bare-repository"], { cwd: common, on })).stdout.trim() === "true";
+    const main = common.endsWith("/.git") ? common.slice(0, -"/.git".length) : bare ? common : root;
     const origin = await exec("git", ["remote", "get-url", "origin"], { cwd: root, on });
     const remote = isDemoRoot(main) ? DEMO_REMOTE : origin.code === 0 ? parseRemote(origin.stdout) : null;
-    return { root, main, on, name: main.split("/").pop(), remote };
+    if (!bare) return { root, main, on, name: main.split("/").pop(), remote };
+    const trees = await exec("git", [...READ, "worktree", "list", "--porcelain"], { cwd: common, on });
+    return { root, main, on, name: bareName(main), remote, bare, checkouts: parseWorktrees(trees.stdout).map((w) => w.path) };
   }
   return null;
 }
+
+/** "proj" for both proj.git and proj/.bare. */
+const bareName = (path) => path.replace(/\/\.[^/]*$/, "").replace(/\.git$/, "").split("/").pop();
 
 /** Repositories right under the terminal's or the space's folder, to pick from. */
 export async function nearbyRepos({ folders, on }) {
@@ -72,7 +79,16 @@ export const git = (repo, args, timeout) => must("git", ["--literal-pathspecs", 
 export async function readRepo(repo) {
   const status = parseStatus(await git(repo, [...READ, "status", "--porcelain=v2", "--branch", "-z", "--no-renames", "--untracked-files=all"]));
   const log = status.hasHead ? parseLog(await git(repo, [...READ, "log", `-${LOG_COUNT}`, `--format=${LOG_FORMAT}`])) : [];
-  return { ...status, log, trunk: await trunkOf(repo) };
+  return { ...status, toPush: await countToPush(repo, status), log, trunk: await trunkOf(repo) };
+}
+
+/** Commits the branch's own copy on the remote lacks, or null when there is no copy. `ahead` is about its upstream, which can be another branch. */
+async function countToPush(repo, { branch, hasHead, upstream, ahead }) {
+  if (!branch || !hasHead || !upstream) return null;
+  const { remote, isUpstream } = await pushPlace(repo, branch);
+  if (isUpstream) return ahead;
+  const range = `refs/remotes/${remote}/${branch}..refs/heads/${branch}`;
+  return git(repo, [...READ, "rev-list", "--count", range]).then(Number, () => null);
 }
 
 /** The branch others merge into, as last fetched, or null. */
@@ -122,8 +138,27 @@ export async function pull(repo) {
   }
 }
 
-export const push = (repo, upstream) =>
-  git(repo, upstream ? ["push"] : ["push", "-u", "origin", "HEAD"], HOOKS_MS);
+/**
+ * The remote a branch is pushed to: the one it follows a branch of its own name on, else
+ * the one set for pushing, else origin. `follows` is whether it has any upstream.
+ */
+export async function pushPlace(repo, branch) {
+  const format = "--format=%(upstream:remotename)%09%(upstream:remoteref)%09%(upstream)%09%(upstream:track)";
+  const [from, ref, upstream, track] = (await git(repo, [...READ, "for-each-ref", format, `refs/heads/${branch}`])).replace("\n", "").split("\t");
+  const follows = Boolean(upstream) && track !== "[gone]";
+  if (from && from !== "." && ref === `refs/heads/${branch}`) return { remote: from, isUpstream: true, follows };
+  const set = await exec("git", ["config", "--get", "remote.pushDefault"], { cwd: repo.root, on: repo.on });
+  return { remote: set.stdout.trim() || "origin", isUpstream: false, follows };
+}
+
+/** Pushes `branch` to its own name, whatever `push.default` or its upstream says. An upstream it has is kept. */
+export async function push(repo, branch) {
+  const { remote, follows } = await pushPlace(repo, branch);
+  if (remote === "origin" && !(await git(repo, ["remote"])).split("\n").includes("origin")) {
+    throw new Error("There's no remote named origin to push to. Add one with `git remote add origin <address>`.");
+  }
+  await git(repo, ["push", ...(follows ? [] : ["-u"]), remote, `refs/heads/${branch}:refs/heads/${branch}`], HOOKS_MS);
+}
 
 // Whatever the person's own diff settings are, `git apply` must be able to read these.
 const DIFF = [...READ, "-c", "core.quotePath=false"];

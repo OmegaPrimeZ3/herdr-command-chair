@@ -4,25 +4,26 @@
 
 import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, run, writeTextFile } from "herdr";
 import { isDemo } from "./demoswitch.js";
-import { briefText, taskFor } from "./handofftext.js";
+import { briefName, briefText, taskFor } from "./handofftext.js";
 import { hcError } from "./messaging.js";
 import { withSetup } from "./setupscript.js";
 import { newSpace, spaceAt, worktreeFor } from "./worktrees.js";
 import { setupFor } from "./worktreesetup.js";
 
 /** Trackers no command line reads get a copy of the issue in a file. */
-async function writeBrief(tracker, issue) {
+async function writeBrief({ tracker, config }, issue) {
   const folder = `${appHome()}/data/command-chair/issues`;
   await exec("mkdir", ["-p", folder]);
-  const path = `${folder}/${tracker.id}-${String(issue.key).replace(/[^\w-]/g, "")}.md`;
+  const path = `${folder}/${briefName(tracker, config, issue)}`;
   await writeTextFile(path, briefText(tracker.name, issue), await readTextFile(path));
   return path;
 }
 
-async function taskOf({ tracker, config }, repo, issue, branch) {
+async function taskOf(source, repo, issue, branch) {
+  const { tracker, config } = source;
   const command = tracker.command?.(config, issue.id);
   // The copy is on this computer, so an agent elsewhere gets only the address.
-  const brief = command || repo.on ? null : await writeBrief(tracker, issue);
+  const brief = command || repo.on ? null : await writeBrief(source, issue);
   return taskFor(tracker.name, issue, { command, brief, branch });
 }
 

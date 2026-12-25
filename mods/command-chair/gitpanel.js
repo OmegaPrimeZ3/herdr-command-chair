@@ -16,6 +16,7 @@ import { merge, readMerge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
 import { PrForm } from "./prform.js";
+import { createPr } from "./propose.js";
 import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
 import { readStashes, stash } from "./stash.js";
@@ -47,10 +48,10 @@ export class GitPanel extends RepoPanel {
     });
     this.pullRequest = new PullRequest(this);
     this.prForm = new PrForm({
-      onCreate: (message, cx) => this.act(cx, "Creating", (repo) => this.createPr(repo, message), () => {
+      onCreate: (shown, message, cx) => this.act(cx, "Creating", (repo) => createPr(repo, shown, message), () => {
         this.close();
         this.pullRequest.forget();
-      }),
+      }, (cx) => this.prForm.readAgain(cx)),
       onCancel: cancel,
     });
     this.overview = new WorktreeOverview(this, cancel);
@@ -78,15 +79,6 @@ export class GitPanel extends RepoPanel {
     if (this.status) readAvatars(cx, this.repo, this.status.log);
   }
 
-  /** Pushes what isn't yet, since it's made from the remote's copy of the branch. */
-  async createPr(repo, message) {
-    const forge = forgeFor(repo);
-    await forge.ready(repo);
-    const { branch, trunk, ahead, upstream } = await git.readRepo(repo);
-    if (ahead || !upstream) await git.push(repo, upstream);
-    await forge.createPr(repo, { branch, base: trunk.name, ...message });
-  }
-
   /** Named after the message box, if something is typed there. */
   stash(cx) {
     const name = this.changes.typed();
@@ -94,8 +86,8 @@ export class GitPanel extends RepoPanel {
   }
 
   push(cx) {
-    const { upstream } = this.status;
-    this.act(cx, "Pushing", (repo) => git.push(repo, upstream));
+    const { branch } = this.status;
+    this.act(cx, "Pushing", (repo) => git.push(repo, branch));
   }
 
   /** Commits on both sides can't be pulled, only merged. */
@@ -206,10 +198,10 @@ export class GitPanel extends RepoPanel {
   }
 
   remoteButtons(t, s) {
-    const canPush = s.branch && s.hasHead && (s.ahead || !s.upstream);
+    const canPush = s.branch && s.hasHead && s.toPush !== 0;
     return [
       countButton(t, "git-pull", "down", s.behind, s.upstream ? "Pull" : "Nothing to pull from yet", (_e, cx) => this.pull(cx), !s.upstream),
-      countButton(t, "git-push", "up", s.ahead, s.upstream ? "Push" : "Publish this branch", (_e, cx) => this.push(cx), !canPush),
+      countButton(t, "git-push", "up", s.toPush, s.toPush === null ? "Publish this branch" : "Push", (_e, cx) => this.push(cx), !canPush),
       iconButton("git-more", art("more"), "Fetch, merge, review, worktrees, stash…", this.opened === "more", (_e, cx) => this.open(cx, "more")),
     ];
   }

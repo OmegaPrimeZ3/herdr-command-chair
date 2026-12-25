@@ -5,7 +5,7 @@ import { WAYS } from "./github.js";
 const page = "https://example.com/";
 const check = (name, conclusion, isRequired = false) => ({ name, conclusion, url: page, isRequired });
 const pr = (number, title, more) => ({
-  number, title, url: page, state: "OPEN", headRefOid: null, baseRefName: "main", closedAt: null, isDraft: false, isCrossRepository: false,
+  number, title, url: page, state: "OPEN", headRefOid: null, baseRefName: "main", closedAt: null, isDraft: false,
   mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", reviewDecision: "", statusCheckRollup: [], reviews: [], ...more,
 });
 const byBranch = new Map([

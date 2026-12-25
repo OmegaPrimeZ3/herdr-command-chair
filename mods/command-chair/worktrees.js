@@ -3,10 +3,10 @@
 import { appHome, openOverlay, readTextFile, run, spaces } from "herdr";
 import { parseWorktrees } from "./gitmodel.js";
 import { branchFor, issueKeyOf } from "./issuebranch.js";
-import { NETWORK_MS, READ, git, must } from "./repo.js";
+import { NETWORK_MS, READ, git, must, trunkOf } from "./repo.js";
 
 const CHECKOUT_MS = 600000;
-// Skips what the main checkout lacks, and never replaces a file.
+// Skips what isn't there to copy, and never replaces a file.
 const COPY = `
 from=$1; to=$2; shift 2
 for f; do
@@ -15,10 +15,10 @@ for f; do
   mkdir -p "$(dirname "$to/$f")" && cp -R "$from/$f" "$to/$f" || exit 1
 done`;
 
-// The checkout on screen can be a worktree that gets removed; the main one stays.
+// The checkout on screen can be a worktree that gets removed; the main one, or a bare repository, stays.
 export const inMain = (repo, args, timeout) => git({ ...repo, root: repo.main }, args, timeout);
 
-/** Every checkout of the repository, the main one first, as parseWorktrees() gives them. */
+/** Every checkout of the repository, the main one first if it has one, as parseWorktrees() gives them. */
 export const listWorktrees = async (repo) => parseWorktrees(await inMain(repo, [...READ, "worktree", "list", "--porcelain"]));
 
 /** The repository's issue worktrees, each with its issue's `key`. */
@@ -28,22 +28,51 @@ export async function issueWorktrees(repo) {
     .filter((w) => w.key);
 }
 
+/** Where files Git ignores are copied from: the main checkout, or in a bare repository the one on the trunk, else any. */
+export async function filesFolder(repo) {
+  if (!repo.bare) return repo.main;
+  const trees = await listWorktrees(repo);
+  const trunk = await trunkOf({ ...repo, root: repo.main });
+  return (trees.find((w) => w.branch === trunk?.name) ?? trees[0])?.path ?? repo.root;
+}
+
+/** The last committed to of the issue's branches under `refs`, whatever title each was named after, or undefined. */
+async function branchOf(repo, issue, refs) {
+  const under = `${refs}/${branchFor(issue).split("/").slice(0, 2).join("/")}`;
+  const found = await inMain(repo, [...READ, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", under]);
+  return found.split("\n").map((ref) => ref.slice(refs.length + 1)).find((name) => issueKeyOf(name) === issue.key);
+}
+
+/** The arguments of `git worktree add` for the issue's branch, after its path. */
+async function checkoutOf(repo, issue, base) {
+  // The branch outlives a removed worktree, and the work on it goes on.
+  const kept = await branchOf(repo, issue, "refs/heads");
+  if (kept) return { branch: kept, how: [kept] };
+  if (await hasOrigin(repo)) {
+    const pattern = branchFor(issue).replace(/[^/]*$/, "*");
+    // Pruned, so one deleted there after its merge doesn't come back.
+    await inMain(repo, ["fetch", "--prune", "origin", `+refs/heads/${pattern}:refs/remotes/origin/${pattern}`], NETWORK_MS);
+    const theirs = await branchOf(repo, issue, "refs/remotes/origin");
+    if (theirs) return { branch: theirs, how: ["-b", theirs, `origin/${theirs}`] };
+  }
+  const branch = branchFor(issue);
+  return { branch, how: ["--no-track", "-b", branch, await base()] };
+}
+
 /**
  * This issue's worktree as { path, branch }, made if there is none. `copy` lists
- * files to bring over from the main checkout, and `base()` resolves with what a
+ * files to bring over from filesFolder(), and `base()` resolves with what a
  * new branch starts from. A worktree just made is `fresh`.
  */
 export async function worktreeFor(repo, issue, copy = [], base = () => freshBase(repo)) {
   const there = (await issueWorktrees(repo)).find((w) => w.key === issue.key);
   if (there) return there;
-  const branch = branchFor(issue);
+  const { branch, how } = await checkoutOf(repo, issue, base);
   const path = `${await worktreeRoot(repo)}/${repo.name}/${branch.replaceAll("/", "-")}`;
-  // The branch outlives a removed worktree, and the work on it goes on.
-  const kept = await inMain(repo, ["branch", "--list", branch]);
-  const how = kept.trim() ? [path, branch] : ["--no-track", "-b", branch, path, await base()];
-  await inMain(repo, ["worktree", "add", ...how], CHECKOUT_MS);
+  const from = await filesFolder(repo);
+  await inMain(repo, ["worktree", "add", ...how.slice(0, -1), path, how.at(-1)], CHECKOUT_MS);
   try {
-    await must("sh", ["-c", COPY, "copy", repo.main, path, ...copy], { on: repo.on, timeout: CHECKOUT_MS });
+    await must("sh", ["-c", COPY, "copy", from, path, ...copy], { on: repo.on, timeout: CHECKOUT_MS });
   } catch (e) {
     // Nobody has worked in it yet. Left behind, it would pass for one that was set up.
     await inMain(repo, ["worktree", "remove", "--force", path]);
@@ -52,10 +81,11 @@ export async function worktreeFor(repo, issue, copy = [], base = () => freshBase
   return { path, branch, fresh: true };
 }
 
+const hasOrigin = async (repo) => (await inMain(repo, ["remote"])).split("\n").includes("origin");
+
 /** The remote's default branch as it is now. Without a remote, the main checkout's commit. */
 export async function freshBase(repo) {
-  const remotes = (await inMain(repo, ["remote"])).split("\n");
-  if (!remotes.includes("origin")) return "HEAD";
+  if (!(await hasOrigin(repo))) return "HEAD";
   const head = await inMain(repo, ["ls-remote", "--symref", "origin", "HEAD"], NETWORK_MS);
   const trunk = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(head)?.[1];
   if (!trunk) return "HEAD";

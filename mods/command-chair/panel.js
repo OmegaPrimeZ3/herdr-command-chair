@@ -48,8 +48,8 @@ export class RepoPanel {
     });
   }
 
-  /** Runs one action, then reads again. `done` runs only if it worked. */
-  act(cx, label, action, done) {
+  /** Runs one action, then reads again. `done` runs only if it worked, `failed` only if not. */
+  act(cx, label, action, done, failed) {
     if (this.busy) return;
     const repo = this.repo;
     this.busy = label;
@@ -65,7 +65,8 @@ export class RepoPanel {
       if (repo !== this.repo) return;
       this.busy = null;
       this.error = problem;
-      if (!problem) done?.(cx);
+      if (problem) failed?.(cx);
+      else done?.(cx);
       this.reload(cx);
       cx.notify();
     });
