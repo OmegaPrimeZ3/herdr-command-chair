@@ -16,6 +16,7 @@ The map expanded, with `command-chair.expand`:
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
+- **A timeline in place of the map** shows who worked when, who waited for you and for how long.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **See who's running out of room.** How full an agent's context is and the tokens it has used,
   for Claude Code and Codex.
@@ -71,6 +72,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.board` | Shows the board in place of the map, or the map again |
+| `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
 | `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
@@ -123,7 +125,8 @@ the window is active. Only numbers, ids and folders are read out of them, no con
 
 ## The board
 
-The columns icon in the title bar, or `command-chair.board`, shows the board where the map was.
+The title bar has three icons, for the map, the board and the timeline, with the shown one lit.
+The columns icon, or `command-chair.board`, shows the board where the map was.
 The choice is kept over restarts, and making room works the same for both. It's about the same
 repository as Git and Issues. Each open issue is a card, in the first column that fits:
 
@@ -144,6 +147,21 @@ repository as Git and Issues. Each open issue is a card, in the first column tha
 - The board is read only while it's shown and the window is active: issues every minute,
   worktrees every 15 seconds. A column draws 100 cards at most. A tracker lists 50 issues at most,
   Shortcut 25, and To do says when the list was cut.
+
+## The timeline
+
+The bars icon in the title bar, or `command-chair.timeline`, shows a row for each agent over the
+last 15 minutes, hour, 4 hours or day, with helpers under who launched them.
+
+- Each stretch is in its status color. Point at one for what it was, how long and since when.
+- The line on top says how long you were waited for in all, and the longest single wait, both
+  within the time shown.
+- Click a name to go to that agent. One that has exited is dimmed.
+- A faint stretch wasn't recorded: the app was closed or the computer asleep. After a restart it
+  can start up to a minute early.
+- It's kept for a day, 2,000 stretches at most, in
+  `~/.config/herdr-app/data/command-chair/timeline.json`. It holds agents' names, programs,
+  statuses and times. It only records while this layout is the one shown.
 
 ## Git and issues
 
@@ -408,8 +426,12 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `repofinder.js` | Which repository the panels and the board are about |
 | `board.js`, `boardread.js` | The board; reading its worktrees |
 | `boardmodel.js` | Which column each card is in. Pure |
-| `stage.js` | Whether the map or the board is shown |
-| `commands.js` | The commands both of those answer |
+| `stage.js` | Whether the map, the board or the timeline is shown |
+| `commands.js` | The commands all three answer |
+| `timeline.js` | The timeline |
+| `timelinemodel.js` | Who was in what state when, and what a range of it shows. Pure |
+| `timelinelog.js` | Recording it, and keeping it in a file |
+| `demotimeline.js` | The simulation's past hour. Pure |
 | `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
