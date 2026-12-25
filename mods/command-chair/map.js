@@ -102,7 +102,7 @@ export class MapRole {
     const fleet = currentFleet();
     this.fit(fleet);
     timelineLog.watch(cx, fleet, Date.now());
-    const hidden = shownView() !== "map"; // The board or the timeline is in its place.
+    const hidden = shownView() !== "map"; // Another view is in its place.
     if (!hidden) for (const name of takeAsked()) this.command(name);
     // With the terminals away, the keyboard has nowhere better to be.
     if (isExpanded() && !this.expanded && !hidden) {

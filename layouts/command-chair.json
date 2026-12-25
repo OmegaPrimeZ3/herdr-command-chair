@@ -186,6 +186,17 @@
                           "role": "timeline"
                         }
                       }
+                    },
+                    {
+                      "id": "wall",
+                      "type": "block",
+                      "background": "canvas",
+                      "content": {
+                        "mod": "command-chair",
+                        "props": {
+                          "role": "wall"
+                        }
+                      }
                     }
                   ]
                 }

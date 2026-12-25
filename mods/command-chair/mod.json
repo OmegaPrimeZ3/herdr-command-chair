@@ -6,6 +6,7 @@
     { "title": "Command Chair: answer the agent that has waited longest", "command": "command-chair.reply", "group": "Command Chair", "words": "blocked permission question respond" },
     { "title": "Command Chair: show the board or the map", "command": "command-chair.board", "group": "Command Chair", "words": "kanban issues columns work" },
     { "title": "Command Chair: show the timeline or the map", "command": "command-chair.timeline", "group": "Command Chair", "words": "history waited hours agents" },
+    { "title": "Command Chair: show the wall or the map", "command": "command-chair.wall", "group": "Command Chair", "words": "screens watch terminals tiles side by side" },
     { "title": "Command Chair: move around the map with the keyboard", "command": "command-chair.keys", "group": "Command Chair", "words": "arrows select focus" },
     { "title": "Command Chair: start an agent", "command": "command-chair.launch", "group": "Command Chair", "words": "task template launch worktree" },
     { "title": "Command Chair: message agents", "command": "command-chair.message", "group": "Command Chair", "words": "send tell text prompt" },
