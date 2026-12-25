@@ -75,8 +75,8 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
-| `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
-| `command-chair.message` | Opens the message box with the selected agent ticked |
+| `command-chair.launch` | Starts an agent or template here or in a new worktree, with **Saved** for reusable instructions |
+| `command-chair.message` | Opens the message box with the selected agent ticked and **Saved** beside the draft |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
 | `command-chair.git` | Shows or hides Git, including the local checks under the branch |
@@ -92,6 +92,25 @@ welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 ```json
 "layout:command-chair": { "cmd-shift-m": "command-chair.expand", "cmd-shift-k": "command-chair.keys" }
 ```
+
+### Saved instructions
+
+In **Message agents** or **Start an agent**, open **Saved** and type to search names and text.
+Click a name to add its text after a blank line at the end of your draft. Read and edit it
+before pressing **Send** or **Start**. Repository instructions come first, marked with the
+repository's name. **Message agents** uses the original recipient's checkout when available.
+Otherwise both dialogs use the current repository. Edit repository instructions there.
+
+- **Save what's typed…** keeps the whole draft under a name. **Manage** shows what can be done with
+  each: to change a personal instruction,
+  start with an empty box, press **Edit**, change the text and press **Save changes**.
+  **Rename** changes the heading in place. **Delete** asks first.
+- Personal instructions live in `data/command-chair/instructions/` under Herdr's home.
+  Six are added on first use. Delete any you don't want and they stay gone.
+- To share instructions, put them in `.command-chair/instructions/` in the checkout.
+  Each file starts with `# Name` on its own line, followed by the instruction.
+  Reopen **Saved** to see changes. Each folder supplies up to 100 `.md` files of at most
+  20 KB each. Links are skipped. The simulation uses samples and saves no files.
 
 ### On the map with the keyboard
 
@@ -477,6 +496,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `prlookup.js` | Pull requests of worktree branches, not asked for too often |
 | `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
 | `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
+| `instructionpicker.js`, `instructions.js` | The Saved menu in both dialogs and its Markdown files |
+| `instructionsmodel.js` | Starter instructions, file names, parsing, search, order and insertion. Pure |
 | `review.js`, `reviewview.js` | A second agent's review: starting and following it; its dialog and the line in Git |
 | `reviewmodel.js` | What the reviewer is told and may write back, whom to suggest, what's old. Pure |
 | `reviewers.js` | Which terminals hold reviewers, so none is given work |

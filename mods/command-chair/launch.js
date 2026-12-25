@@ -1,5 +1,6 @@
 // Pick an agent and a checkout, keeping the task until it starts.
 
+import { InstructionPicker } from "./instructionpicker.js";
 import { div } from "gpui-kit";
 import { Input, InputState, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, props, setShared, shared, theme } from "herdr";
@@ -19,6 +20,7 @@ export class LaunchRole {
     this.tree = this.saved.tree ?? false;
     this.search = InputState.new({ placeholder: "Find an agent or template" });
     this.text = TextareaState.new({ placeholder: "What should it do?", value: this.saved.task ?? "", rows: 6 });
+    this.picker = new InstructionPicker(this.text, () => this.menu?.repo);
     for (const input of [this.search, this.text]) input.on("change", (_e, cx) => {
       this.error = null;
       cx.notify();
@@ -114,17 +116,19 @@ export class LaunchRole {
           .child(h_flex().flex_none().child(field(t, "launch-search", Input.new(this.search))))
           .child(rows))
         .child(v_flex().flex_1().min_w(0).h_full().p(14).gap(10)
-          .child(heading("What should it do?"))
+          .child(h_flex().items_center().flex_none().child(heading(this.picker.editing ? "Edit" : "What should it do?").flex_1())
+            .children(this.job || (!this.menu && !this.loadError) ? [] : [this.picker.controls(t)]))
           .child(this.job
             ? note(this.job.args.task).h(144).overflow_hidden()
             : h_flex().flex_none().child(field(t, "launch-task", Textarea.new(this.text), 144)))
-          .child(heading("Where?"))
-          .child(option("here", "This checkout", repo && `${repo.name} · ${branch}`, !this.tree, { tree: false }))
-          .child(option("tree", "A new worktree", next ?? "Named from the task", this.tree, { tree: true }))
-          .child(note(summary))))
+          .children(this.picker.open ? [this.picker.render(t)] : [
+            heading("Where?"),
+            option("here", "This checkout", repo && `${repo.name} · ${branch}`, !this.tree, { tree: false }),
+            option("tree", "A new worktree", next ?? "Named from the task", this.tree, { tree: true }),
+            note(summary)])))
       .child(h_flex().flex_none().p(12).gap(10).items_center().border_t(1).border_color(t.border)
         .child(note(this.error || blocked || "").flex_1().min_w(0).max_h(48).overflow_hidden())
         .child(textButton(t, "launch-start", "Start", (_e, cx) =>
-          this.start({ repo, branch, task, choice, next: this.tree ? next : null, space: this.space }, cx), { primary: true, disabled: Boolean(blocked) })));
+          this.start({ repo, branch, task, choice, next: this.tree ? next : null, space: this.space }, cx), { primary: true, disabled: this.picker.open || Boolean(blocked) })));
   }
 }
