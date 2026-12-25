@@ -67,8 +67,7 @@ herdr-app do layout.switch --name command-chair
 Run `tools/install.sh` again after pulling or editing: Herdr only reloads real files
 inside its own folder, so the script copies them there.
 
-To remove it, switch to another layout, then delete `layouts/command-chair.json` and
-`mods/command-chair/` from `~/.config/herdr-app`.
+To remove it, switch to another layout, then run `tools/install.sh --remove`. Your settings stay.
 
 ## Controls
 
