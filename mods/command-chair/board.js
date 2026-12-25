@@ -6,20 +6,20 @@ import { h_flex, v_flex } from "gpui-base";
 import { checking, nextCommand, openOverlay, theme } from "herdr";
 import { cards, factsText } from "./boardmodel.js";
 import { readBoardTrees } from "./boardread.js";
-import { runCommand } from "./commands.js";
+import { runAwayFromMap } from "./commands.js";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
 import { forgeFor } from "./forges/index.js";
 import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
 import { askForIssue } from "./issuefocus.js";
-import { HEADER_PX, MONO, STATUS_LABEL, dot, emptyNote, notice, statusColor, textButton } from "./kit.js";
+import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { runFor } from "./pipelineruns.js";
 import { cardRun, carryNote } from "./pipelineview.js";
 import { PrLookup } from "./prlookup.js";
 import { repoKey } from "./repo.js";
 import { RepoFinder } from "./repofinder.js";
-import { askMap, boardShown, toggleBoard } from "./stage.js";
+import { boardShown } from "./stage.js";
 import { currentFleet, goToSpace, openBody, openReply, panelShows, togglePanel } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
 import { issueWorktrees, newSpace, removeWorktree, spaceAt } from "./worktrees.js";
@@ -43,7 +43,7 @@ export class BoardRole extends RepoPanel {
     if (checking()) return;
     cx.spawn(async (cx) => {
       for (;;) {
-        this.command(await nextCommand());
+        runAwayFromMap(await nextCommand(), "board");
         cx.notify();
       }
     });
@@ -103,14 +103,6 @@ export class BoardRole extends RepoPanel {
     if (source) listed.refresh(cx, ISSUES_MS, async () => ({ issues: await (await clientFor(source)).list(false, "") }));
     this.refresh(cx, TREES_MS, readBoardTrees);
     this.prs.ask(cx, repo, this.trees ?? []);
-  }
-
-  command(name) {
-    if (name === "fit") askMap(name);
-    else if (name === "keys") {
-      toggleBoard();
-      askMap(name);
-    } else runCommand(name);
   }
 
   // ---- what's on it
@@ -262,7 +254,7 @@ export class BoardRole extends RepoPanel {
         : title)
       .children(agent ? [v_flex().text_size(11)
         .child(h_flex().gap(6).items_center()
-          .child(dot(statusColor(t, agent.status), 6))
+          .child(stateMark(t, agent.status, { size: 6 }))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent.name)))
         .child(div().truncate().text_color(t.muted).child(agent.activity || STATUS_LABEL[agent.status]))] : [])
       .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : [])

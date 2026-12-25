@@ -1,10 +1,13 @@
 // The message box: text for one or more agents, and who got it.
 
+import { InstructionPicker } from "./instructionpicker.js";
 import { div } from "gpui-kit";
 import { Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, props, setShared, shared, theme } from "herdr";
+import { isDemo } from "./demoswitch.js";
+import { findRepo } from "./repo.js";
 import { send } from "./handoff.js";
-import { MONO, STATUS_LABEL, checkbox, dot, emptyNote, field, iconButton, statusColor, textButton } from "./kit.js";
+import { MONO, STATUS_LABEL, checkbox, emptyNote, field, iconButton, stateMark, statusColor, textButton } from "./kit.js";
 import { deliver, listed, missed, summary, whyNot } from "./messaging.js";
 import { currentFleet } from "./state.js";
 
@@ -13,13 +16,16 @@ const SAVE_MS = 1000; // Saving redraws every pane, so not on each key.
 
 export class MessageRole {
   init(cx) {
-    const { terminal } = props();
+    const { terminal, overlay, where } = props();
+    this.terminal = terminal;
+    this.overlay = overlay;
     const opened = currentFleet().find((b) => b.id === terminal);
     this.ticked = new Set(opened && !whyNot(opened) ? [terminal] : []);
     this.results = [];
     this.sendingTo = null; // The ids being sent to.
-    this.saved = shared(DRAFT) ?? "";
+    this.saved = isDemo() ? "" : shared(DRAFT) ?? "";
     this.text = TextareaState.new({ placeholder: "Message", value: this.saved, rows: 4 });
+    this.picker = new InstructionPicker(this.text, () => where && findRepo(where));
     this.empty = !this.saved.trim();
     this.text.on("change", (_e, cx) => {
       const empty = !this.text.value().trim();
@@ -33,7 +39,7 @@ export class MessageRole {
 
   save() {
     const text = this.text.value();
-    if (text === this.saved) return;
+    if (this.picker.demo || isDemo() || text === this.saved) return;
     this.saved = text;
     setShared(DRAFT, text);
   }
@@ -61,17 +67,18 @@ export class MessageRole {
       // Anything typed since hasn't been sent to anyone.
       if (!missed(this.results).length && this.text.value() === text) {
         this.saved = text; // So closing doesn't save it again.
-        setShared(DRAFT, null);
-        closeOverlay(props().overlay);
+        if (!this.picker.demo && !isDemo()) setShared(DRAFT, null);
+        closeOverlay(this.overlay);
       }
       cx.notify();
     });
   }
 
   render() {
+    this.empty = !this.text.value().trim();
     const t = theme();
     const fleet = currentFleet();
-    const { terminal, overlay } = props();
+    const { terminal, overlay } = this;
     const to = fleet.filter((b) => this.ticked.has(b.id));
     const rows = listed(fleet, terminal, this.results);
     const said = this.sendingTo ? "Sending. An agent's unfinished draft can hold this for a minute." : this.results.length ? summary(this.results) : "";
@@ -79,16 +86,17 @@ export class MessageRole {
       .child(
         h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
           .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child("Message agents"))
+          .child(this.picker.controls(t))
           .child(iconButton("message-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))),
       )
       .child(h_flex().flex_none().p(12).child(field(t, "message-text", Textarea.new(this.text), 96)))
-      .child(v_flex().id("message-agents").flex_1().min_h(0).overflow_y_scrollbar().px(8)
+      .child(this.picker.open ? this.picker.render(t).px(12) : v_flex().id("message-agents").flex_1().min_h(0).overflow_y_scrollbar().px(8)
         .children(rows.length ? rows.map((b) => this.row(t, b, fleet.includes(b))) : [emptyNote("No agents are running.")]))
       .child(
         h_flex().flex_none().p(12).gap(8).items_center().border_t(1).border_color(t.border)
           .child(div().flex_1().min_w(0).text_size(11).text_color(t.muted).child(said))
           .child(textButton(t, "message-send", to.length > 1 ? `Send to ${to.length}` : "Send", (_e, cx) => this.send(to, cx),
-            { primary: true, disabled: Boolean(this.sendingTo) || !to.length || !this.text.value().trim() })),
+            { primary: true, disabled: this.picker.open || Boolean(this.sendingTo) || !to.length || this.empty })),
       );
   }
 
@@ -97,7 +105,7 @@ export class MessageRole {
     const { text, color } = this.note(t, b);
     const label = v_flex().flex_1().min_w(0)
       .child(h_flex().gap(7).items_center()
-        .child(dot(statusColor(t, b.status)))
+        .child(stateMark(t, b.status))
         .children(b.issue ? [div().flex_none().text_size(12).font_family(MONO).text_color(t.accent).child(b.issue)] : [])
         .child(div().min_w(0).truncate().text_color(t.foreground).child(b.name)))
       .child(div().text_size(11).text_color(color).child(text));

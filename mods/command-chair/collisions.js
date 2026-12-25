@@ -3,6 +3,8 @@
 // whose change is whose, so sharing it while both are at work is the warning.
 
 import { agents, panes, setShared, shared } from "herdr";
+import { demoCollisions } from "./demo.js";
+import { demoStep, isDemo } from "./demoswitch.js";
 import { collide } from "./fleet.js";
 import { isReviewer } from "./reviewers.js";
 import { BRANCH_FORMAT, TRUNK_REFS, pickTrunk } from "./gitmodel.js";
@@ -14,7 +16,7 @@ const EACH_TIME = 4;
 const ROUNDS = 3;
 
 /** [{ a, b, files }]: two agents' ids and the files both change, or null files for one checkout. */
-export const collisions = () => shared(SAVED) ?? [];
+export const collisions = () => (isDemo() ? demoCollisions(demoStep()) : shared(SAVED) ?? []);
 
 const repos = new Map(); // By machine and folder. Which repository a folder is in rarely changes.
 

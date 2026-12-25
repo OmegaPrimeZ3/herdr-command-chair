@@ -9,6 +9,7 @@ function element() {
     child: (kid) => (kids.push(kid), self),
     children: (more) => (kids.push(...more), self),
     id: (id) => ((known.name = id), self),
+    hover: (style) => ((known.hovered = style), self),
     on_click: (go) => ((known.press = (cx) => go(null, cx)), self),
     on_key_down: (go) => ((known.pressKey = (key, cx) => go({ key }, cx)), self),
     on_item_click: (go) => ((known.clickRow = (row, cx) => go(String(row), cx)), self),
@@ -22,6 +23,7 @@ export const [div, svg, image, h_flex, v_flex] = Array(5).fill(() => element());
 /** A virtual list draws all its rows here. */
 export const v_virtual_list = (name, count, _height, _key, rows) => element().id(name).children(rows({ start: 0, end: count }));
 export const uniform_list = (name, count, _key, rows) => element().id(name).children(rows({ start: 0, end: count }));
+export const ScrollHandle = { new: () => ({ offset: () => ({ x: 0, y: 0 }), viewport_size: () => ({ width: 0, height: 0 }) }) };
 export const VirtualListScrollHandle = { new: () => ({ scroll_to_item(at) { this.at = at; } }) };
 
 const state = ({ value: text = "" } = {}) => {

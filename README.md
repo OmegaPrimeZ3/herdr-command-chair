@@ -11,11 +11,14 @@ The map expanded, with `command-chair.expand`:
 
 - **Every space is a sector** and every agent a body in it. Helpers started with
   `hc run`, and sub-agents an agent runs inside itself, are linked to the agent that launched them.
-- **Status is color and motion.** Working is cyan and turning, needs you is a red
-  beacon, hit an error is red without the beacon, finished is green, idle is grey.
+- **Status is color, motion and shape.** Working turns, needs you is a red beacon with a "!",
+  hit an error has a cross, finished a check, idle an open ring. Lists show the same shapes.
+- **Four looks** to choose from: Deep space, Ember, Daylight and High contrast.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
+- **A timeline in place of the map** shows who worked when, who waited for you and for how long.
+- **A wall in place of the map** shows the end of every agent's screen, side by side.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **See who's running out of room.** How full an agent's context is and the tokens it has used,
   for Claude Code and Codex.
@@ -73,15 +76,18 @@ These are in the title bar and the command palette (search "Command Chair"):
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.board` | Shows the board in place of the map, or the map again |
+| `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
+| `command-chair.wall` | Shows the wall in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
-| `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
-| `command-chair.message` | Opens the message box with the selected agent ticked |
+| `command-chair.launch` | Starts an agent or template here or in a new worktree, with **Saved** for reusable instructions |
+| `command-chair.message` | Opens the message box with the selected agent ticked and **Saved** beside the draft |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
 | `command-chair.git` | Shows or hides Git, including the local checks under the branch |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
+| `command-chair.looks` | Opens **Looks**, also behind **Looks** in **Commands and keys** |
 | `command-chair.help` | Opens **Commands and keys**, also behind the **?** in the title bar |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
 
@@ -92,6 +98,36 @@ welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 ```json
 "layout:command-chair": { "cmd-shift-m": "command-chair.expand", "cmd-shift-k": "command-chair.keys" }
 ```
+
+### Looks
+
+**Looks** shows a small map in each, and clicking one changes the whole layout at once:
+
+- **Deep space**, the one it ships with, **Ember**, a warm dark one, **Daylight**, a light one,
+  and **High contrast**, black with white text and wider borders.
+- The choice is written into this layout only, by Herdr, so your other layouts and your own
+  theme stay as they are. It survives restarts and updates.
+- Text keeps a contrast of at least 4.5:1 in all four, and the states differ in lightness as well as
+  hue, for red-green color blindness.
+
+### Saved instructions
+
+In **Message agents** or **Start an agent**, open **Saved** and type to search names and text.
+Click a name to add its text after a blank line at the end of your draft. Read and edit it
+before pressing **Send** or **Start**. Repository instructions come first, marked with the
+repository's name. **Message agents** uses the original recipient's checkout when available.
+Otherwise both dialogs use the current repository. Edit repository instructions there.
+
+- **Save what's typed…** keeps the whole draft under a name. **Manage** shows what can be done with
+  each: to change a personal instruction,
+  start with an empty box, press **Edit**, change the text and press **Save changes**.
+  **Rename** changes the heading in place. **Delete** asks first.
+- Personal instructions live in `data/command-chair/instructions/` under Herdr's home.
+  Six are added on first use. Delete any you don't want and they stay gone.
+- To share instructions, put them in `.command-chair/instructions/` in the checkout.
+  Each file starts with `# Name` on its own line, followed by the instruction.
+  Reopen **Saved** to see changes. Each folder supplies up to 100 `.md` files of at most
+  20 KB each. Links are skipped. The simulation uses samples and saves no files.
 
 ### On the map with the keyboard
 
@@ -125,7 +161,8 @@ the window is active. Only numbers, ids and folders are read out of them, no con
 
 ## The board
 
-The columns icon in the title bar, or `command-chair.board`, shows the board where the map was.
+The title bar has four icons, for the map, the board, the timeline and the wall, with the shown one lit.
+The columns icon, or `command-chair.board`, shows the board where the map was.
 The choice is kept over restarts, and making room works the same for both. It's about the same
 repository as Git and Issues. Each open issue is a card, in the first column that fits:
 
@@ -146,6 +183,38 @@ repository as Git and Issues. Each open issue is a card, in the first column tha
 - The board is read only while it's shown and the window is active: issues every minute,
   worktrees every 15 seconds. A column draws 100 cards at most. A tracker lists 50 issues at most,
   Shortcut 25, and To do says when the list was cut.
+
+## The timeline
+
+The bars icon in the title bar, or `command-chair.timeline`, shows a row for each agent over the
+last 15 minutes, hour, 4 hours or day, with helpers under who launched them.
+
+- Each stretch is in its status color. Point at one for what it was, how long and since when.
+- The line on top says how long you were waited for in all, and the longest single wait, both
+  within the time shown.
+- Click a name to go to that agent. One that has exited is dimmed.
+- A faint stretch wasn't recorded: the app was closed or the computer asleep. After a restart it
+  can start up to a minute early.
+- It's kept for a day, 2,000 stretches at most, in
+  `~/.config/herdr-app/data/command-chair/timeline.json`. It holds agents' names, programs,
+  statuses and times. It only records while this layout is the one shown.
+
+## The wall
+
+The squares icon in the title bar, or `command-chair.wall`, shows a tile for each agent: its name,
+state, how long, what it's doing, and the last lines of its screen.
+
+- Those waiting for you come first, with a red border, then errors, working, finished and idle.
+  A tile only moves when its agent goes from one of those to another.
+- Click a tile to go to the agent, or to answer it when it's waiting. The tiles are text, so typing
+  never goes into one, and no agent's terminal is resized.
+- **Hide finished** leaves out finished and idle agents.
+- Tiles grow to fill the space and are at least 260 x 120. When they don't all fit, the wall scrolls.
+- Screens are read only while the wall can be seen and the window is active, one after another, and only
+  for tiles in view: every 3 seconds, or 15 for a finished, idle or errored agent. What's on them is
+  drawn as plain text and never saved or logged. An empty input box at the bottom is left out, with
+  the hints under it.
+- A sub-agent running inside another has no screen of its own. Its tile says which one to look at.
 
 ## Git and issues
 
@@ -448,8 +517,15 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `repofinder.js` | Which repository the panels and the board are about |
 | `board.js`, `boardread.js` | The board; reading its worktrees |
 | `boardmodel.js` | Which column each card is in. Pure |
-| `stage.js` | Whether the map or the board is shown |
-| `commands.js` | The commands both of those answer |
+| `stage.js` | Whether the map, the board, the timeline or the wall is shown |
+| `commands.js` | The commands all four answer |
+| `timeline.js` | The timeline |
+| `timelinemodel.js` | Who was in what state when, and what a range of it shows. Pure |
+| `timelinelog.js` | Recording it, and keeping it in a file |
+| `demotimeline.js` | The simulation's past hour. Pure |
+| `wall.js`, `wallread.js` | The wall; reading agents' screens for it |
+| `wallmodel.js` | The wall's order and grid, what of a screen goes in a tile, when to read it. Pure |
+| `demoscreens.js` | The simulation's screens. Pure |
 | `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
@@ -495,6 +571,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `prlookup.js` | Pull requests of worktree branches, not asked for too often |
 | `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
 | `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
+| `instructionpicker.js`, `instructions.js` | The Saved menu in both dialogs and its Markdown files |
+| `instructionsmodel.js` | Starter instructions, file names, parsing, search, order and insertion. Pure |
 | `review.js`, `reviewview.js` | A second agent's review: starting and following it; its dialog and the line in Git |
 | `reviewmodel.js` | What the reviewer is told and may write back, whom to suggest, what's old. Pure |
 | `pipeline.js`, `pipelineruns.js` | Moving an issue on to ready; the runs, their settings, pausing and stopping |
@@ -505,6 +583,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
+| `looks.js` | The four looks' colors, and putting one on the layout. Pure |
+| `looksmenu.js` | The **Looks** dialog |
 | `kit.js` | Shared drawing pieces |
 | `demo.js`, `demorepo.js`, `demoswitch.js` | The simulation's agents, its repository, and whether it's on |
 | `forges/` | One module per place pull requests live. `index.js` says what one must have |

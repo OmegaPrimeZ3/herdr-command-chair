@@ -119,7 +119,7 @@ export class PullRequest {
   header(t, repo) {
     const { pr } = this;
     const state = prState(pr);
-    const toggle = (el) => el.flex_none().py(6).cursor_pointer().hover((s) => s.opacity(0.8)).tooltip(this.open ? "Hide its checks" : "Show its checks")
+    const toggle = (el) => el.flex_none().py(6).cursor_pointer().rounded(6).hover((s) => s.bg(t.hover)).tooltip(this.open ? "Hide its checks" : "Show its checks")
       .on_click((_e, cx) => {
         this.open = !this.open;
         if (this.open) this.feedback.read(cx, repo, pr, { again: true });
