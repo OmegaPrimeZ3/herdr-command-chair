@@ -1,11 +1,24 @@
 # Command Chair
 
-A dark, sci-fi window for running many coding agents at once. In the middle, over the terminals, is a
-live star map: every agent is a glowing body and the helpers it launches orbit it. The same place can
-show a board of the work, a timeline, or a wall of every agent's screen instead. Around it are the agents, a log, Git and issues, so an
-issue can go from "to do" to "merged" without leaving the window.
+An all-in-one command chair for your agents, their sub-agents, Git and issue tracking. A live map shows
+who's working, who's stuck and which sub-agents belong to whom. Start an agent on a GitHub, GitLab, Jira or
+Shortcut issue, answer its questions, read the diff, run your tests, then commit, open the pull request and
+merge, all in the same window. Swap the map for a board, a timeline or a wall of every agent's screen.
 
 ![Command Chair](preview.png)
+
+## Key features
+
+- **Agents and sub-agents**: each agent is on the map with its sub-agents in orbit. One that needs you turns
+  red; click it, answer in its terminal, and carry on. Message several at once.
+- **Four views**: map, board, timeline, and a wall of every agent's screen.
+- **Git**: stage, commit, stash, switch, pull, push and merge. Comment on a line of a diff and the comment goes to
+  the agent. A red line on the map joins two agents changing the same file.
+- **Issues**: GitHub, GitLab, Jira and Shortcut. Start an agent on an issue in its own worktree and branch, or
+  queue several.
+- **Checks and reviews**: run your tests on an agent's branch, have a second agent review it, and send back the
+  findings you pick.
+- **Pull requests**: open one, follow its checks and comments, merge it, or review someone else's.
 
 ## What you see
 
