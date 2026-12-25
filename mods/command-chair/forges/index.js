@@ -4,7 +4,8 @@
 //   noun, mark                    what it calls one, and what goes before its number
 //   closes(repo, source)          whether "Closes #12" in one closes that source's issue. Optional
 //   ready(repo)                   throws what's missing, such as a token, to create or merge one
-//   branchPr(repo, branch)        the branch's latest pull request, or null
+//   branchPr(repo, branch)        the branch's latest pull request, or null. Never one from a
+//                                 fork, whose branch only has the same name
 //   createPr(repo, { branch, base, title, body })
 //   mergeWays(repo)               the ways the repository allows, its usual one first:
 //                                 [{ id, name, about }]. Throws why the person can't merge
@@ -14,7 +15,7 @@
 //
 // A pull request has the fields GitHub's command line gives: { number, title, url,
 // state: "OPEN" | "MERGED" | "CLOSED", headRefOid, baseRefName, closedAt, isDraft,
-// isCrossRepository, reviewDecision, reviews: [{ state, submittedAt }],
+// reviewDecision, reviews: [{ state, submittedAt }],
 // mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN",
 // mergeStateStatus: "CLEAN" | "BLOCKED" | "BEHIND" | "UNKNOWN" and others,
 // statusCheckRollup: [{ name, conclusion | state, url, isRequired }] }.

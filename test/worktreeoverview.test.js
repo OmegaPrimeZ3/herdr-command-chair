@@ -132,7 +132,7 @@ test("a squash merge counts only if the pull request had every commit here", asy
   const { dir, git, gitIn, save, tree } = setup(t);
   const path = process.env.PATH;
   t.after(() => { process.env.PATH = path; });
-  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in *headRefOid*) cat "${dir}/pr.json";; *) exit 1;; esac\n`);
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in "pr list"*) cat "${dir}/list.json";; "pr view"*) cat "${dir}/pr.json";; *) exit 1;; esac\n`);
   chmodSync(join(dir, "gh"), 0o755);
   process.env.PATH = `${dir}:${path}`;
   const at = tree("squashed");
@@ -144,7 +144,8 @@ test("a squash merge counts only if the pull request had every commit here", asy
   git("commit", "-qm", "Squashed");
   const repo = { root: join(dir, "my repo"), main: join(dir, "my repo"), on: null, remote: { host: "github.com", path: "o/r" } };
   const merged = (head, pr) => {
-    writeFileSync(join(dir, "pr.json"), JSON.stringify(pr ? [{ state: "MERGED", headRefOid: last, closedAt: "2100-01-01T00:00:00Z", ...pr }] : []));
+    writeFileSync(join(dir, "pr.json"), JSON.stringify({ state: "MERGED", headRefOid: last, closedAt: "2100-01-01T00:00:00Z", ...pr }));
+    writeFileSync(join(dir, "list.json"), JSON.stringify(pr ? [{ number: 1, isCrossRepository: false }] : []));
     return mergedByPr(repo, { branch: "squashed", head });
   };
   assert.equal(await merged(last, {}), true, "the same commit");

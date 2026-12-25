@@ -77,7 +77,7 @@ export function counted(t, label, count) {
 
 export function heading(t, text, ...aside) {
   return h_flex().flex_none().h(30).pl(12).pr(6).items_center().justify_between()
-    .child(div().text_size(12).font_semibold().text_color(t.muted).child(text))
+    .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(text))
     .children(aside);
 }
 

@@ -34,7 +34,6 @@ export function mergeBlockers(pr) {
   const base = pr.baseRefName;
   const conflicts = pr.mergeable === "CONFLICTING" || pr.mergeStateStatus === "DIRTY";
   const found = [
-    pr.isCrossRepository && "It comes from a fork. Open its page to merge it.",
     pr.isDraft && "It's still a draft.",
     conflicts && `It conflicts with ${base}.`,
     pr.mergeStateStatus === "BEHIND" && `It's behind ${base}. Merge ${base} into it and push.`,

@@ -24,6 +24,13 @@ export function taskFor(tracker, issue, { command, brief, branch }) {
   return `Work on ${tracker} issue ${issue.key}. ${place}${read}`;
 }
 
+/**
+ * The file name of an issue's copy. Each part is escaped, and escaping leaves no
+ * comma in one, so no two issues of any two projects share a name.
+ */
+export const briefName = (tracker, { host, project }, issue) =>
+  `${[tracker.id, host, project, issue.id].filter((part) => part !== undefined).map(encodeURIComponent).join(",")}.md`;
+
 export function briefText(tracker, issue) {
   const comments = issue.comments.map((c) => `## Comment by ${c.author}\n\n${c.body}\n`);
   return [

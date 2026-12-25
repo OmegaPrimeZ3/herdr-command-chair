@@ -3,20 +3,22 @@
 
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
-import { exec, setShared, shared } from "herdr";
+import { exec } from "herdr";
 import { field, notice, textButton } from "./kit.js";
-import { repoKey } from "./repo.js";
+import { readSetting, saveSetting } from "./reposettings.js";
 import { parsePaths } from "./setupscript.js";
+import { filesFolder } from "./worktrees.js";
 
 const SAVED = "command-chair.setup";
 
 /** { command, copy: [path] } */
-export const setupFor = (repo) => shared(SAVED)?.[repoKey(repo)] ?? { command: "", copy: [] };
+export const setupFor = (repo) => readSetting(SAVED, repo) ?? { command: "", copy: [] };
 
 /** A copied file Git doesn't ignore would end up in the agent's commits. */
 async function checkIgnored(repo, paths) {
+  const cwd = await filesFolder(repo);
   for (const path of paths) {
-    const r = await exec("git", ["check-ignore", "--quiet", "--", path], { cwd: repo.main, on: repo.on });
+    const r = await exec("git", ["check-ignore", "--quiet", "--", path], { cwd, on: repo.on });
     if (r.code !== 0) throw new Error(`Git doesn't ignore ${path}, so an agent could commit the copy. Tracked files are already there. Add others to .gitignore first.`);
   }
 }
@@ -51,7 +53,7 @@ export class WorktreeSetup {
       try {
         const copy = parsePaths(typed);
         await checkIgnored(repo, copy);
-        setShared(SAVED, { ...shared(SAVED), [repoKey(repo)]: { command, copy } });
+        saveSetting(SAVED, repo, { command, copy });
       } catch (e) {
         said = { text: String(e?.message ?? e), color: "blocked" };
       }
@@ -69,7 +71,7 @@ export class WorktreeSetup {
       .child(v_flex().gap(4)
         .child(div().text_size(14).font_semibold().text_color(t.foreground).child("New worktrees"))
         .child(div().text_size(12).text_color(t.dim).child("What Start an agent does in a new worktree before the agent starts.")))
-      .child(row("Copy from the main checkout", "setup-copy", this.copy))
+      .child(row(this.repo.bare ? "Copy from the default branch's worktree" : "Copy from the main checkout", "setup-copy", this.copy))
       .child(row("Then run", "setup-command", this.command))
       .children(this.said ? [notice(t, this.said.text, this.said.color)] : [])
       .child(h_flex().justify_end().child(textButton(t, "setup-save", "Save", (_e, cx) => this.save(cx))));

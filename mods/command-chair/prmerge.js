@@ -41,8 +41,8 @@ export class PrMerge {
 
   render(t, status, busy) {
     const line = (text, color) => div().text_size(12).whitespace_normal().text_color(t[color]).child(text);
-    const { ahead, staged, unstaged } = status;
-    const left = [ahead && "commits you haven't pushed", staged.length + unstaged.length && "uncommitted changes"].filter(Boolean).join(" and ");
+    const { toPush, staged, unstaged } = status;
+    const left = [toPush && "commits you haven't pushed", staged.length + unstaged.length && "uncommitted changes"].filter(Boolean).join(" and ");
     const cancel = textButton(t, "git-pr-merge-cancel", "Cancel", (_e, cx) => {
       this.close();
       cx.notify();

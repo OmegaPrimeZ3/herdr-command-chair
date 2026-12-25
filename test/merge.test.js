@@ -148,7 +148,7 @@ test("pull fast-forwards; with commits on both sides it says to merge", async (t
   const preview = await previewMerge(repo, await find(repo, upstream));
   assert.deepEqual(preview.commits.map((c) => c.subject), ["More from mate", "Latest from mate"]);
   await merge(repo, preview, "Merge origin/main into main");
-  await repoGit.push(repo, upstream);
+  await repoGit.push(repo, "main");
   assert.equal((await repoGit.readRepo(repo)).ahead, 0);
 });
 
@@ -251,6 +251,6 @@ test("the simulation's repository has something to show in every tab, and a remo
   const trees = await readWorktrees(repo, await listWorktrees(repo));
   assert.deepEqual(trees.map((w) => [w.branch, w.main, w.progress]), [["feat/checkout", true, "open"], ["issue/117/refund-to-the-cent", false, "merged"]]);
   await repoGit.commit(repo, "More");
-  await repoGit.push(repo, status.upstream);
+  await repoGit.push(repo, status.branch);
   assert.equal((await repoGit.readRepo(repo)).ahead, 0);
 });

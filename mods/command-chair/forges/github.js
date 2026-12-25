@@ -2,7 +2,7 @@
 
 import { gh, ghJson } from "../github.js";
 
-const FIELDS = "number,title,url,state,headRefOid,baseRefName,closedAt,isDraft,isCrossRepository,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviews";
+const FIELDS = "number,title,url,state,headRefOid,baseRefName,closedAt,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviews";
 
 const REQUIRED = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
@@ -32,8 +32,12 @@ export const github = {
   closes: (_repo, { tracker }) => tracker.id === "github",
   ready: async () => {}, // `gh` says itself when it isn't logged in.
   async branchPr(repo, branch) {
-    const [pr] = await ghJson(["pr", "list", "--repo", repo.remote.path, "--head", branch, "--state", "all", "--limit", "1", "--json", FIELDS]);
-    if (!pr) return null;
+    const at = ["--repo", repo.remote.path];
+    // Those of forks have the same `--head`, so there can be many before the repository's own.
+    const all = await ghJson(["pr", "list", ...at, "--head", branch, "--state", "all", "--limit", "100", "--json", "number,isCrossRepository"]);
+    const own = all.find((p) => !p.isCrossRepository);
+    if (!own) return null;
+    const pr = await ghJson(["pr", "view", String(own.number), ...at, "--json", FIELDS]);
     // One more request, so only when the answer matters. Without it the card still says it's blocked.
     const asks = pr.state === "OPEN" && pr.mergeStateStatus === "BLOCKED";
     const required = asks ? await requiredChecks(repo, pr.number).catch(() => new Set()) : new Set();
