@@ -122,8 +122,9 @@ export function togglePanel(id) {
 export function openBody(body) {
   if (isDemo()) return;
   if (isExpanded()) toggleExpanded();
-  if (body.hasPane) run("agent.focus", { terminal: body.id });
-  else run("terminal.peek", { terminal: body.id });
+  // A peek is for one with no pane anywhere, not even its agent's.
+  if (body.hasPane || panes().some((p) => p.terminal === body.terminal)) run("agent.focus", { terminal: body.terminal });
+  else run("terminal.peek", { terminal: body.terminal });
 }
 
 /** A waiting agent's live terminal over whatever is showing, to answer it there. */
@@ -134,8 +135,8 @@ export function openReply(body) {
     layout: {
       type: "column",
       children: [
-        { type: "block", size: { px: 40 }, content: { mod: "command-chair", props: { role: "reply", terminal: body.id } } },
-        { type: "block", content: { terminal: body.id } },
+        { type: "block", size: { px: 40 }, content: { mod: "command-chair", props: { role: "reply", body: body.id } } },
+        { type: "block", content: { terminal: body.terminal } },
       ],
     },
   });
