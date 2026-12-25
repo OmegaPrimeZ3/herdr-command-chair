@@ -202,3 +202,8 @@ test("the simulation has one that can be merged and one that can't", async () =>
   await demo.mergePr(repo, pr, (await demo.mergeWays(repo))[0].id);
   assert.equal((await demo.branchPr(repo, "feat/tax")).state, "MERGED");
 });
+
+test("the command an agent reads a GitHub issue with prints the issue itself, not only its comments", async () => {
+  const { github: tracker } = await import("../mods/command-chair/trackers/github.js");
+  assert.equal(tracker.command({ project: "o/r" }, 7), "gh issue view 7 --repo o/r --json title,body,comments");
+});

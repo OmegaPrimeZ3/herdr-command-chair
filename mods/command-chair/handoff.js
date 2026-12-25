@@ -64,7 +64,7 @@ export async function startAgent(source, repo, issue, { background = false, base
   const first = { argv: fresh && command ? withSetup(command, agent) : agent, task, focus: !background };
   const space = spaceAt(path, repo.on);
   if (space) run("tab.new", { space: space.id, folder: path, name, ...first });
-  else newSpace(path, repo.on, { tab: name, ...first });
+  else newSpace(path, repo.on, { name, tab: name, ...first });
 }
 
 export async function sendToAgent(agent, source, repo, issue) {

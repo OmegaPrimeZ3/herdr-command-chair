@@ -28,7 +28,8 @@ export const github = {
     return { project: slug };
   },
   token: () => null,
-  command: ({ project }, id) => `gh issue view ${id} --repo ${project} --comments`,
+  // With --comments and nobody at the terminal, `gh` prints only the comments.
+  command: ({ project }, id) => `gh issue view ${id} --repo ${project} --json title,body,comments`,
   client({ project }) {
     const at = ["--repo", project];
     return {
