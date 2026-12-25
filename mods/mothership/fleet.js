@@ -112,6 +112,26 @@ export function tripFor({ kind, body }) {
   return returned ? { from: body.id, to: body.parent } : null;
 }
 
+/**
+ * The pairs that could undo each other's work, from [{ id, live, project, root, files }].
+ * `files` is what both change, or null for two at work in one checkout.
+ */
+export function collide(checkouts) {
+  return checkouts.flatMap((a, i) => checkouts.slice(i + 1).flatMap((b) => {
+    if (a.project !== b.project) return [];
+    if (a.root === b.root) return a.live && b.live ? [{ a: a.id, b: b.id, files: null }] : [];
+    const theirs = new Set(b.files);
+    const files = a.files.filter((f) => theirs.has(f));
+    return files.length ? [{ a: a.id, b: b.id, files }] : [];
+  }));
+}
+
+/** "Same folder", "cart.js" or "3 files". */
+export function collisionLabel({ files }) {
+  if (!files) return "Same folder";
+  return files.length === 1 ? files[0].split("/").pop() : `${files.length} files`;
+}
+
 /** Agents that need an answer, the longest wait first. */
 export function waiting(fleet) {
   return fleet.filter((b) => b.status === "blocked").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));

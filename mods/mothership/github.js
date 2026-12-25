@@ -8,7 +8,7 @@ export const ghJson = async (args) => JSON.parse(await gh(args));
 /** The branch's pull request, or null when it has none. */
 export async function branchPr(slug, branch) {
   const found = await ghJson(["pr", "list", "--repo", slug, "--head", branch, "--state", "all", "--limit", "1",
-    "--json", "number,title,url,state,isDraft,reviewDecision,statusCheckRollup,reviews"]);
+    "--json", "number,title,url,state,closedAt,isDraft,reviewDecision,statusCheckRollup,reviews"]);
   return found[0] ?? null;
 }
 

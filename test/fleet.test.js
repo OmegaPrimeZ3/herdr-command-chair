@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildFleet, countByStatus, diffFleet, elapsed, tripFor } from "../mods/mothership/fleet.js";
+import { buildFleet, collide, collisionLabel, countByStatus, diffFleet, elapsed, tripFor } from "../mods/mothership/fleet.js";
 
 const agent = (address, extra = {}) => ({ address, title: address, status: "working", space: "s1", since: 0, ...extra });
 const term = (address, extra = {}) => ({ address, parent: null, state: "live", status: "working", ...extra });
@@ -69,4 +69,12 @@ test("light travels out on a launch and back on a finish or an exit", () => {
   assert.equal(trip("leave", "done"), null, "its finish already made the trip");
   assert.equal(trip("start", "working"), null);
   assert.equal(trip("launch", "working", null), null);
+});
+
+test("agents collide over the same files, or by working in one checkout", () => {
+  const at = (id, root, files, more) => ({ id, project: "p", root, files, live: true, ...more });
+  const all = [at("a", "/r", ["x.js", "lib/y.js"]), at("b", "/w1", ["lib/y.js"]), at("c", "/w1", ["lib/y.js"]), at("d", "/w2", ["z.js"]), at("e", "/r", ["x.js"], { project: "q" })];
+  assert.deepEqual(collide(all), [{ a: "a", b: "b", files: ["lib/y.js"] }, { a: "a", b: "c", files: ["lib/y.js"] }, { a: "b", b: "c", files: null }]);
+  assert.deepEqual(collide([at("b", "/w1", []), at("c", "/w1", [], { live: false })]), [], "an idle agent is in nobody's way");
+  assert.deepEqual([null, ["lib/y.js"], ["a", "b"]].map((files) => collisionLabel({ files })), ["Same folder", "y.js", "2 files"]);
 });

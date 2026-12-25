@@ -3,11 +3,12 @@
 // time. This role also watches for events and writes the log.
 
 import { Background, PathBuilder, div, image, svg } from "gpui-kit";
-import { v_flex } from "gpui-base";
-import { nextCommand, settings, theme } from "herdr";
+import { h_flex, v_flex } from "gpui-base";
+import { nextCommand, settings, theme, window as win } from "herdr";
 import { chart } from "./chart.js";
+import { collisions, readCollisions } from "./collisions.js";
 import { STEP_MS } from "./demo.js";
-import { diffFleet, tripFor, waiting } from "./fleet.js";
+import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
   clearLog, currentFleet, currentSpaces, demoStep, focusedId, isDemo, motionOn, openBody, openReply, openSpace,
@@ -15,6 +16,7 @@ import {
 } from "./state.js";
 
 const WATCH_MS = 300;
+const COLLISIONS_MS = 10000;
 const FLIGHT_MS = 900;
 const TRAIL = [0, 70, 140];
 const GLIDE = { response: 520, damping: 0.86 };
@@ -31,6 +33,15 @@ export class MapRole {
     cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
     cx.timer.every(STEP_MS, () => {
       if (isDemo()) setDemoStep(demoStep() + 1);
+    });
+    let reading = false;
+    cx.timer.every(COLLISIONS_MS, (cx) => {
+      if (reading || win()?.active === false) return;
+      reading = true;
+      cx.spawn(async () => {
+        await readCollisions().catch(() => {}); // Tried again next time.
+        reading = false;
+      });
     });
     cx.spawn(async () => {
       for (;;) this.command(await nextCommand());
@@ -117,6 +128,7 @@ export class MapRole {
       .child(image(art("sky")).absolute().left((w - SKY.w) / 2).top((h - SKY.h) / 2).w(SKY.w).h(SKY.h))
       .children(sectors.map((s) => this.sector(t, s, fleet)))
       .children(fleet.filter((b) => b.parent).map((b) => this.link(t, b, places, w, h)))
+      .children(isDemo() ? [] : collisions().flatMap((c) => this.collision(t, c, places, w, h)))
       .children(fleet.map((b) => this.body(t, b, places.get(b.id), b.id === here)).filter(Boolean))
       .children(this.flights.flatMap((f) => this.flight(t, f, places)))
       .children(isDemo() ? [this.demoBadge(t)] : []);
@@ -151,11 +163,29 @@ export class MapRole {
     const to = places.get(body.id);
     if (!from || !to) return div();
     const live = body.status === "working" || body.status === "blocked";
+    return this.line(from, to, w, h, live ? 1.5 : 1, statusColor(t, body.status), live ? 0.55 : 0.22);
+  }
+
+  line(from, to, w, h, width, color, opacity) {
     // Percentages keep the line on its bodies at any zoom.
     const at = (p) => [`${(p.x / w) * 100}%`, `${(p.y / h) * 100}%`];
-    const path = PathBuilder.stroke(live ? 1.5 : 1).move_to(...at(from)).line_to(...at(to)).build();
-    const color = Background.solid(statusColor(t, body.status)).opacity(live ? 0.55 : 0.22);
-    return window.paint_path(path, color).absolute().left(0).top(0).size_full();
+    const path = PathBuilder.stroke(width).move_to(...at(from)).line_to(...at(to)).build();
+    return window.paint_path(path, Background.solid(color).opacity(opacity)).absolute().left(0).top(0).size_full();
+  }
+
+  /** A red line between two agents changing the same files, naming them. */
+  collision(t, c, places, w, h) {
+    const from = places.get(c.a);
+    const to = places.get(c.b);
+    if (!from || !to) return [];
+    const width = 130;
+    const all = c.files ? c.files.slice(0, 12).join("\n") + (c.files.length > 12 ? `\nand ${c.files.length - 12} more` : "") : "Both are working in this checkout";
+    return [
+      this.line(from, to, w, h, 2, t.blocked, 0.7),
+      h_flex().absolute().left((from.x + to.x) / 2 - width / 2).top((from.y + to.y) / 2 - 11).w(width).justify_center()
+        .child(div().id(`collision-${c.a}-${c.b}`).max_w(width).truncate().px(8).py(3).rounded(5).bg(t.popover).border(1).border_color(t.blocked)
+          .text_size(11).text_color(t.blocked).tooltip(all).child(collisionLabel(c))),
+    ];
   }
 
   body(t, b, place, isHere) {

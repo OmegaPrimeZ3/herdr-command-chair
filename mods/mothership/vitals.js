@@ -3,7 +3,8 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, panes, theme } from "herdr";
-import { elapsed } from "./fleet.js";
+import { collisions } from "./collisions.js";
+import { collisionLabel, elapsed } from "./fleet.js";
 import { STATUS_LABEL, dot, emptyNote, panel, programIcon, statusColor } from "./kit.js";
 import { currentFleet, focusedId } from "./state.js";
 
@@ -33,6 +34,10 @@ export class VitalsRole {
       ["Folder", shortFolder(pane?.cwd)],
       ["Branch", pane?.branch],
       ["Helpers", helpers.length ? `${helpers.length}, ${busy} working` : null],
+      ...collisions().filter((c) => c.a === b.id || c.b === b.id).map((c) => {
+        const other = fleet.find((x) => x.id === (c.a === b.id ? c.b : c.a));
+        return ["Clash", other && `${collisionLabel(c)}, with ${other.name}`, t.blocked];
+      }),
     ].filter(([, value]) => value);
 
     return panel("Selected agent", elapsed(b.since, Date.now()),
@@ -51,9 +56,9 @@ export class VitalsRole {
             ),
         )
         .children(b.activity ? [div().max_h(40).overflow_hidden().text_size(12).text_color(t.muted).child(b.activity)] : [])
-        .children(facts.map(([label, value]) =>
+        .children(facts.map(([label, value, color]) =>
           h_flex().gap(8).text_size(12)
             .child(div().flex_none().w(52).text_color(t.dim).child(label))
-            .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(value)))));
+            .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.muted).child(value)))));
   }
 }

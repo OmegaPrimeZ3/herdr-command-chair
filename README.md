@@ -22,6 +22,7 @@ The map expanded, with `mothership.expand`:
   pull, push and merge, read any diff, and see the branch's pull request with its checks.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
+- **A red line joins two agents changing the same files.** Point at its label to see which.
 - **Click any other body** to go to its terminal. A helper without a pane opens as a peek.
 
 ## Needs
@@ -72,6 +73,8 @@ to both and is kept for the space. Click its name to pick another.
 
 - Git has two tabs: **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
+- Authors' pictures come from GitHub, for repositories there, by asking which account wrote
+  each commit. No email is sent anywhere. Everyone else gets a plain icon.
 - Click the branch to switch, find one or create one. Picking a remote's branch makes a local
   one that follows it.
 - **Stash** puts everything uncommitted aside, new files too, under the name typed in the
@@ -80,7 +83,6 @@ to both and is kept for the space. Click its name to pick another.
 - Pull only fast-forwards. When you and the remote both have new commits, it opens a merge.
 - Nothing force-pushes. Only aborting a merge and deleting a stash discard anything, and both
   ask first.
-- "Open a pull request" opens GitHub's form; you send it from there.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/mothership/issues`.
 
@@ -94,7 +96,7 @@ to both and is kept for the space. Click its name to pick another.
 - With a message there is always a merge commit. Without one, Git just moves the branch
   forward when it can.
 - It won't start with uncommitted changes, since aborting could lose them.
-- On a conflict, fix the files in a terminal, press **+** on each, then **Finish merge**. A
+- On a conflict, press **Ask its agent to fix**, or fix the files in a terminal. Then press **+** on each, then **Finish merge**. A
   file that still has conflict markers can't be marked resolved. **Abort** goes back to before.
 
 ### One worktree per issue
@@ -111,9 +113,29 @@ other's files or yours.
   branches loses its issue key on the map.
 - **Remove worktree** opens Herdr's own dialog, which warns about uncommitted changes. The
   branch stays.
+- The sliders icon in Issues also has **New worktrees**, for each repository: files to copy
+  from the main checkout, and a command to run before the agent starts, such as `npm install`.
+  Only files Git ignores can be copied, so none ends up in a commit. If the command fails, the
+  agent turns red and waits for you.
 - Worktrees go in `~/.herdr/worktrees/<repository>`, or the folder set in Herdr's
-  `settings.json` under `worktrees`. Files Git ignores, such as `.env` or `node_modules`,
-  aren't copied.
+  `settings.json` under `worktrees`.
+
+### Finishing a branch
+
+- **Review** shows everything the branch's commits change, against the remote's default branch.
+- **Create a pull request…** (GitHub only) fills in the title and the commits, and "Closes #12"
+  on an issue's branch. Edit it, then **Push and create**.
+- When checks fail or a reviewer comments, **Ask its agent to fix** tells the agent on that
+  branch what failed and where to read it. If there is none, it starts one. The agent commits
+  but doesn't push.
+- Once it's merged, **Remove this worktree…** cleans up.
+
+### Agents in each other's way
+
+Every 10 seconds the map compares agents working in one repository. Two in different
+worktrees are joined by a red line when both their branches change a file. Two in the same
+checkout are joined while both are working, since there's no telling whose change is whose.
+Only agents with a pane count, and only by the folder their terminal is in.
 
 ### Choosing a tracker
 
@@ -164,16 +186,20 @@ npm run art    # redraws mods/mothership/art from tools/build-art.mjs
 | `diff.js` | The diff dialog |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |
-| `handoff.js`, `handofftext.js` | Giving an issue to an agent |
+| `handoff.js`, `handofftext.js` | Giving an agent an issue or a job |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
 | `merge.js`, `mergeform.js` | Merging, and its form |
 | `stash.js` | Putting work aside |
 | `branchpicker.js` | The list of branches to switch to or merge |
+| `pullrequest.js`, `prform.js`, `messagefields.js` | The branch's pull request, and its form |
+| `avatars.js` | Authors' pictures |
+| `collisions.js` | Agents changing the same files |
+| `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
 | `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
 | `kit.js` | Shared drawing pieces |
 | `demo.js` | The simulation's script |
 
-The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `security` and `bash`. It reaches the
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security` and `bash`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose.

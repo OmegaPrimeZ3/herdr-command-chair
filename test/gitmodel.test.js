@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG_FORMAT, avatarOf, failingChecks, parseLog, parseRemote, parseStatus, pickTrunk, prMessage, prState, reviewedSince } from "../mods/mothership/gitmodel.js";
+import { LOG_FORMAT, avatarOf, failingChecks, isPast, parseLog, parseRemote, parseStatus, pickTrunk, prMessage, prState, reviewedSince } from "../mods/mothership/gitmodel.js";
 
 test("status and log read what real git prints", () => {
   const dir = mkdtempSync(join(tmpdir(), "mothership-"));
@@ -86,6 +86,13 @@ test("failing checks are named, and only new reviews count", () => {
   assert.deepEqual(failingChecks(pr), ["build", "ci/lint"]);
   assert.equal(reviewedSince(pr, Date.parse("2026-01-01T00:00:00Z")), true);
   assert.equal(reviewedSince(pr, Date.parse("2026-01-03T00:00:00Z")), false);
+});
+
+test("a branch committed to after its pull request merged can have a new one", () => {
+  const merged = { state: "MERGED", closedAt: "2026-01-02T00:00:00Z" };
+  assert.equal(isPast(merged, Date.parse("2026-01-03T00:00:00Z")), true);
+  assert.equal(isPast(merged, Date.parse("2026-01-01T00:00:00Z")), false);
+  assert.equal(isPast({ state: "OPEN", closedAt: null }, Date.now()), false);
 });
 
 test("avatars only ever come from GitHub's own server", () => {

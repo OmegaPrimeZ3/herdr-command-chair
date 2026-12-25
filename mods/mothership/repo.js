@@ -68,8 +68,12 @@ export const git = (repo, args, timeout) => must("git", ["--literal-pathspecs", 
 export async function readRepo(repo) {
   const status = parseStatus(await git(repo, [...READ, "status", "--porcelain=v2", "--branch", "-z", "--no-renames", "--untracked-files=all"]));
   const log = status.hasHead ? parseLog(await git(repo, [...READ, "log", `-${LOG_COUNT}`, `--format=${LOG_FORMAT}`])) : [];
-  const trunk = pickTrunk(await git(repo, [...READ, "for-each-ref", `--format=${BRANCH_FORMAT}`, ...TRUNK_REFS]));
-  return { ...status, log, trunk };
+  return { ...status, log, trunk: await trunkOf(repo) };
+}
+
+/** The branch others merge into, as last fetched, or null. */
+export async function trunkOf(repo) {
+  return pickTrunk(await git(repo, [...READ, "for-each-ref", `--format=${BRANCH_FORMAT}`, ...TRUNK_REFS]));
 }
 
 /** The checked out branch's own commits, oldest first. */

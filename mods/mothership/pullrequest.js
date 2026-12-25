@@ -2,7 +2,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { failingChecks, prState, reviewedSince } from "./gitmodel.js";
+import { failingChecks, isPast, prState, reviewedSince } from "./gitmodel.js";
 import { branchPr } from "./github.js";
 import { fixTask } from "./handofftext.js";
 import { MONO, textButton } from "./kit.js";
@@ -42,9 +42,8 @@ export class PullRequest {
     const { pr } = this;
     if (pr === undefined || this.branch !== status.branch) return [];
     if (!pr) {
-      if (!status.trunk || status.trunk.name === status.branch) return [];
-      return [h_flex().flex_none().px(8).pb(8)
-        .child(textButton(t, "git-new-pr", "Create a pull request…", (_e, cx) => this.panel.open(cx, "pr"), { active: this.panel.opened === "pr" }))];
+      const create = this.create(t, status);
+      return create ? [h_flex().flex_none().px(8).pb(8).child(create)] : [];
     }
     const state = prState(pr);
     const next = this.next(t, repo, status);
@@ -57,15 +56,22 @@ export class PullRequest {
       .children(next ? [h_flex().px(4).pb(4).child(next)] : [])];
   }
 
-  /** Failures and reviews go to an agent; a merged worktree can go. */
+  create(t, { branch, trunk }) {
+    if (!trunk || trunk.name === branch) return null;
+    return textButton(t, "git-new-pr", "Create a pull request…", (_e, cx) => this.panel.open(cx, "pr"), { active: this.panel.opened === "pr" });
+  }
+
+  /** Failures and reviews go to an agent; a merged worktree can go; new work needs a new one. */
   next(t, repo, status) {
     const { pr } = this;
+    const latest = status.log[0]?.at ?? 0;
+    if (isPast(pr, latest)) return this.create(t, status);
     if (pr.state === "MERGED" && repo.root !== repo.main) {
       return textButton(t, "git-pr-done", "Remove this worktree…", () => removeWorktree(repo.root, repo.on), { quiet: true });
     }
     if (pr.state !== "OPEN" || status.ahead) return null; // Unpushed commits may be the fix.
     const failing = failingChecks(pr);
-    const reviewed = reviewedSince(pr, status.log[0]?.at ?? 0);
+    const reviewed = reviewedSince(pr, latest);
     if (!failing.length && !reviewed) return null;
     return this.panel.askButton(t, "git-pr-ask", status, `Fix #${pr.number}`, () => fixTask(pr, repo.remote.path, failing, reviewed));
   }

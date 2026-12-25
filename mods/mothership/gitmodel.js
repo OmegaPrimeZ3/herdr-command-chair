@@ -128,6 +128,9 @@ export function failingChecks(pr) {
   return (pr.statusCheckRollup ?? []).filter((c) => ![...PASSED, ...WAITING].includes(resultOf(c))).map((c) => c.name || c.context || "a check");
 }
 
+/** Whether a merged or closed pull request is behind us: the branch has been committed to since. */
+export const isPast = (pr, at) => pr.state !== "OPEN" && at > Date.parse(pr.closedAt);
+
 /** Whether a reviewer had something to say after `at`, the time of the latest commit. */
 export function reviewedSince(pr, at) {
   return (pr.reviews ?? []).some((r) => ["CHANGES_REQUESTED", "COMMENTED"].includes(r.state) && Date.parse(r.submittedAt) > at);
