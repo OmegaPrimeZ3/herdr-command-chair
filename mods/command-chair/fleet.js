@@ -142,7 +142,7 @@ export function diffFleet(before, after) {
     else if (was.status === b.status) continue;
     else if (b.status === "blocked") events.push({ kind: "blocked", body: b });
     else if (b.status === "error") events.push({ kind: "error", body: b });
-    else if (b.status === "working") events.push({ kind: "start", body: b });
+    else if (b.status === "working") events.push({ kind: "start", body: b, previous: was.status });
     // done -> idle only means someone looked at it.
     else if (RUNNING.has(was.status)) events.push({ kind: "finish", body: b });
   }

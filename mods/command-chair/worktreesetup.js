@@ -4,7 +4,8 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { exec } from "herdr";
-import { field, notice, textButton } from "./kit.js";
+import { enabled, toggle } from "./checkpoints.js";
+import { checkbox, field, notice, textButton } from "./kit.js";
 import { readSetting, saveSetting } from "./reposettings.js";
 import { parsePaths } from "./setupscript.js";
 import { filesFolder } from "./worktrees.js";
@@ -68,6 +69,10 @@ export class WorktreeSetup {
       .child(div().text_size(11).text_color(t.muted).child(label))
       .child(h_flex().child(field(t, id, Input.new(input))));
     return v_flex().px(12).pb(12).gap(12)
+      .child(checkbox(t, "setup-checkpoints", "Keep a checkpoint when an agent starts working", enabled(this.repo), (_e, cx) => {
+        toggle(this.repo);
+        cx.notify();
+      }))
       .child(v_flex().gap(4)
         .child(div().text_size(14).font_semibold().text_color(t.foreground).child("New worktrees"))
         .child(div().text_size(12).text_color(t.dim).child("What Start an agent does in a new worktree before the agent starts.")))

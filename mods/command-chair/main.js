@@ -3,6 +3,7 @@
 import { View } from "gpui-kit";
 import { props } from "herdr";
 import { BarRole } from "./bar.js";
+import { CheckpointList } from "./checkpointlist.js";
 import { ConflictRole } from "./conflict.js";
 import { DiffRole } from "./diff.js";
 import { GitPanel } from "./gitpanel.js";
@@ -17,6 +18,7 @@ import { VitalsRole } from "./vitals.js";
 
 const ROLES = {
   bar: () => new BarRole(),
+  checkpoints: () => new CheckpointList(),
   conflict: () => new ConflictRole(),
   diff: () => new DiffRole(),
   git: () => new PanelFrame("git", "Git", new GitPanel()),

@@ -6,6 +6,7 @@ import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { nextCommand, notify, settings, theme, window as win } from "herdr";
 import { LABEL_AT, chart, fitHeight } from "./chart.js";
+import { watchStarts } from "./checkpoints.js";
 import { collisions, readCollisions } from "./collisions.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
@@ -101,6 +102,7 @@ export class MapRole {
     const events = diffFleet(before, fleet);
     if (events.length === 0) return;
     record(events, fleet);
+    watchStarts(cx, events);
     if (motionOn()) this.launchFlights(events, cx);
     for (const { kind, body } of events) if (kind === "leave") this.lastSpots.delete(body.id);
   }

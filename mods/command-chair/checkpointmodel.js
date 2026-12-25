@@ -1,0 +1,21 @@
+// Which turns need a checkpoint, which snapshots to forget and when to offer restore.
+
+export const starts = ({ kind, body, previous }) =>
+  (kind === "start" || kind === "launch") && previous !== "blocked" && !body.inside && body.status === "working";
+
+export function expired(rows, now) {
+  const counts = new Map();
+  return rows.filter(({ id, at, gone }) => {
+    if (gone || now - at > 7 * 86400000) return true;
+    counts.set(id, (counts.get(id) ?? 0) + 1);
+    return counts.get(id) > 20;
+  });
+}
+
+export function refusal(head, saved, agents) {
+  if (head !== saved) return "The commit changed. You can still read the diff.";
+  if (agents.some((a) => ["working", "blocked"].includes(a.status))) return "Wait for the agent to finish first.";
+  return "";
+}
+
+export const when = (at) => new Date(at).toLocaleString();

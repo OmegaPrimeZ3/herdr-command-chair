@@ -24,6 +24,7 @@ The map expanded, with `command-chair.expand`:
   says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
   pull, push and merge, read any diff, and follow the branch's pull request from its checks to its merge.
+- **Undo an agent's turn.** Open **Checkpoints…** in Git to compare the files and go back.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **A red line joins two agents changing the same files.** Point at its label to see which.
@@ -61,7 +62,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.message` | Opens the message box with the selected agent ticked |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
-| `command-chair.git` | Shows or hides Git |
+| `command-chair.git` | Shows or hides Git, with **Checkpoints…** in its **…** menu |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
@@ -101,7 +102,7 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   or pull request message. The commits listed in one are brought up to date when you open it again.
 - An action goes on when you leave its repository. If it fails there, a notification says so.
 - The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
-  review, pull request, worktrees and stash.
+  review, pull request, worktrees, checkpoints and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
 - A diff of several files lists them on the left, with lines added and removed. Click one to
@@ -127,6 +128,39 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   issues too.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/command-chair/issues`.
+
+### Checkpoints
+
+When the map sees an agent or helper start working in a known folder, it saves the files
+and staged changes in that checkout, including new files. It skips repeats. Answering a
+question continues the same turn. This runs in the background, so a quick edit
+can arrive before the snapshot. A slow one stops after 20 seconds and the log says so once.
+To turn it off for a repository, open the sliders in Issues and untick **Keep a checkpoint
+when an agent starts working**.
+
+- Open **… → Checkpoints…** in Git. Click a time or agent to see what changed since then.
+  **Refresh** compares again. **Go back to this** asks before replacing files, removing later
+  additions and restoring what was staged. To undo, go back to **Before restore**.
+- Wait for agents in that checkout to finish, including any waiting for an answer. Finish any
+  Git operation first. A working or waiting helper with no known folder also blocks restore.
+  If the commit changed, only the diff is available. Switching branches or detaching after
+  opening the list means you need to refresh. Checkpoints skip sparse checkouts, files
+  marked assume-unchanged and checkouts with pending `git add -N` entries.
+- Ignored files stay put. Changing ignore rules pauses checkpoints and comparisons until
+  the rules match again or the previous checkpoints expire. New files over 20 MB are left
+  out and named. Restore stops if the list of omitted paths changes.
+- Git's filters run as for adding and checking out files. Restore stops if a conversion
+  changes file bytes or Git can no longer reproduce the saved version.
+  LFS stores pointers and needs the corresponding objects to restore. A submodule records
+  only its commit. Restore stops if it would have to switch that commit.
+- Command Chair keeps the newest 20 per checkout for up to seven days. It checks for old
+  entries and removed worktrees when saving or listing checkpoints. A small
+  `command-chair-id` file in each checkout's Git directory identifies it, even if another
+  checkout later uses the same path. These unsigned commits
+  use a temporary index and no hooks. They leave branches and stashes alone.
+- The local refs under `refs/command-chair/checkpoints/` can include uncommitted work.
+  Ordinary `git push`, `git push --all` and `git push --tags` leave them here.
+  **`git push --mirror` would send them**, as would a custom push that includes those refs.
 
 ### Merging
 
@@ -288,6 +322,9 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `merge.js`, `mergeform.js` | Merging, and its form |
 | `conflict.js`, `conflictfile.js` | The dialog for a conflicted file; reading and settling one |
 | `conflicttext.js` | Finds the conflicts in a text, and puts it back together. Pure |
+| `checkpoint.js`, `checkpoints.js` | Saving and restoring a checkout with Git, and when to save it |
+| `checkpointguard.js` | Checkout identity, ignore rules and byte comparisons for Git filters |
+| `checkpointlist.js`, `checkpointmodel.js` | The checkpoint dialog and its rules for keeping and restoring snapshots. The second is pure |
 | `stash.js` | Putting work aside |
 | `branchpicker.js` | The list of branches to switch to or merge |
 | `pullrequest.js`, `prmerge.js` | The branch's pull request with its checks; merging it |
@@ -312,6 +349,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `forges/` | One module per place pull requests live. `index.js` says what one must have |
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
-The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security` and `bash`. It reaches the
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security` and `bash`. Checkpoints also use `mktemp`, `ln`, `cat`,
+`date`, `cp`, `cmp`, `rm`, `basename`, `tr` and `wc`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.

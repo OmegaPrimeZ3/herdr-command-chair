@@ -73,7 +73,7 @@ export async function sendToAgent(agent, source, repo, issue) {
 }
 
 /** The agents working on `branch` in this checkout, or on whatever is checked out for null, as during a rebase. */
-function agentsOn(repo, branch) {
+export function agentsOn(repo, branch) {
   return agents().filter((a) => {
     const pane = panes().find((p) => p.terminal === a.address);
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;

@@ -176,8 +176,13 @@ export async function push(repo, branch) {
 const DIFF = [...READ, "-c", "core.quotePath=false"];
 const PLAIN = ["--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"];
 
-/** The diff of a file, a commit, a stash, or all of a branch's commits `since` a ref, as text. */
-export async function readDiff(repo, { file, staged, hash, stash, since }) {
+/** The diff of a file, a commit, a checkpoint, a stash, or all of a branch's commits `since` a ref, as text. */
+export async function readDiff(repo, { file, staged, hash, stash, since, checkpoint, now, sampleCheckpoint }) {
+  if (sampleCheckpoint !== undefined) return sampleCheckpoint;
+  if (checkpoint) {
+    if (isDemo()) throw new Error("Open Checkpoints again.");
+    return git(repo, [...DIFF, "diff", "--stat", "--patch", "--no-textconv", ...PLAIN, checkpoint, now, "--"]);
+  }
   if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...PLAIN, `${since}...HEAD`]);
   if (stash) return git(repo, [...DIFF, "stash", "show", "--include-untracked", "--stat", "--patch", ...PLAIN, stash]);
   if (hash) return git(repo, [...DIFF, "show", "--stat", "--patch", ...PLAIN, hash]);

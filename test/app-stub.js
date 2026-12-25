@@ -32,7 +32,7 @@ export const home = () => "/home/nobody";
 export const checking = () => false;
 export const closeOverlay = () => {};
 export const layout = () => ({});
-export const terminals = () => [];
+export const terminals = () => app.terminals ?? [];
 export const theme = () => ({});
 const unused = () => { throw new Error("Not in tests."); };
 export { unused as hc, unused as knownAgents, unused as nextCommand, unused as openOverlay, unused as run, unused as settings, unused as watchFolder };

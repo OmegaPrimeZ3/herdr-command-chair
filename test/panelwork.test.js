@@ -507,3 +507,107 @@ test("a remote added to the repository on screen is noticed", async (t) => {
   await cx.settle();
   assert.deepEqual(shown, [null, { host: "github.com", path: "o/r" }]);
 });
+
+test("turns in subfolders respect the checkpoint switch and restore asks twice", async (t) => {
+  const { watchStarts } = await import(`${mod}checkpoints.js`);
+  const { CheckpointList } = await import(`${mod}checkpointlist.js`);
+  const { WorktreeSetup } = await import(`${mod}worktreesetup.js`);
+  const { root, found, git } = makeRepo(folder(t), "turn");
+  const repo = await found();
+  const cwd = join(root, "src");
+  mkdirSync(cwd);
+  app.panes = [{ terminal: "t1", cwd }];
+  const cx = context();
+  const event = { kind: "start", body: { id: "t1", status: "working", name: "Test", hasPane: true } };
+  const turn = async () => { watchStarts(cx, [event]); await cx.settle(); };
+  await turn();
+  const setup = new WorktreeSetup();
+  setup.show(repo);
+  byId(setup.render({}), "setup-checkpoints").press(cx);
+  writeFileSync(join(root, "a.txt"), "later");
+  await turn();
+  const dialog = new CheckpointList();
+  app.props = { repo };
+  dialog.init(cx);
+  await cx.settle();
+  assert.equal(dialog.view.rows.length, 1);
+  byId(dialog.render(), "checkpoint-restore-0").press(cx);
+  assert.match(git("diff"), /later/);
+  byId(dialog.render(), "checkpoint-confirm").press(cx);
+  await cx.settle();
+  assert.equal(git("diff"), "");
+  assert.equal(dialog.view.rows.length, 2);
+});
+
+test("a timeout is logged once, and simulated turns and restores start no program", async (t) => {
+  const { watchStarts } = await import(`${mod}checkpoints.js`);
+  const { CheckpointList } = await import(`${mod}checkpointlist.js`);
+  const { setDemoStep } = await import(`${mod}demoswitch.js`);
+  const { logEntries } = await import(`${mod}state.js`);
+  const { root, found } = makeRepo(folder(t), "timeout");
+  app.props = { repo: await found() };
+  app.panes = [{ terminal: "t2", cwd: root }];
+  const cx = context();
+  const event = { kind: "start", body: { id: "t2", status: "working", name: "Test", hasPane: true } };
+  app.before = (line) => { if (line.startsWith("bash ")) throw new Error("timed out"); };
+  for (let i = 0; i < 2; i++) {
+    watchStarts(cx, [event]);
+    await cx.settle();
+  }
+  assert.equal(logEntries().filter((e) => e.id === "t2" && e.message?.includes("20 seconds")).length, 1);
+  app.ran = [];
+  setDemoStep(0);
+  t.after(() => setDemoStep(null));
+  watchStarts(cx, [event]);
+  const dialog = new CheckpointList();
+  dialog.init(cx);
+  await cx.settle();
+  byId(dialog.render(), "checkpoint-restore-0").press(cx);
+  byId(dialog.render(), "checkpoint-confirm").press(cx);
+  await cx.settle();
+  assert.equal(dialog.view.rows[0].count, 0);
+  assert.deepEqual(app.ran, []);
+});
+
+test("a live helper starts a checkpoint and blocks restore even without a known folder", async (t) => {
+  const { watchStarts } = await import(`${mod}checkpoints.js`);
+  const { CheckpointList } = await import(`${mod}checkpointlist.js`);
+  const { buildFleet, diffFleet } = await import(`${mod}fleet.js`);
+  const { root, found } = makeRepo(folder(t), "helper");
+  app.props = { repo: await found() };
+  app.agents = [{ address: "lead", status: "idle" }];
+  app.panes = [{ terminal: "lead", cwd: root }];
+  const helper = { address: "child", parent: "lead", status: "working", state: "live", cwd: root };
+  app.terminals = [helper];
+  t.after(() => { app.terminals = []; });
+  const cx = context();
+  const fleet = buildFleet(app.agents, app.terminals, app.panes);
+  watchStarts(cx, diffFleet([], fleet));
+  await cx.settle();
+  const dialog = new CheckpointList();
+  dialog.init(cx);
+  await cx.settle();
+  assert.equal(dialog.view.rows.length, 1);
+  assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  delete helper.cwd;
+  assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  helper.status = "blocked";
+  assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  helper.status = "error";
+  assert.ok(byId(dialog.render(), "checkpoint-restore-0"));
+});
+
+test("answering a question stays within the original turn", async (t) => {
+  const { watchStarts } = await import(`${mod}checkpoints.js`);
+  const { diffFleet } = await import(`${mod}fleet.js`);
+  const { root, git } = makeRepo(folder(t), "answers");
+  app.panes = [{ terminal: "t1", cwd: root }];
+  const cx = context();
+  const body = { id: "t1", status: "working", name: "Test", hasPane: true };
+  watchStarts(cx, diffFleet([], [body]));
+  await cx.settle();
+  writeFileSync(join(root, "a.txt"), "changed");
+  watchStarts(cx, diffFleet([{ ...body, status: "blocked" }], [body]));
+  await cx.settle();
+  assert.equal(git("for-each-ref", "--format=%(refname)", "refs/command-chair").split("\n").length, 1);
+});
