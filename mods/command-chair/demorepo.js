@@ -42,7 +42,10 @@ save "Round the tax to a cent"; git push -qu origin feat/tax
 git switch -q main
 printf 'export const tax = 0.09;\\n' > src/tax.js
 save "Raise the tax rate"; git push -q
-git switch -qc feat/checkout
+git branch feat/checkout
+printf 'export const pay = (order) => order.authorize();\\n' > src/pay.js
+save "Authorize the payment"; git push -q
+git switch -q feat/checkout
 printf 'export const pay = async (order) => {\\n  await order.save();\\n};\\n' > src/pay.js
 save "Add the payment step"
 printf 'import { pay } from "./pay.js";\\n' > src/pay.test.js

@@ -2,9 +2,10 @@
 // reaches shown copies only, so the map and the views in its place all listen.
 
 import { notify } from "herdr";
+import { openSummary } from "./summary.js";
 import { waiting } from "./fleet.js";
 import { askMap, showView, toggleView } from "./stage.js";
-import { currentFleet, focusedId, openKeys, openLaunch, openLooks, openMessage, openReply, splitEvenly, toggleDemo, toggleExpanded, toggleMotion, togglePanel } from "./state.js";
+import { currentFleet, focusedId, openFind, openKeys, openLaunch, openLooks, openMessage, openReply, splitEvenly, toggleDemo, toggleExpanded, toggleMotion, togglePanel } from "./state.js";
 
 export function runCommand(name) {
   if (name === "expand") toggleExpanded();
@@ -14,6 +15,8 @@ export function runCommand(name) {
     if (first) openReply(first);
   }
   if (name === "launch") openLaunch();
+  if (name === "find") openFind();
+  if (name === "summary") openSummary();
   if (name === "help") openKeys();
   if (name === "looks") openLooks();
   if (name === "message") openMessage(focusedId(currentFleet()));

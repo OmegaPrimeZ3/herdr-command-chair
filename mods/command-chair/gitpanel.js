@@ -3,16 +3,19 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { openOverlay, theme } from "herdr";
+import { theme } from "herdr";
 import { readAvatars } from "./avatars.js";
 import { BranchPicker } from "./branchpicker.js";
 import { ChangesTab, conflictsIn } from "./changestab.js";
 import { checkRows } from "./checkview.js";
+import { Forecast } from "./forecast.js";
+import { forecastBranch, forecastRow } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
 import { changedCount, switchable } from "./gitmodel.js";
 import { GitReader } from "./gitreader.js";
 import { agentOn, assign } from "./handoff.js";
 import { historyTab } from "./history.js";
+import { noteBranches } from "./known.js";
 import { art, countButton, counted, emptyNote, iconButton, notice, textButton } from "./kit.js";
 import { merge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
@@ -24,6 +27,7 @@ import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
 import { openReview, reviewRow } from "./reviewview.js";
 import { stash } from "./stash.js";
+import { openDiff } from "./state.js";
 import { StashTab } from "./stashtab.js";
 import { WorktreeOverview } from "./worktreeoverview.js";
 
@@ -77,6 +81,7 @@ export class GitPanel extends RepoPanel {
   show(repo) {
     this.changes.show(repo);
     super.show(repo);
+    this.forecast = new Forecast();
     this.status = null;
     this.merging = null;
     this.operation = null; // A rebase, cherry-pick or revert under way, from readSides().
@@ -97,6 +102,7 @@ export class GitPanel extends RepoPanel {
     const { reader } = this;
     this.refresh(cx, READ_MS, (repo) => reader.read(repo, this.opened === "worktrees"));
     if (this.opened === "worktrees") this.overview.tick(cx);
+    forecastBranch(cx, this);
     this.pullRequest.tick(cx, this.repo, this.status);
     if (this.status) readAvatars(cx, this.repo, this.status.log);
   }
@@ -141,6 +147,7 @@ export class GitPanel extends RepoPanel {
     cx.spawn(async (cx) => {
       const branches = await git.readBranches(repo).catch(() => []);
       if (repo !== this.repo) return;
+      if (branches.length) noteBranches(repo, branches);
       this.opened = what;
       this.changes.abandoning = false;
       if (what === "branches") this.picker.show(switchable(branches), status.branch);
@@ -164,10 +171,7 @@ export class GitPanel extends RepoPanel {
   }
 
   diff(title, what) {
-    openOverlay({
-      mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8,
-      props: { role: "diff", title, repo: this.repo, what },
-    });
+    openDiff(this.repo, title, what);
   }
 
   render() {
@@ -177,6 +181,7 @@ export class GitPanel extends RepoPanel {
     const problem = this.error ?? this.readError;
     return v_flex().flex_1().min_h(0)
       .child(this.branchRow(t, s))
+      .children(forecastRow(t, this, s))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(checkRows(t, this, s))
       .children(pipelineRows(t, this.repo))

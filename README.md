@@ -14,6 +14,8 @@ The map expanded, with `command-chair.expand`:
 - **Status is color, motion and shape.** Working turns, needs you is a red beacon with a "!",
   hit an error has a cross, finished a check, idle an open ring. Lists show the same shapes.
 - **Four looks** to choose from: Deep space, Ember, Daylight and High contrast.
+- **Find anything** with the magnifier in the title bar: agents, spaces, issues, worktrees,
+  branches, changed files, commands and saved instructions, in one box as you type.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
@@ -75,8 +77,9 @@ These are in the title bar and the command palette (search "Command Chair"):
 | Command | What it does |
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
-| `command-chair.board` | Shows the board in place of the map, or the map again |
+| `command-chair.board` | Shows the board with merge warnings, or the map again |
 | `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
+| `command-chair.summary` | Opens a summary of this repository’s work to copy as Markdown |
 | `command-chair.wall` | Shows the wall in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
@@ -84,10 +87,11 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.message` | Opens the message box with the selected agent ticked and **Saved** beside the draft |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
-| `command-chair.git` | Shows or hides Git, including the local checks under the branch |
+| `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
 | `command-chair.looks` | Opens **Looks**, also behind **Looks** in **Commands and keys** |
+| `command-chair.find` | Opens **Find anything**, also behind the magnifier in the title bar. Suggested key: `cmd-k` |
 | `command-chair.help` | Opens **Commands and keys**, also behind the **?** in the title bar |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
 
@@ -98,6 +102,35 @@ welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 ```json
 "layout:command-chair": { "cmd-shift-m": "command-chair.expand", "cmd-shift-k": "command-chair.keys" }
 ```
+
+### Find anything
+
+Type the starts of words, part of a word, or letters in order: `rfw` finds "Refund webhooks".
+Up and down pick a row, **Enter** does the first thing shown at its right, **Tab** the second
+and **Escape** closes it. A click and a right-click do the same.
+
+| Found | Enter | Tab |
+|---|---|---|
+| Agent | Goes to it, or opens it to answer when it waits | Message |
+| Space | Goes to it | |
+| Issue | Shows it in Issues | Shows it too, where **Start an agent** is |
+| Worktree | Opens its space | Copy path |
+| Branch | Switches to it, or opens its worktree. The one checked out shows Git | Copy name |
+| Changed file | Shows its diff, or its conflict | Copy path |
+| Command | Runs it | |
+| Saved instruction | Opens **Message agents** with it in the draft | Copy text |
+
+- Start with `>` for commands, `#` for issues, `@` for agents or `/` for changed files.
+- With nothing typed it lists the agents, those waiting for you first, then the last five places
+  you went to from here.
+- Typing all of an issue's key, such as `#68`, puts that issue first.
+- It answers from what's already read, and never waits for the network. Opening it reads Git and
+  the saved instructions again, without moving the selected row.
+- Issues are found once Issues or the board has read them, and it says how long ago. In a
+  repository on another machine, Git is only known from what the panels have read there.
+- It shows only what belongs where you opened it: this folder, on this machine. Before it acts on
+  an issue, worktree, branch or file it looks again, and does nothing if the folder is another
+  repository by then. Nothing is switched if another branch has been checked out meanwhile.
 
 ### Looks
 
@@ -199,6 +232,25 @@ last 15 minutes, hour, 4 hours or day, with helpers under who launched them.
   `~/.config/herdr-app/data/command-chair/timeline.json`. It holds agents' names, programs,
   statuses and times. It only records while this layout is the one shown.
 
+### Copy a work summary
+
+Press **Summary** on the timeline or run `command-chair.summary`. Choose **Today**, **Yesterday**
+or **7 days** (including today), by this computer's calendar. **Copy** puts exactly the Markdown
+shown on the clipboard. **Detailed** adds branches, commit subjects and recorded times for agents
+in their current state.
+
+- Merges and commits cover the chosen days. Reviews, work in progress and agents waiting for you
+  show where things stand now. Issue branches link to their issues when available.
+- **Other commits** counts by commit date across the default branch, local branches and detached
+  worktrees. Each commit appears once. Branches without a checkout are read when their latest
+  commit is at least as recent as the start of the range.
+- New work after a pull request's last commit still appears. If that commit isn't available here,
+  the branch is left out with a warning. Rebasing can give commits new IDs, so some may still
+  appear alongside their merged request.
+- Opening or changing days reads up to 100 open and 100 merged requests (on GitLab, recently
+  updated merges), skipping forks, and up to the tracker's issue limit. A line in the copy says
+  what couldn't be read. Switching detail reads nothing more.
+
 ## The wall
 
 The squares icon in the title bar, or `command-chair.wall`, shows a tile for each agent: its name,
@@ -292,6 +344,25 @@ out of the command and its output. In Git, press **Run** under the branch or **S
   terminals if you quit. Command Chair finds them when you return and stops any still
   running after 30 minutes. While it's closed it can't enforce that limit.
 - In the simulation the first run fails. Stage a file and run again, or ask the simulated agent to fix it.
+
+### Which branches conflict
+
+With Git 2.38 or later, **Conflicts with main** means Git found a conflict between the
+branch as committed and the default branch as last fetched. Point at the warning for
+the files. Uncommitted changes are left out.
+
+- The board and **Worktrees** also show **Conflicts with #12** on the other branch and
+  the matching warning on #12. When each branch has an agent, uncommitted changes or
+  an open pull request, Git checks for changes to the same files, files in the way of
+  folders and changes inside folders that may have moved.
+- Under the checked out branch, Git shows conflicts with the default branch and any
+  conflicts already found with other worktrees. **Ask its agent to bring main in**
+  asks it to merge the default branch, settle the conflicts, test and commit without
+  pushing. If there's no agent, the button offers to start one. Nothing is sent until you click.
+- Git tries the merges in temporary storage while a view is open and the window active.
+  It uses Git's defaults, so a real merge with custom rules or drivers can turn out
+  differently. It checks up to 60 pairs, default branch first, and remembers results by commit.
+  A missing warning can also mean a pair hasn't been checked or took over 10 seconds.
 
 ### Merging
 
@@ -523,12 +594,18 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `commands.js` | The commands all four answer |
 | `timeline.js` | The timeline |
 | `timelinemodel.js` | Who was in what state when, and what a range of it shows. Pure |
+| `summarygit.js` | Reading local branches and worktrees for the summary, excluding published commits |
+| `summary.js`, `summarymodel.js` | Reading the work and showing the summary dialog, then choosing the dates and writing Markdown. The second is pure |
 | `timelinelog.js` | Recording it, and keeping it in a file |
 | `demotimeline.js` | The simulation's past hour. Pure |
+| `issuefocus.js` | The issue the board or Find anything asks Issues to show |
+| `finder.js` | The **Find anything** dialog |
+| `findmodel.js` | What matches what's typed, in what order. Pure |
+| `findsources.js`, `findrefresh.js` | What can be found and what each does; the read that opening it starts |
+| `known.js` | What the panels last read, kept for Find anything |
 | `wall.js`, `wallread.js` | The wall; reading agents' screens for it |
 | `wallmodel.js` | The wall's order and grid, what of a screen goes in a tile, when to read it. Pure |
 | `demoscreens.js` | The simulation's screens. Pure |
-| `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
 | `awaycard.js`, `away.js` | What happened while you were away: its card in the log; what to say. The second is pure |
@@ -560,6 +637,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `prfeedback.js`, `feedbackdialog.js` | Its review comments and failed checks in the card; the dialog for one |
 | `feedbackmodel.js` | What the card says of them, what an agent is told, the end of a log. Pure |
 | `avatars.js` | Authors' pictures |
+| `forecastmodel.js` | Which branches to compare and what a merge result means. Pure |
+| `forecast.js`, `forecastview.js` | Trying merges in temporary storage, remembering results and showing conflicts |
 | `collisions.js` | Agents changing the same files |
 | `usage.js`, `usagescripts.js` | Finding and reading agents' logs; the programs that pick the numbers out |
 | `usagemodel.js` | From those numbers to what's shown. Pure |
@@ -593,7 +672,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`, and for
-context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Reviews also use `mktemp`, `rm`, `rmdir`,
+context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Merge forecasts use `env`. Forecasts and reviews use `mktemp` and `rm`. Reviews also use `rmdir`,
 `xargs` and `readlink`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.

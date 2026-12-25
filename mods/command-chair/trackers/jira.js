@@ -44,6 +44,7 @@ export const jira = {
   name: "Jira",
   markup: "Jira markup",
   limit: LIMIT,
+  idForKey: ({ project }, key) => /^([A-Z][A-Z0-9_]*)-\d+$/.exec(key)?.[1] === project ? key : null,
   fields: [
     { key: "host", label: "Site", placeholder: "e.g. company.atlassian.net" },
     { key: "email", label: "Email", placeholder: "The email you log in with" },

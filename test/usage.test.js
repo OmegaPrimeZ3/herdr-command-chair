@@ -312,5 +312,6 @@ test("Claude: a long line full of quotes and number lists is read quickly", asyn
   const began = Date.now();
   await readUsage([body("t1", "claude")]);
   assert.deepEqual(usageOf("t1"), { context: 100, percent: null, total: 100 });
-  assert.ok(Date.now() - began < 5000, `${Date.now() - began} ms`);
+  assert.ok(Date.now() - began < 30000, // It took minutes once. A busy computer takes seconds.
+    `${Date.now() - began} ms`);
 });

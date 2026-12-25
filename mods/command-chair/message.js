@@ -7,6 +7,7 @@ import { closeOverlay, props, setShared, shared, theme } from "herdr";
 import { isDemo } from "./demoswitch.js";
 import { findRepo } from "./repo.js";
 import { send } from "./handoff.js";
+import { appendInstruction } from "./instructionsmodel.js";
 import { MONO, STATUS_LABEL, checkbox, emptyNote, field, iconButton, stateMark, statusColor, textButton } from "./kit.js";
 import { deliver, listed, missed, summary, whyNot } from "./messaging.js";
 import { currentFleet } from "./state.js";
@@ -16,7 +17,7 @@ const SAVE_MS = 1000; // Saving redraws every pane, so not on each key.
 
 export class MessageRole {
   init(cx) {
-    const { terminal, overlay, where } = props();
+    const { terminal, overlay, where, add } = props();
     this.terminal = terminal;
     this.overlay = overlay;
     const opened = currentFleet().find((b) => b.id === terminal);
@@ -24,9 +25,10 @@ export class MessageRole {
     this.results = [];
     this.sendingTo = null; // The ids being sent to.
     this.saved = isDemo() ? "" : shared(DRAFT) ?? "";
-    this.text = TextareaState.new({ placeholder: "Message", value: this.saved, rows: 4 });
+    const text = add ? appendInstruction(this.saved, add) : this.saved;
+    this.text = TextareaState.new({ placeholder: "Message", value: text, rows: 4 });
     this.picker = new InstructionPicker(this.text, () => where && findRepo(where));
-    this.empty = !this.saved.trim();
+    this.empty = !text.trim();
     this.text.on("change", (_e, cx) => {
       const empty = !this.text.value().trim();
       if (empty === this.empty) return;
