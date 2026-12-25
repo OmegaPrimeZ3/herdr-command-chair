@@ -11,6 +11,7 @@ import { byAgent, clock } from "./logbook.js";
 import { currentFleet, logEntries, openBody } from "./state.js";
 
 const KINDS = {
+  checkpoint: { color: "blocked", mark: "error", text: (e) => e.message },
   launch: { color: "accent", mark: "working", text: (e) => (e.parent ? `launched by ${e.parent}` : "came online") },
   start: { color: "working", mark: "working", text: () => "started working" },
   blocked: { color: "blocked", mark: "blocked", text: () => "needs you" },

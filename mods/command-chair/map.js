@@ -6,6 +6,7 @@ import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { nextCommand, theme, window as win } from "herdr";
 import { LABEL_AT, chart, clashLeft, fitHeight } from "./chart.js";
+import { watchStarts } from "./checkpoints.js";
 import { CheckWatcher, onFinished } from "./checks.js";
 import { collisions, readCollisions } from "./collisions.js";
 import { runCommand } from "./commands.js";

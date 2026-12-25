@@ -135,7 +135,7 @@ These are in the command palette (search "Command Chair"), and most have a butto
 | `command-chair.message` | Opens the message box with the selected agent ticked and **Saved** beside the draft. Sending continues after you close it |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
-| `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch |
+| `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch, and **Checkpoints…** in its **…** menu |
 | `command-chair.issues` | Shows or hides Issues, where you can start or queue several agents |
 | `command-chair.motion` | Turns animation off or on |
 | `command-chair.settings` | Opens **Settings**, also behind **⋯** in the title bar |
@@ -191,6 +191,7 @@ and **Escape** closes it. A click and a right-click do the same.
 | **New worktrees** | This repository | Files to copy and a command to run first |
 | **Checks** | This repository | The check command, and whether to run it by itself |
 | **Pipeline** | This repository | Whether issues carry themselves through, and by which steps |
+| **Checkpoints** | This repository | Whether to keep one before each agent's turn |
 | **Look and agents** | Everything | The look, **Motion**, and **Agents at once** |
 
 - It's about the repository Git and Issues show when you open it, named on top, and stays about it
@@ -360,7 +361,7 @@ there later shows up within about 10 seconds. Answering an agent in its window d
 - An action goes on when you leave its repository. If it fails there, a notification says so.
 - The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
   review, having another agent review it, pull requests waiting for your review, pull request,
-  worktrees and stash.
+  worktrees, checkpoints and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
 - A diff of several files lists them on the left, with lines added and removed. Click one to
@@ -400,6 +401,56 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   issues too.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/command-chair/issues`.
+
+### Checkpoints
+
+When the map sees an agent or helper start working in a known folder, it saves the files
+and staged changes in that checkout, including new files. It skips repeats. Answering a
+question continues the same turn. This runs in the background, so a quick edit
+can arrive before the snapshot. A slow one stops after 20 seconds and the log says so once.
+It is **off** until you turn it on for a repository, in **Settings**, **Checkpoints**. A
+checkpoint stores copies of your tracked files, your new files that aren't ignored, and what
+is staged, as Git objects in the repository.
+
+- Open **… → Checkpoints…** in Git. Click a time or agent to see what changed since then.
+  **Refresh** compares again. **Go back to this** asks before replacing files, removing later
+  additions and restoring what was staged. To undo, go back to **Before restore**.
+- A checkpoint holds the exact bytes and permissions of every tracked file, and of every new
+  file Git doesn't ignore at that moment. Line ending settings, attributes and filters are not
+  applied, so none of your filter programs run. LFS files are saved whole, not as pointers.
+- A new file that only you can read, or in a folder only you can enter, is never stored. It's
+  named with those left out. Listing and comparing store nothing.
+- Going back only touches files that differ. It deletes a file only if it was just saved in
+  **Before restore**, and never one that is ignored now or was when the checkpoint was made. If
+  a file that isn't saved is in the way, it names it and changes nothing. A file that is
+  ignored now and wasn't just saved is left as it is.
+- If older ignore rules would show Git files it ignores now, it names them and asks again before
+  doing anything. Files unchanged since the checkpoint, when Git could see them too, aren't named.
+- It refuses if a file you have since stopped tracking would be tracked again with content that
+  isn't saved. Move that file aside first.
+- What's staged, the commit and the branch are checked again once Git's index is locked. If
+  something was staged in the meantime, nothing is touched.
+- Looking stops after 20 seconds. Going back has 10 minutes, since stopping halfway would leave
+  some files as they were. If the app is killed meanwhile, `.git/index.lock` can stay behind: delete it
+  once no Git command is running, then go back again.
+- Each file is replaced by a new one, never written in place, so its other hard links keep the
+  old content. If a file changes while going back, it stops there and names it: what was put
+  back stays, and **Before restore** holds the rest.
+- It refuses while an agent in that checkout works or waits for an answer (a helper with no
+  known folder counts), during a merge or other Git operation, on another branch or commit, and
+  if it would have to change a submodule, another repository inside the folder, or a file over
+  20 MB. Such large files are left out and named, unless the last commit already has them.
+  A checkpoint made during a Git operation can only be compared.
+- Folders made again get the mode they had. Ownership, extended attributes and empty folders
+  are not saved.
+- Command Chair keeps the newest 20 per checkout for up to seven days. It checks for old
+  entries and removed worktrees when saving or listing checkpoints. A small
+  `command-chair-id` file in each checkout's Git directory identifies it, even if another
+  checkout later uses the same path. The commits are unsigned, run no hooks and leave
+  branches and stashes alone.
+- The local refs under `refs/command-chair/checkpoints/` can include uncommitted work.
+  Ordinary `git push`, `git push --all` and `git push --tags` leave them here.
+  **`git push --mirror` would send them**, as would a custom push that includes those refs.
 
 ### Local checks
 

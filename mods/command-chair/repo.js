@@ -1,6 +1,7 @@
 // Which repository the Git and Issues panels are about, and every git command it runs.
 
 import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
+import { compare } from "./checkpoint.js";
 import { DEMO_REMOTE, demoRoot, isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
 import { BRANCH_FORMAT, LOG_FORMAT, TRUNK_REFS, pickTrunk, parseBranches, parseLog, parseRemote, parseStatus, parseWorktrees } from "./gitmodel.js";
@@ -177,9 +178,14 @@ export async function push(repo, branch) {
 const DIFF = [...READ, "-c", "core.quotePath=false"];
 const PLAIN = ["--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"];
 
-/** The diff of a file, a commit, a stash, or all of a branch's commits `since` a ref (of one `path`, if given), as text. */
-export async function readDiff(repo, { file, staged, hash, stash, since, work, path }, context) {
+/** The diff of a file, a commit, a checkpoint, a stash, or all of a branch's commits `since` a ref (of one `path`, if given), as text. */
+export async function readDiff(repo, { file, staged, hash, stash, since, work, path, checkpoint, sampleCheckpoint }, context) {
   const shown = [...PLAIN, ...(context === undefined ? [] : [`--unified=${context}`])];
+  if (sampleCheckpoint !== undefined) return sampleCheckpoint;
+  if (checkpoint) {
+    if (isDemo()) throw new Error("Open Checkpoints again.");
+    return compare(repo, checkpoint, context);
+  }
   // With `work`, what isn't committed yet is in it too.
   if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...shown, ...(work ? ["--merge-base", since] : [`${since}...HEAD`]), ...(path ? ["--", path] : [])]);
   if (stash) return git(repo, [...DIFF, "stash", "show", "--include-untracked", "--stat", "--patch", ...shown, stash]);

@@ -65,6 +65,10 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `merge.js`, `mergeform.js` | Merging, and its form |
 | `conflict.js`, `conflictfile.js` | The dialog for a conflicted file; reading and settling one |
 | `conflicttext.js` | Finds the conflicts in a text, and puts it back together. Pure |
+| `checkpoint.js`, `checkpoints.js` | Saving and restoring a checkout with Git, and when to save it |
+| `checkpointguard.js` | What going back may write and delete, and doing it |
+| `checkpointfiles.js` | Looking at real files and replacing them one by one, in Perl |
+| `checkpointlist.js`, `checkpointmodel.js` | The checkpoint dialog and its rules for keeping and restoring snapshots. The second is pure |
 | `stash.js` | Putting work aside |
 | `branchpicker.js` | The list of branches to switch to or merge |
 | `pullrequest.js`, `prmerge.js` | The branch's pull request with its checks; merging it |
@@ -118,7 +122,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`, and for
-context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Merge forecasts use `env`. Forecasts and reviews use `mktemp` and `rm`. Reviews also use `rmdir`,
-`xargs` and `readlink`. It reaches the
+context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Merge forecasts use `env`. Forecasts and
+reviews use `mktemp` and `rm`. Reviews also use `rmdir`, `xargs` and `readlink`, and checkpoints `perl`, `ln`,
+`cat`, `cp`, `chmod`, `mv`, `touch`, `date`, `paste`, `basename`, `sort`, `stat`, `tr` and `pwd`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.

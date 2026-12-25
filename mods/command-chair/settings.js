@@ -11,6 +11,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { checking, closeOverlay, props, theme } from "herdr";
+import { CheckpointSetup } from "./checkpointsetup.js";
 import { CheckSetup } from "./checkview.js";
 import { dot, emptyNote, iconButton, textButton } from "./kit.js";
 import { LookSettings } from "./looksettings.js";
@@ -24,6 +25,7 @@ const SECTIONS = [
   { id: "worktrees", title: "New worktrees", scope: "repository", make: () => new WorktreeSetup() },
   { id: "checks", title: "Checks", scope: "repository", make: () => new CheckSetup() },
   { id: "pipeline", title: "Pipeline", scope: "repository", make: () => new PipelineSetup() },
+  { id: "checkpoints", title: "Checkpoints", scope: "repository", make: () => new CheckpointSetup() },
   { id: "look", title: "Look and agents", scope: "everything", make: () => new LookSettings() },
 ];
 

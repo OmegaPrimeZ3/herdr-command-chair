@@ -273,6 +273,10 @@ export class GitPanel extends RepoPanel {
         : [])
       .children(this.pullRequest.canCreate(s) ? [item("pr", `Create a ${forgeFor(this.repo).noun}…`, (cx) => this.open(cx, "pr"))] : [])
       .child(item("worktrees", counted(t, "Worktrees", this.worktrees.length), (cx) => this.open(cx, "worktrees")))
+      .child(item("checkpoints", "Checkpoints…", () => openOverlay({
+        mod: "command-chair", kind: "dialog", width: 640, height: 480,
+        props: { role: "checkpoints", repo: this.repo },
+      })))
       .children(dirty ? [item("stash", name ? `Stash changes as "${name}"` : "Stash changes", (cx) => this.stash(cx))] : []);
   }
 }

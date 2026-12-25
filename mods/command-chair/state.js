@@ -43,7 +43,8 @@ export const logEntries = () => shared("command-chair.log") ?? [];
 export function record(events, fleet) {
   const names = new Map(fleet.map((b) => [b.id, b.name]));
   const at = Date.now();
-  const fresh = events.map(({ kind, body }) => ({
+  const fresh = events.map(({ kind, body, message }) => ({
+    ...(message ? { message } : {}),
     at,
     kind,
     id: body.id,

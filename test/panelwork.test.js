@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 
 const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
@@ -534,6 +534,167 @@ test("a remote added to the repository on screen is noticed", async (t) => {
   frame.watch(cx);
   await cx.settle();
   assert.deepEqual(shown, [null, { host: "github.com", path: "o/r" }]);
+});
+
+test("turns in subfolders respect the checkpoint switch and restore asks twice", async (t) => {
+  const { watchStarts } = await import(`${mod}checkpoints.js`);
+  const { CheckpointList } = await import(`${mod}checkpointlist.js`);
+  const { CheckpointSetup } = await import(`${mod}checkpointsetup.js`);
+  const { root, found, git } = makeRepo(folder(t), "turn");
+  const repo = await found();
+  const cwd = join(root, "src");
+  mkdirSync(cwd);
+  app.panes = [{ terminal: "t1", cwd }];
+  const cx = context();
+  const event = { kind: "start", body: { id: "t1", status: "working", name: "Test", hasPane: true } };
+  const turn = async () => { watchStarts(cx, [event]); await cx.settle(); };
+  const setup = new CheckpointSetup();
+  setup.show(repo);
+  await turn();
+  assert.equal(git("for-each-ref", "refs/command-chair"), "");
+  byId(setup.render({}), "setup-checkpoints").press(cx);
+  await turn();
+  byId(setup.render({}), "setup-checkpoints").press(cx);
+  writeFileSync(join(root, "a.txt"), "later");
+  await turn();
+  const dialog = new CheckpointList();
+  app.props = { repo };
+  dialog.init(cx);
+  await cx.settle();
+  assert.equal(dialog.view.rows.length, 1);
+  byId(dialog.render(), "checkpoint-restore-0").press(cx);
+  assert.match(git("diff"), /later/);
+  byId(dialog.render(), "checkpoint-confirm").press(cx);
+  await cx.settle();
+  assert.equal(git("diff"), "");
+  assert.equal(dialog.view.rows.length, 2);
+});
+
+test("going back past ignore rules asks again with the names, and Cancel forgets the answer", async (t) => {
+  const { checkpoint } = await import(`${mod}checkpoint.js`);
+  const { CheckpointList } = await import(`${mod}checkpointlist.js`);
+  const { root, found } = makeRepo(folder(t), "uncover");
+  const repo = await found();
+  await checkpoint(repo, "Test");
+  writeFileSync(join(root, ".gitignore"), "secret\n");
+  writeFileSync(join(root, "secret"), "mine");
+  app.panes = [];
+  app.props = { repo };
+  const cx = context();
+  const dialog = new CheckpointList();
+  dialog.init(cx);
+  await cx.settle();
+  const press = async (id) => { byId(dialog.render(), id).press(cx); await cx.settle(); };
+  const asks = () => /Git ignores secret now/.test(textOf(dialog.render()));
+  await press("checkpoint-restore-0");
+  assert.ok(!asks());
+  await press("checkpoint-confirm");
+  assert.ok(asks());
+  await press("checkpoint-cancel");
+  await press("checkpoint-restore-0");
+  await press("checkpoint-confirm");
+  assert.ok(asks());
+  assert.ok(existsSync(join(root, ".gitignore")));
+  await press("checkpoint-confirm");
+  assert.match(textOf(dialog.render()), /Restored/);
+  assert.ok(!existsSync(join(root, ".gitignore")));
+  assert.ok(existsSync(join(root, "secret")));
+});
+
+test("a timeout is logged once, and simulated turns and restores start no program", async (t) => {
+  const { watchStarts } = await import(`${mod}checkpoints.js`);
+  const { CheckpointList } = await import(`${mod}checkpointlist.js`);
+  const { setDemoStep } = await import(`${mod}demoswitch.js`);
+  const { logEntries } = await import(`${mod}state.js`);
+  const { root, found } = makeRepo(folder(t), "timeout");
+  app.props = { repo: await found() };
+  app.panes = [{ terminal: "t2", cwd: root }];
+  const { enabled, toggle } = await import(`${mod}checkpoints.js`);
+  const on = await (await import(`${mod}repo.js`)).findRepo({ tries: [root], on: null });
+  if (!enabled(on)) toggle(on);
+  const cx = context();
+  const event = { kind: "start", body: { id: "t2", status: "working", name: "Test", hasPane: true } };
+  app.before = (line) => { if (line.startsWith("bash ")) throw new Error("timed out"); };
+  for (let i = 0; i < 2; i++) {
+    watchStarts(cx, [event]);
+    await cx.settle();
+  }
+  assert.equal(logEntries().filter((e) => e.id === "t2" && e.message?.includes("20 seconds")).length, 1);
+  app.ran = [];
+  setDemoStep(0);
+  t.after(() => setDemoStep(null));
+  watchStarts(cx, [event]);
+  const dialog = new CheckpointList();
+  dialog.init(cx);
+  await cx.settle();
+  byId(dialog.render(), "checkpoint-restore-0").press(cx);
+  byId(dialog.render(), "checkpoint-confirm").press(cx);
+  await cx.settle();
+  assert.equal(dialog.view.rows[0].count, 0);
+  assert.deepEqual(app.ran, []);
+});
+
+test("a live helper starts a checkpoint and blocks restore even without a known folder", async (t) => {
+  const { watchStarts } = await import(`${mod}checkpoints.js`);
+  const { CheckpointList } = await import(`${mod}checkpointlist.js`);
+  const { buildFleet, diffFleet } = await import(`${mod}fleet.js`);
+  const { root, found } = makeRepo(folder(t), "helper");
+  app.props = { repo: await found() };
+  app.agents = [{ address: "lead", status: "idle" }];
+  app.panes = [{ terminal: "lead", cwd: root }];
+  const helper = { address: "child", parent: "lead", status: "working", state: "live", cwd: root };
+  app.terminals = [helper];
+  t.after(() => { app.terminals = []; });
+  const { enabled, toggle } = await import(`${mod}checkpoints.js`);
+  const on = await (await import(`${mod}repo.js`)).findRepo({ tries: [root], on: null });
+  if (!enabled(on)) toggle(on);
+  const cx = context();
+  const fleet = buildFleet(app.agents, app.terminals, app.panes);
+  watchStarts(cx, diffFleet([], fleet));
+  await cx.settle();
+  const dialog = new CheckpointList();
+  dialog.init(cx);
+  await cx.settle();
+  assert.equal(dialog.view.rows.length, 1);
+  assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  delete helper.cwd;
+  assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  helper.status = "blocked";
+  assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  helper.status = "error";
+  assert.ok(byId(dialog.render(), "checkpoint-restore-0"));
+  // Herdr gives the folder as it was typed, Git the real one.
+  symlinkSync(root, root + "-link");
+  Object.assign(helper, { status: "working", cwd: root + "-link" });
+  byId(dialog.render(), "checkpoint-refresh").press(cx);
+  await cx.settle();
+  assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  // Or in another case, on a disk that takes it.
+  const typed = join(root, "..", basename(root).toUpperCase());
+  if (existsSync(typed)) {
+    helper.cwd = typed;
+    byId(dialog.render(), "checkpoint-refresh").press(cx);
+    await cx.settle();
+    assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
+  }
+});
+
+test("answering a question stays within the original turn", async (t) => {
+  const { watchStarts } = await import(`${mod}checkpoints.js`);
+  const { diffFleet } = await import(`${mod}fleet.js`);
+  const { root, git } = makeRepo(folder(t), "answers");
+  app.panes = [{ terminal: "t1", cwd: root }];
+  const { enabled, toggle } = await import(`${mod}checkpoints.js`);
+  const on = await (await import(`${mod}repo.js`)).findRepo({ tries: [root], on: null });
+  if (!enabled(on)) toggle(on);
+  const cx = context();
+  const body = { id: "t1", status: "working", name: "Test", hasPane: true };
+  watchStarts(cx, diffFleet([], [body]));
+  await cx.settle();
+  writeFileSync(join(root, "a.txt"), "changed");
+  watchStarts(cx, diffFleet([{ ...body, status: "blocked" }], [body]));
+  await cx.settle();
+  assert.equal(git("for-each-ref", "--format=%(refname)", "refs/command-chair").split("\n").length, 1);
 });
 
 test("launch keeps a draft and place, refuses a changed checkout and clears a started task", async (t) => {

@@ -54,6 +54,7 @@ install again.
 
 **Ship it**
 - Stage files or single hunks, commit, stash, switch, pull, push and merge, with conflicts settled side by side.
+- Undo an agent's last turn from a checkpoint, once you turn those on.
 - Open a pull request, follow its checks and comments, and merge it.
 - Review the ones that wait for you: read, comment on lines, and send it as one review.
 - Copy a summary of the day as Markdown.

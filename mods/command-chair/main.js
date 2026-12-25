@@ -4,6 +4,7 @@ import { View } from "gpui-kit";
 import { props } from "herdr";
 import { BarRole } from "./bar.js";
 import { MenuRole } from "./barmenu.js";
+import { CheckpointList } from "./checkpointlist.js";
 import { ChecksRole } from "./checkview.js";
 import { BoardRole } from "./board.js";
 import { ConflictRole } from "./conflict.js";
@@ -30,6 +31,7 @@ import { WallRole } from "./wall.js";
 
 const ROLES = {
   bar: () => new BarRole(),
+  checkpoints: () => new CheckpointList(),
   checks: () => new ChecksRole(),
   board: () => new BoardRole(),
   conflict: () => new ConflictRole(),
