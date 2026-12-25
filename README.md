@@ -15,7 +15,10 @@ The map expanded, with `command-chair.expand`:
   beacon, hit an error is red without the beacon, finished is green, idle is grey.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
+- **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
+- **See who's running out of room.** How full an agent's context is and the tokens it has used,
+  for Claude Code and Codex.
 - **Come back to a summary.** After 3 minutes or more in another app, the log says who needs you, who hit
   an error, who finished and who exited meanwhile. Click a line to go there.
 - **Answer from the map.** Click a red beacon, or the alert in the title bar, and that agent's
@@ -34,6 +37,9 @@ The map expanded, with `command-chair.expand`:
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **Have another agent review the branch.** Its findings come back as a list, and the ones you tick
   go to the agent that did the work.
+- **The first time, the map explains itself.** With no agent running it offers to start one or to
+  watch the simulation, and names what's missing (`git`, `gh` and its login, a coding agent) with the
+  command that gets it, on the machine of the space you're in. It goes once an agent runs, or with **Don't show again**.
 - **A red line joins two agents changing the same files.** Point at its label to see which.
 - **Click any other body** to go to its terminal. A helper without a pane opens as a peek.
 
@@ -64,18 +70,22 @@ These are in the title bar and the command palette (search "Command Chair"):
 | Command | What it does |
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
+| `command-chair.board` | Shows the board in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
 | `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
 | `command-chair.message` | Opens the message box with the selected agent ticked |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
-| `command-chair.git` | Shows or hides Git |
+| `command-chair.git` | Shows or hides Git, including the local checks under the branch |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
+| `command-chair.help` | Opens **Commands and keys**, also behind the **?** in the title bar |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
 
-They have no keys by default. To add some, put this in `~/.config/herdr-app/keys.json`:
+They have no keys by default. **Commands and keys** lists each with the key you gave it, or copies a
+line that would give it one; it never writes your files. With no agent running it can also show the
+welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 
 ```json
 "layout:command-chair": { "cmd-shift-m": "command-chair.expand", "cmd-shift-k": "command-chair.keys" }
@@ -87,6 +97,20 @@ Arrows move between agents by where they are, Enter opens one, R answers one tha
 writes to it. Escape gives the keyboard back to the terminal, or brings the terminals back when
 the map is expanded.
 
+### Context and tokens
+
+**Selected agent** shows the tokens in its context and those used in its session. The numbers
+come from the logs Claude Code and Codex keep on this computer, at most every 15 seconds while
+the window is active. Only numbers, ids and folders are read out of them, no conversation text.
+
+- **How full** is shown for Codex, with a bar. At 80% the agent's row in **Agents** gets a mark.
+  Claude Code's logs don't say how big its context window is, so it has neither.
+- **Used** counts everything sent and written, including what was read from the cache, so it's
+  far more than the context. Sub-agents with a log of their own aren't counted. Contexts show
+  first; adding up big logs takes a minute or so more the first time.
+- Nothing is shown for other programs, agents on other computers, or a Codex agent whose
+  process doesn't hold its log open, as when a background service writes it.
+
 ### Making room
 
 - **The map and the terminals share the height evenly.** Drag the line between them to change
@@ -96,6 +120,30 @@ the map is expanded.
   the other. Agents always stays open.
 - **Agents** are listed by who needs you: blocked, hit an error, finished, working, then idle.
 - **The log** has one row per agent. The number on the right opens what it did before.
+
+## The board
+
+The columns icon in the title bar, or `command-chair.board`, shows the board where the map was.
+The choice is kept over restarts, and making room works the same for both. It's about the same
+repository as Git and Issues. Each open issue is a card, in the first column that fits:
+
+| Column | A card is here when | Clicking it |
+|---|---|---|
+| Merged | Its worktree or pull request is merged | Opens Herdr's **Remove worktree** dialog |
+| In review | It has an open pull request | Opens its page |
+| Needs you | Its agent is waiting for an answer or hit an error | Opens the agent to answer it |
+| Working | Its agent is working, or was started under a minute ago | Goes to the agent |
+| Ready to review | Its worktree has commits or uncommitted changes | Shows everything changed since the default branch |
+| To do | None of those | Starts an agent, or goes to the one it has |
+
+- A card shows its key, title, labels, its agent and what that is doing, changed files and commits, and its
+  pull request. Click the title to read the issue in Issues. Nothing is dragged or stored.
+- Worktrees that aren't for a listed issue have cards too: an issue's branch always, any other
+  once it has an agent or changes. So a merged one stays until you remove it.
+- A diff to review doesn't list files Git doesn't track yet.
+- The board is read only while it's shown and the window is active: issues every minute,
+  worktrees every 15 seconds. A column draws 100 cards at most. A tracker lists 50 issues at most,
+  Shortcut 25, and To do says when the list was cut.
 
 ## Git and issues
 
@@ -151,6 +199,29 @@ there later shows up within about 10 seconds. Answering an agent in its window d
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/command-chair/issues`.
 
+### Local checks
+
+In Issues, open the sliders and enter a command such as `npm test` under **Checks**. Save it
+once for all the repository's checkouts on this computer. Checks use your interactive login
+shell (`$SHELL -ilc`, falling back to `/bin/sh`) so tools set up in your shell's startup files
+are available. Use trusted code and keep secrets
+out of the command and its output. In Git, press **Run** under the branch or **Stop** to cancel.
+
+- Tick **Run them when an agent finishes an issue** to run checks when a lead on an issue
+  branch goes from working to done or idle. It's off by default. If the agent finishes again
+  during a run and files have changed, the checks run once more.
+- Git shows the result and its age. In Agents, point at the turning mark, green check or red
+  cross to see the same thing. A change to the commit or files after checks finish marks the result **Old**.
+  Files written during the run, such as a test report, count as part of the result.
+  Edits that leave Git's status unchanged are noticed by content, or by time in files of 100 MB or more.
+- **Show output** opens the last 400 lines. After a failure, **Ask its agent to fix** sends the
+  command, exit code and last 60 lines to the branch's agent. Review the output first.
+- One check runs per checkout and two in all. The rest wait. Quitting cancels waiting
+  checks. Checks already running stay in background
+  terminals if you quit. Command Chair finds them when you return and stops any still
+  running after 30 minutes. While it's closed it can't enforce that limit.
+- In the simulation the first run fails. Stage a file and run again, or ask the simulated agent to fix it.
+
 ### Merging
 
 **Merge a branch…** in the **…** menu merges the branch you pick into the one you're on. A remote's branch is fetched first.
@@ -189,7 +260,9 @@ other's files or yours.
 - At most 3 agents run at once this way. The sliders icon in Issues has **Agents at once**, from 1
   to 10 for every repository. It counts agents working or waiting in the repository's issue
   worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
-  single issue always starts one.
+  single issue doesn't count them.
+- No issue gets a second agent this way: one that has an agent, or had one started under a
+  minute ago, is refused.
 - Starting again on the same issue goes back to its worktree. If you removed the worktree,
   its branch is still there and is checked out again, even if the issue has been renamed. If it's
   only on `origin`, it's fetched from there.
@@ -253,6 +326,17 @@ and the age of its last commit.
   no button and the opened card says why, such as conflicts, a required check or a missing review.
   If someone has pushed since the card was read, nothing is merged. No rule is ever bypassed, and
   the branch isn't deleted unless GitHub is set to do that.
+- The opened card also has a line such as "3 comments, 1 failed check": the unresolved review comments
+  and the failed checks. Click it to list them. A comment opens in full, and a failed check shows the
+  last 200 lines of its log. Tick what you want dealt with and press **Send 2 to its agent**. The agent is
+  told where to read each one, not sent what it says. If another branch is checked out by then, or the
+  pull request has changed, or a different agent would get it than the button named, nothing is sent.
+- On GitHub the first 100 threads are looked at, and 50 comments of each. On GitLab, the first 500
+  discussions. The card says when there were more.
+- On GitLab the comments need the token. A check from outside GitHub Actions or GitLab's jobs has no log
+  here, so clicking it opens its page.
+- They're read when you open the card, and again only when the pull request's updated time or checks change.
+  A thread resolved on the site can stay listed until then.
 - When checks fail or a reviewer comments, **Ask its agent to fix** tells the agent on that
   branch what failed and where to read it. If there is none, it starts one. The agent commits
   but doesn't push.
@@ -317,7 +401,16 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `state.js` | Reads Herdr and runs its commands for every pane |
 | `mapkeys.js` | The map's keyboard |
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
-| `panelframe.js` | The frame around Git and around Issues: finds the repository |
+| `welcome.js` | What the map says before there's an agent |
+| `readiness.js`, `readinessmodel.js` | Finding which tools are there; what to say about missing ones. The second is pure |
+| `keyslist.js`, `keysmodel.js` | **Commands and keys**; its rows and the line to copy. The second is pure |
+| `panelframe.js` | The frame around Git and around Issues |
+| `repofinder.js` | Which repository the panels and the board are about |
+| `board.js`, `boardread.js` | The board; reading its worktrees |
+| `boardmodel.js` | Which column each card is in. Pure |
+| `stage.js` | Whether the map or the board is shown |
+| `commands.js` | The commands both of those answer |
+| `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
 | `awaycard.js`, `away.js` | What happened while you were away: its card in the log; what to say. The second is pure |
@@ -328,6 +421,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `diffnotes.js` | Which line a comment is on, finding it again, and what the agent is told. Pure |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |
+| `checks.js`, `checkview.js` | Running and following local checks, their settings, controls and output |
+| `checkmodel.js` | The checks queue, limits, stale results and what to tell the agent. Pure |
 | `reposettings.js` | Keeping a setting for each repository |
 | `handoff.js`, `handofftext.js` | Giving an agent an issue or a job |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
@@ -344,14 +439,20 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `gitreader.js` | Reads what the Git panel shows, with few processes |
 | `propose.js` | What goes into a new one, and creating it |
 | `prmodel.js` | What a pull request's fields mean, and what blocks it. Pure |
+| `prfeedback.js`, `feedbackdialog.js` | Its review comments and failed checks in the card; the dialog for one |
+| `feedbackmodel.js` | What the card says of them, what an agent is told, the end of a log. Pure |
 | `avatars.js` | Authors' pictures |
 | `collisions.js` | Agents changing the same files |
+| `usage.js`, `usagescripts.js` | Finding and reading agents' logs; the programs that pick the numbers out |
+| `usagemodel.js` | From those numbers to what's shown. Pure |
+| `usageview.js` | The line under the selected agent, and the mark in the list |
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
 | `startplan.js` | Which issues can start now, and what to say about it. Pure |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
 | `worktrees.js`, `issuebranch.js` | Worktrees for tasks and issues, and issue branch names |
 | `worktreeoverview.js`, `worktreestate.js` | The list of worktrees; reading how each stands |
 | `worktreemodel.js` | Telling merged branches from new ones; the order of worktrees. Pure |
+| `prlookup.js` | Pull requests of worktree branches, not asked for too often |
 | `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
 | `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
 | `review.js`, `reviewview.js` | A second agent's review: starting and following it; its dialog and the line in Git |
@@ -366,6 +467,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `forges/` | One module per place pull requests live. `index.js` says what one must have |
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
-The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `mktemp`, `rm`, `rmdir`, `xargs`, `readlink`, `sh`, `grep`, `curl`, `security` and `bash`. It reaches the
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`, and for
+context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Reviews also use `mktemp`, `rm`, `rmdir`,
+`xargs` and `readlink`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.

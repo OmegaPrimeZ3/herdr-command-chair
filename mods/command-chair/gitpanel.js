@@ -7,6 +7,7 @@ import { openOverlay, theme } from "herdr";
 import { readAvatars } from "./avatars.js";
 import { BranchPicker } from "./branchpicker.js";
 import { ChangesTab, conflictsIn } from "./changestab.js";
+import { checkRows } from "./checkview.js";
 import { forgeFor } from "./forges/index.js";
 import { changedCount, switchable } from "./gitmodel.js";
 import { GitReader } from "./gitreader.js";
@@ -175,11 +176,12 @@ export class GitPanel extends RepoPanel {
     const problem = this.error ?? this.readError;
     return v_flex().flex_1().min_h(0)
       .child(this.branchRow(t, s))
+      .children(problem ? [notice(t, problem, "blocked")] : [])
+      .children(checkRows(t, this, s))
       .children(reviewRow(t, this.repo, s.head))
       .children(this.opened === "branches" ? [this.picker.render(t)] : [])
       .children(this.opened === "more" && !this.merging ? [this.menu(t, s)] : [])
       .children(this.pullRequest.render(t, this.repo, s))
-      .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(this.body(t, s));
   }
 

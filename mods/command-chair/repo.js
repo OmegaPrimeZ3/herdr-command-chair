@@ -177,9 +177,10 @@ const DIFF = [...READ, "-c", "core.quotePath=false"];
 const PLAIN = ["--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"];
 
 /** The diff of a file, a commit, a stash, or all of a branch's commits `since` a ref (of one `path`, if given), as text. */
-export async function readDiff(repo, { file, staged, hash, stash, since, path }, context) {
+export async function readDiff(repo, { file, staged, hash, stash, since, work, path }, context) {
   const shown = [...PLAIN, ...(context === undefined ? [] : [`--unified=${context}`])];
-  if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...shown, `${since}...HEAD`, ...(path ? ["--", path] : [])]);
+  // With `work`, what isn't committed yet is in it too.
+  if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...shown, ...(work ? ["--merge-base", since] : [`${since}...HEAD`]), ...(path ? ["--", path] : [])]);
   if (stash) return git(repo, [...DIFF, "stash", "show", "--include-untracked", "--stat", "--patch", ...shown, stash]);
   if (hash) return git(repo, [...DIFF, "show", "--stat", "--patch", ...shown, hash]);
   const exact = [...PLAIN, "--no-textconv", `--unified=${context ?? 3}`, "--submodule=short"];

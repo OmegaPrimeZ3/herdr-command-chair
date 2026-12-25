@@ -1,0 +1,274 @@
+// The board: the repository's issues and worktrees as cards, in columns by what
+// comes next for each. boardmodel.js decides where each one goes.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { checking, nextCommand, openOverlay, theme } from "herdr";
+import { cards, factsText } from "./boardmodel.js";
+import { readBoardTrees } from "./boardread.js";
+import { runCommand } from "./commands.js";
+import { isDemoRoot } from "./demorepo.js";
+import { isDemo } from "./demoswitch.js";
+import { forgeFor } from "./forges/index.js";
+import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
+import { askForIssue } from "./issuefocus.js";
+import { HEADER_PX, MONO, STATUS_LABEL, dot, emptyNote, notice, statusColor, textButton } from "./kit.js";
+import { RepoPanel } from "./panel.js";
+import { PrLookup } from "./prlookup.js";
+import { repoKey } from "./repo.js";
+import { RepoFinder } from "./repofinder.js";
+import { askMap, boardShown, toggleBoard } from "./stage.js";
+import { currentFleet, goToSpace, openBody, openReply, panelShows, togglePanel } from "./state.js";
+import { clientFor, sourceFor } from "./trackers/index.js";
+import { issueWorktrees, newSpace, removeWorktree, spaceAt } from "./worktrees.js";
+
+const WATCH_MS = 1000;
+const ISSUES_MS = 60000;
+const TREES_MS = 15000;
+const MOST_CARDS = 100; // Drawn in a column.
+const COLUMN_PX = 146; // Six fit the usual width.
+const TWO_LINES = 38;
+const COLORS = { todo: "idle", working: "working", needs: "blocked", ready: "done", review: "unknown", merged: "dim" };
+
+export class BoardRole extends RepoPanel {
+  init(cx) {
+    this.finder = new RepoFinder("board", (repo, cx) => {
+      this.show(repo);
+      this.tick(cx);
+    });
+    this.listed = new RepoPanel(); // Reads the issues, on their own clock.
+    super.init(cx);
+    if (checking()) return;
+    cx.spawn(async (cx) => {
+      for (;;) {
+        this.command(await nextCommand());
+        cx.notify();
+      }
+    });
+    this.watch(cx);
+    cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
+  }
+
+  /** All of a repository's worktrees have the same board. */
+  keyOf(repo) {
+    return repoKey(repo);
+  }
+
+  show(repo) {
+    if (repo && this.shows(repo) && JSON.stringify(repo.remote) === JSON.stringify(this.repo.remote)) {
+      this.repo = repo;
+      return;
+    }
+    super.show(repo);
+    this.trees = null;
+    this.trunk = null;
+    this.prs = new PrLookup();
+    this.source = null;
+    this.listed.show(repo);
+    this.listed.issues = null;
+  }
+
+  /**
+   * Whether the repository belongs to what is on now, the simulation or the real
+   * thing. Until the finder has caught up with a switch, it doesn't.
+   */
+  get inMode() {
+    return Boolean(this.repo) && isDemoRoot(this.repo.main) === isDemo();
+  }
+
+  watch(cx) {
+    // Hidden, nothing is read. In the background only a repository it hasn't shown yet is: see RepoFinder.
+    if (!boardShown()) return;
+    if (this.finder.watch(cx)) this.tick(cx);
+    // A card stops counting as just started by the clock alone.
+    const started = this.repo ? [...startedOn(this.repo)].join() : "";
+    if (started !== this.started) {
+      this.started = started;
+      cx.notify();
+    }
+  }
+
+  tick(cx) {
+    const { repo, listed } = this;
+    if (!this.inMode) return;
+    const source = sourceFor(repo);
+    // The tracker settings can change while the board is up.
+    if (JSON.stringify(source) !== JSON.stringify(this.source)) {
+      this.source = source;
+      listed.restart();
+      listed.issues = null;
+    }
+    if (source) listed.refresh(cx, ISSUES_MS, async () => ({ issues: await (await clientFor(source)).list(false, "") }));
+    this.refresh(cx, TREES_MS, readBoardTrees);
+    this.prs.ask(cx, repo, this.trees ?? []);
+  }
+
+  command(name) {
+    if (name === "fit") askMap(name);
+    else if (name === "keys") {
+      toggleBoard();
+      askMap(name);
+    } else runCommand(name);
+  }
+
+  // ---- what's on it
+
+  /** The fleet, each with the worktree it's in. The simulation's have no folder, only an issue. */
+  agents() {
+    const fleet = currentFleet();
+    if (isDemo()) return fleet.filter((b) => b.issue).map((b) => ({ ...b, key: b.issue }));
+    return this.trees.flatMap((tree) => agentsOn({ ...this.repo, root: tree.path }, tree.branch).flatMap(({ address }) => {
+      const body = fleet.find((b) => b.id === address);
+      return body ? [{ ...body, tree: tree.path }] : [];
+    }));
+  }
+
+  /** null while there's still something to read. */
+  columns() {
+    const { issues } = this.listed;
+    if (!this.trees || (this.source && !issues && !this.listed.readError)) return null;
+    const prs = new Map(this.trees.flatMap((tree) => {
+      const { pr, merged } = this.prs.get(tree);
+      return pr ? [[tree.path, { pr, landed: merged }]] : [];
+    }));
+    return cards(issues ?? [], this.trees, this.agents(), prs, startedOn(this.repo));
+  }
+
+  // ---- what a card leads to
+
+  /** { label, go } for the next thing to do with a card, or null while there is nothing. */
+  next(card) {
+    const { agent, tree, issue } = card;
+    const toAgent = agent && { label: "Go to agent", go: (cx) => this.reach(cx, "terminals", () => openBody(agent)) };
+    const open = tree && { label: "Open worktree", go: (cx) => this.reach(cx, "spaces", () => this.openSpace(tree)) };
+    switch (card.column) {
+      case "todo": return toAgent ?? (issue ? { label: "Start an agent", go: (cx) => this.start(cx, issue), starts: true } : open);
+      case "working": return toAgent;
+      case "needs": return { label: "Reply", go: (cx) => this.reach(cx, "terminals", () => openReply(agent)) };
+      case "ready": return tree ? { label: "Review diff", go: () => this.review(card) } : toAgent;
+      case "review": return { label: "Open page", go: (cx) => cx.open_url(card.pr.pr.url) };
+      default: return tree && !tree.main && !tree.locked
+        ? { label: "Remove…", go: () => removeWorktree(tree.path, this.repo.on) }
+        : open;
+    }
+  }
+
+  /** The simulation has no terminals or spaces of its own to go to. */
+  reach(cx, what, go) {
+    this.error = isDemo() ? `The simulation doesn't open ${what}.` : null;
+    if (!isDemo()) go();
+    cx.notify();
+  }
+
+  openSpace({ path }) {
+    const space = spaceAt(path, this.repo.on);
+    if (space) goToSpace(space);
+    else newSpace(path, this.repo.on);
+  }
+
+  start(cx, { id, key }) {
+    const { source } = this;
+    this.act(cx, `Starting ${key}`, async (repo) => {
+      // The card can be seconds old.
+      if (issueAgents(repo, await issueWorktrees(repo)).some((a) => a.key === key)) throw new Error("It already has an agent.");
+      await startAgent(source, repo, await openIssue(source, id));
+    });
+  }
+
+  review({ key, title, tree }) {
+    const from = this.trunk?.name ?? "the last commit";
+    openOverlay({
+      mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8,
+      props: {
+        role: "diff", title: `${key ?? title}, since ${from}`,
+        repo: { ...this.repo, root: tree.path }, what: { since: this.trunk?.ref ?? "HEAD", work: true },
+      },
+    });
+  }
+
+  showIssue(issue) {
+    askForIssue(this.repo, issue.id);
+    if (!panelShows("issues")) togglePanel("issues");
+  }
+
+  // ---- drawing
+
+  render() {
+    const t = theme();
+    const root = v_flex().id("command-chair-board").size_full().overflow_hidden();
+    if (!this.repo) return root.child(this.finder.noRepo(t));
+    if (!this.inMode) return root.child(emptyNote("Looking for a repository…"));
+    const problem = this.error ?? this.readError ?? this.listed.readError;
+    const columns = this.columns();
+    return root
+      .child(this.header(t))
+      .children(problem ? [notice(t, problem, "blocked")] : [])
+      .children(this.prs.problem ? [notice(t, `Can't read ${forgeFor(this.repo)?.noun ?? "pull request"}s. ${this.prs.problem}`)] : [])
+      .children(this.source ? [] : [notice(t, "No tracker is set up. Open Issues to choose one.")])
+      .child(columns
+        ? div().id("board-columns").flex().flex_row().flex_1().min_h(0).gap(8).px(8).pb(8).overflow_x_scrollbar()
+          .children(columns.map((column) => this.column(t, column)))
+        : this.readError ? div() : emptyNote("Reading…"));
+  }
+
+  header(t) {
+    return h_flex().flex_none().h(HEADER_PX).px(12).gap(8).items_center()
+      .child(div().text_size(12).font_semibold().text_color(t.muted).child("Board"))
+      .child(this.finder.name(t))
+      .child(div().flex_1())
+      .children(this.busy ? [div().text_size(11).text_color(t.working).child(`${this.busy}…`)] : [])
+      .children(isDemo() ? [div().px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11).font_family(MONO)
+        .text_color(t.solid_foreground ?? t.background).child("Simulation")] : []);
+  }
+
+  column(t, { id, title, cards: all }) {
+    const color = t[COLORS[id]];
+    const more = all.length - MOST_CARDS;
+    return v_flex().flex_1().min_w(COLUMN_PX).h_full().overflow_hidden().rounded(10).bg(t.surface).border(1).border_color(t.border)
+      .child(div().flex_none().h(2).bg(color))
+      .child(h_flex().flex_none().h(HEADER_PX).px(10).gap(6).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(title))
+        .child(div().flex_none().text_size(11).font_family(MONO).text_color(all.length ? color : t.dim).child(String(all.length))))
+      .child(v_flex().id(`board-column-${id}`).flex_1().min_h(0).overflow_y_scrollbar().px(6).pb(6).gap(6)
+        .children(all.slice(0, MOST_CARDS).map((card) => this.card(t, card)))
+        .children(more > 0 ? [emptyNote(`${more} more not shown.`)] : [])
+        .children(id === "todo" ? this.cut() : []));
+  }
+
+  /** Trackers list only so many. */
+  cut() {
+    const limit = this.source?.tracker.limit;
+    return this.listed.issues?.length >= limit ? [emptyNote(`The newest ${limit} are shown. Search in Issues for others.`)] : [];
+  }
+
+  card(t, card) {
+    const { id, key, issue, agent, pr } = card;
+    const next = this.next(card);
+    const facts = factsText(card.tree);
+    const title = div().id(`board-title-${id}`).max_h(TWO_LINES).overflow_hidden().whitespace_normal().text_size(12).text_color(t.foreground).child(card.title);
+    const press = (go) => (_e, cx) => {
+      cx.stop_propagation(); // The card under it can be pressed too.
+      if (this.inMode) go(cx); // It can have been drawn before a switch.
+    };
+    const box = v_flex().id(`board-card-${id}`).flex_none().p(8).gap(4).rounded(6).bg(t.raised)
+      .children(key || card.labels.length ? [h_flex().gap(6).items_center().text_size(11)
+        .children(key ? [div().flex_none().font_family(MONO).text_color(t.accent).child(key)] : [])
+        .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(card.labels.join("  ")))] : [])
+      .child(issue
+        ? title.cursor_pointer().hover((s) => s.text_color(t.accent)).tooltip("Show it in Issues").on_click(press(() => this.showIssue(issue)))
+        : title)
+      .children(agent ? [v_flex().text_size(11)
+        .child(h_flex().gap(6).items_center()
+          .child(dot(statusColor(t, agent.status), 6))
+          .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent.name)))
+        .child(div().truncate().text_color(t.muted).child(agent.activity || STATUS_LABEL[agent.status]))] : [])
+      .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : [])
+      .children(pr ? [h_flex().gap(6).items_center().text_size(11)
+        .child(div().flex_none().font_family(MONO).text_color(t.dim).child(`${forgeFor(this.repo).mark}${pr.pr.number}`))
+        .child(div().flex_1().min_w(0).truncate().text_color(t[pr.state.color]).child(pr.state.text))] : []);
+    if (!next) return box;
+    return box.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(press(next.go))
+      // As wide as the card and no wider, however narrow that is.
+      .child(textButton(t, `board-go-${id}`, next.label, press(next.go), { disabled: next.starts && Boolean(this.busy) }).justify_center().max_w_full());
+  }
+}

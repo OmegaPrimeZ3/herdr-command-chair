@@ -239,3 +239,92 @@ test("the command an agent reads a GitHub issue with prints the issue itself, no
   const { github: tracker } = await import("../mods/command-chair/trackers/github.js");
   assert.equal(tracker.command({ project: "o/r" }, 7), "gh issue view 7 --repo o/r --json title,body,comments");
 });
+
+const threads = (...nodes) => JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { nodes } } } } });
+const said = (databaseId, login, body) => ({ databaseId, author: login && { login }, body, url: `https://github.com/o/r/pull/5#discussion_r${databaseId}` });
+const failedOn = (...checks) => ({ number: 5, statusCheckRollup: [{ name: "ok", conclusion: "SUCCESS" }, ...checks] });
+
+test("github: feedback is the unresolved threads, and the failed checks with the jobs their pages name", async (t) => {
+  const dir = programs(t, { gh: 'printf "%s " "$@" >> "$DIR/calls"; cat "$DIR/api"' });
+  writeFileSync(join(dir, "api"), threads(
+    { isResolved: false, path: "src/a.js", line: 4, comments: { nodes: [said(11, "rev", "Why?"), said(12, null, "Because.")] } },
+    { isResolved: true, path: "src/b.js", line: 1, comments: { nodes: [said(13, "rev", "Done")] } },
+    { isResolved: false, path: "src/c.js", line: null, originalLine: 9, comments: { nodes: [said(14, "rev", "Old")] } }));
+  const { comments, checks } = await github.feedback(onGithub, failedOn(
+    { name: "build", conclusion: "FAILURE", url: "https://github.com/o/r/actions/runs/7/job/8" },
+    { name: "outside", state: "ERROR", url: "https://ci.example/2" }));
+  assert.deepEqual(comments.map((c) => [c.id, c.author, c.path, c.line, c.resolved]), [["11", "rev", "src/a.js", 4, false], ["14", "rev", "src/c.js", 9, false]]);
+  assert.equal(comments[0].text, "Why?\n\nReply by ghost:\nBecause.");
+  assert.match(comments[0].read, /^gh api repos\/o\/r\/pulls\/5\/comments --paginate --jq .*\.id == 11 or \.in_reply_to_id == 11/);
+  assert.deepEqual(checks.map((c) => [c.id, c.name, c.read]), [
+    ["8", "build", "gh run view --job 8 --repo o/r --log-failed"], [null, "outside", null]]);
+  assert.match(readFileSync(join(dir, "calls"), "utf8"), /api graphql -f owner=o -f name=r -F number=5/);
+});
+
+test("github: a check's log is the end of the failed steps, however long it is", async (t) => {
+  programs(t, { gh: '[ "$*" = "run view --job 8 --repo o/r --log-failed" ] || exit 2; i=0; while [ $i -lt 450 ]; do i=$((i+1)); printf "\\033[31mline %s\\033[0m\\n" $i; done' });
+  const log = (await github.checkLog(onGithub, { id: "8" })).split("\n");
+  assert.deepEqual([log.length, log[0], log.at(-1)], [200, "line 251", "line 450"]);
+  programs(t, { gh: 'echo "run 7 is still in progress" >&2; exit 1' });
+  await assert.rejects(github.checkLog(onGithub, { id: "8" }), /still in progress/);
+});
+
+const note = (id, username, body, more) => ({ id, body, system: false, resolvable: true, resolved: false, author: { username }, ...more });
+
+test("gitlab: feedback is the unresolved discussions and the failed jobs, and a log is the end of a job's trace", async (t) => {
+  keychain(t, { "gitlab:gitlab.com": "tok" });
+  const calls = serve(t, {
+    [`GET ${AT}/merge_requests/9/discussions`]: [200, [
+      { id: "abc", notes: [note(1, "rev", "Why?", { position: { new_path: "a.js", new_line: 3 } }), note(2, "me", "So.", {})] },
+      { id: "def", notes: [note(3, "rev", "Done", { resolved: true })] },
+      { id: "eee", notes: [note(4, "bot", "added 1 commit", { system: true, resolvable: false })] },
+      { id: "fff", notes: [note(5, "rev", "Gone", { position: { new_path: "b.js", old_path: "b.js", old_line: 7 } })] }]],
+    [`GET ${AT}/jobs/21/trace`]: [200, "kept as text"],
+  });
+  const pr = { number: 9, url: "https://gitlab.com/g/s/r/-/merge_requests/9", statusCheckRollup: [
+    { name: "test", conclusion: "FAILURE", url: "https://gitlab.com/g/s/r/-/jobs/21" }, { name: "Pipeline", conclusion: "FAILURE", url: "https://gitlab.com/g/s/r/-/pipelines/3" }] };
+  const { comments, checks } = await gitlab.feedback(onGitlab, pr);
+  assert.deepEqual(comments.map((c) => [c.id, c.author, c.path, c.line, c.url]), [
+    ["abc", "rev", "a.js", 3, `${pr.url}#note_1`], ["fff", "rev", "b.js", 7, `${pr.url}#note_5`]]);
+  assert.equal(comments[0].text, "Why?\n\nReply by me:\nSo.");
+  assert.equal(comments[0].read, 'glab api --hostname gitlab.com "projects/g%2Fs%2Fr/merge_requests/9/discussions/abc"');
+  assert.deepEqual(checks.map((c) => [c.id, c.read]), [["21", "glab ci trace 21 -R https://gitlab.com/g/s/r"], [null, null]]);
+  assert.equal(await gitlab.checkLog(onGitlab, checks[0]), JSON.stringify("kept as text"));
+  assert.ok(calls.every((c) => c.origin === "https://gitlab.com" && c.token === "Bearer tok"));
+});
+
+test("gitlab: without a token no discussions are asked for", async (t) => {
+  keychain(t, {});
+  const calls = serve(t, {});
+  assert.deepEqual(await gitlab.feedback(onGitlab, { number: 9, statusCheckRollup: [] }), { comments: [], checks: [], cut: null });
+  assert.equal(calls.length, 0);
+});
+
+test("the simulation has two comments and a failed check with a log", async () => {
+  const repo = { remote: { host: "demo.invalid" } };
+  const demo = forgeFor(repo);
+  const { comments, checks } = await demo.feedback(repo, await demo.branchPr(repo, "feat/checkout"));
+  assert.deepEqual([comments.length, checks.length], [2, 1]);
+  assert.ok((await demo.checkLog(repo, checks[0])).includes("\n"));
+});
+
+test("github: says when threads or replies were left out", async (t) => {
+  const dir = programs(t, { gh: 'cat "$DIR/api"' });
+  const cut = async (moreThreads, moreReplies) => {
+    const thread = { isResolved: false, path: "a", line: 1, comments: { pageInfo: { hasNextPage: moreReplies }, nodes: [said(1, "rev", "x")] } };
+    writeFileSync(join(dir, "api"), JSON.stringify({ data: { repository: { pullRequest: { reviewThreads: { pageInfo: { hasNextPage: moreThreads }, nodes: [thread] } } } } }));
+    return (await github.feedback(onGithub, failedOn())).cut;
+  };
+  assert.equal(await cut(false, false), null);
+  assert.equal(await cut(true, false), "The first 100 threads were looked at. Open the page for the rest.");
+  assert.equal(await cut(false, true), "Only the first 50 comments of a long thread are shown. Open the page for the rest.");
+});
+
+test("gitlab: says when discussions were left out", async (t) => {
+  keychain(t, { "gitlab:gitlab.com": "tok" });
+  const page = Array.from({ length: 100 }, (_, i) => ({ id: `d${i}`, notes: [note(i, "rev", "x", { resolved: true })] }));
+  const calls = serve(t, { [`GET ${AT}/merge_requests/9/discussions`]: [200, page] });
+  const { cut } = await gitlab.feedback(onGitlab, { number: 9, statusCheckRollup: [] });
+  assert.equal(cut, "The first 500 discussions were looked at. Open the page for the rest.");
+  assert.equal(calls.length, 5);
+});

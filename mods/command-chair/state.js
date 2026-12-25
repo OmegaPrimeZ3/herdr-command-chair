@@ -71,6 +71,7 @@ export async function toggleDemo() {
   }
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
+  setShared("command-chair.demo-checks", []);
   setDemoStep(0);
 }
 
@@ -171,6 +172,11 @@ export function openReply(body) {
       ],
     },
   });
+}
+
+/** The list of commands and their keys. */
+export function openKeys() {
+  openOverlay({ mod: "command-chair", kind: "dialog", width: 620, height: 520, props: { role: "keys" } });
 }
 
 export function openLaunch() {

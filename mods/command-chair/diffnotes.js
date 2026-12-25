@@ -92,9 +92,9 @@ function hunkRows(file, hunk) {
 }
 
 /** What tells the diffs of one checkout apart. Only a commit and a stash are the same on every branch. */
-export function diffKey({ file, staged, hash, stash, since, path }, branch) {
+export function diffKey({ file, staged, hash, stash, since, work, path }, branch) {
   if (file) return JSON.stringify(["file", file.path, Boolean(staged), branch]);
-  if (since) return JSON.stringify(["since", since, ...(path ? [path] : []), branch]); // The branch stays last.
+  if (since) return JSON.stringify([work ? "work" : "since", since, ...(path ? [path] : []), branch]); // The branch stays last.
   return JSON.stringify(hash ? ["commit", hash] : ["stash", stash]);
 }
 
@@ -114,9 +114,9 @@ export const keepNote = (all, note) => (has(all, note) ? all.map((n) => (n.id ==
 /** Nothing that could start a line of its own. */
 export const oneLine = (text) => text.replaceAll("\t", "    ").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "");
 
-function wasReading({ file, staged, hash, stash, since }) {
+function wasReading({ file, staged, hash, stash, since, work }) {
   if (file) return staged ? "the staged changes in this checkout" : "the uncommitted changes in this checkout";
-  if (since) return `this branch's commits since ${since.replace(/^refs\/(remotes|heads)\//, "")}`;
+  if (since) return `this branch's ${work ? "changes, committed or not," : "commits"} since ${since.replace(/^refs\/(remotes|heads)\//, "")}`;
   return hash ? `commit ${hash}` : `the stash ${stash}`;
 }
 

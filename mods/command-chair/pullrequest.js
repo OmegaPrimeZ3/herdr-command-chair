@@ -5,6 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { forgeFor } from "./forges/index.js";
 import { fixTask } from "./handofftext.js";
 import { MONO, textButton } from "./kit.js";
+import { PrFeedback } from "./prfeedback.js";
 import { PrMerge } from "./prmerge.js";
 import { checkList, failingChecks, isPast, isUndecided, mergeBlockers, prState, reviewedSince } from "./prmodel.js";
 import { removeWorktree } from "./worktrees.js";
@@ -18,6 +19,7 @@ export class PullRequest {
   constructor(panel) {
     this.panel = panel;
     this.merging = new PrMerge((pr, way, cx) => this.merge(pr, way, cx));
+    this.feedback = new PrFeedback(panel, () => { this.at = 0; });
     this.forget();
   }
 
@@ -30,6 +32,7 @@ export class PullRequest {
     this.landed = null;
     this.open = false;
     this.merging.close();
+    this.feedback.forget();
   }
 
   tick(cx, repo, status) {
@@ -37,6 +40,7 @@ export class PullRequest {
     if (!forge || !status?.branch) return;
     this.checkLanded(cx, repo, status);
     const { branch } = status;
+    if (this.open && this.pr && this.branch === branch) this.feedback.read(cx, repo, this.pr);
     const every = this.pr && isUndecided(this.pr) ? UNDECIDED_MS : READ_MS;
     if (this.branch === branch && Date.now() - this.at < every) return;
     if (this.branch !== branch) this.forget();
@@ -105,7 +109,7 @@ export class PullRequest {
     ];
     return [...trouble, v_flex().flex_none().mx(8).mb(8).rounded(6).bg(t.raised)
       .child(this.header(t, repo))
-      .children(this.open ? [this.checks(t), ...blockers.map((text) =>
+      .children(this.open ? [this.checks(t), ...this.feedback.render(t, repo, status, pr), ...blockers.map((text) =>
         div().px(8).pb(6).text_size(12).whitespace_normal().text_color(t.muted).child(text))] : [])
       .children(actions.length ? [h_flex().flex_wrap().px(4).pb(4).children(actions)] : [])
       .children(asking ? [this.merging.render(t, status, this.panel.busy)] : [])];
@@ -118,6 +122,7 @@ export class PullRequest {
     const toggle = (el) => el.flex_none().py(6).cursor_pointer().hover((s) => s.opacity(0.8)).tooltip(this.open ? "Hide its checks" : "Show its checks")
       .on_click((_e, cx) => {
         this.open = !this.open;
+        if (this.open) this.feedback.read(cx, repo, pr, { again: true });
         cx.notify();
       });
     return h_flex().items_center().text_size(12)
