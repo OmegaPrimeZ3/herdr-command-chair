@@ -1,0 +1,164 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { appendFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { mergeMessage, switchable } from "../mods/mothership/gitmodel.js";
+
+const stub = new URL("./herdr-stub.js", import.meta.url).href;
+register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
+const repoGit = await import("../mods/mothership/repo.js");
+const { abortMerge, finishMerge, merge, previewMerge, readMerge } = await import("../mods/mothership/merge.js");
+
+/** A repository on `main` with a remote, and a second clone standing in for a colleague. */
+function setup(t) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "mothership-")));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const run = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+  const own = (name) => {
+    const cwd = join(dir, name);
+    for (const [key, value] of [["user.name", name], ["user.email", `${name}@example.com`], ["commit.gpgsign", "false"]]) run(cwd, "config", key, value);
+    const git = (...args) => run(cwd, ...args);
+    const save = (file, text, subject) => {
+      writeFileSync(join(cwd, file), text);
+      git("add", ".");
+      git("commit", "-qm", subject);
+    };
+    return { cwd, git, save };
+  };
+  run(dir, "init", "-q", "--bare", "-b", "main", "origin.git");
+  run(dir, "init", "-q", "-b", "main", "me");
+  const me = own("me");
+  me.git("remote", "add", "origin", join(dir, "origin.git"));
+  me.save("a.txt", "one\n", "First");
+  me.git("push", "-qu", "origin", "main");
+  run(dir, "clone", "-q", "origin.git", "mate");
+  return { me, mate: own("mate"), repo: { root: me.cwd, main: me.cwd, on: null } };
+}
+const find = async (repo, name) => (await repoGit.readBranches(repo)).find((b) => b.name === name);
+const written = (preview, into) => {
+  const { title, body } = mergeMessage(preview.branch.name, into, preview.commits);
+  return `${title}\n\n${body}`;
+};
+
+test("a merge lists the commits since the split, then only those since the last merge", async (t) => {
+  const { me, repo } = setup(t);
+  me.git("switch", "-qc", "feat/x");
+  me.save("x.txt", "1", "Add x");
+  me.save("x.txt", "2", "#7 Change x");
+  me.git("switch", "-q", "main");
+  let preview = await previewMerge(repo, await find(repo, "feat/x"));
+  await merge(repo, preview, written(preview, "main"));
+  const [first, second] = preview.commits.map((c) => c.hash);
+  assert.equal(me.git("log", "-1", "--format=%B"), `Merge feat/x into main\n\n- Add x (${first})\n- #7 Change x (${second})`);
+  assert.equal(me.git("log", "-1", "--format=%P").split(" ").length, 2, "a merge commit even if it could fast-forward");
+  assert.equal(preview.commits[0].author, "me");
+
+  me.git("switch", "-q", "feat/x");
+  me.save("x.txt", "3", "Finish x");
+  me.git("switch", "-q", "main");
+  preview = await previewMerge(repo, await find(repo, "feat/x"));
+  assert.deepEqual(preview.commits.map((c) => c.subject), ["Finish x"]);
+  await merge(repo, preview, "");
+  assert.equal(me.git("log", "-1", "--format=%s"), "Merge feat/x");
+  assert.deepEqual((await previewMerge(repo, await find(repo, "feat/x"))).commits, []);
+});
+
+test("a merge refuses when there is work to lose or something moved", async (t) => {
+  const { me, repo } = setup(t);
+  me.git("switch", "-qc", "x");
+  me.save("x.txt", "1", "Add x");
+  me.git("switch", "-q", "main");
+  const preview = await previewMerge(repo, await find(repo, "x"));
+  appendFileSync(join(me.cwd, "a.txt"), "edit\n");
+  await assert.rejects(merge(repo, preview, "m"), /Commit your changes first/);
+  me.git("commit", "-qam", "Edit");
+  await assert.rejects(merge(repo, preview, "m"), /new commits since/);
+  const again = await previewMerge(repo, await find(repo, "x"));
+  me.git("switch", "-qc", "elsewhere");
+  await assert.rejects(merge(repo, again, "m"), /new commits since/);
+});
+
+test("conflicts: can't resolve with markers left, then finish or abort", async (t) => {
+  const { me, repo } = setup(t);
+  me.git("switch", "-qc", "x");
+  me.save("a.txt", "theirs\n", "Theirs");
+  me.git("switch", "-q", "main");
+  me.save("a.txt", "ours\n", "Ours");
+  const before = me.git("rev-parse", "HEAD");
+  const start = async () => {
+    const preview = await previewMerge(repo, await find(repo, "x"));
+    await merge(repo, preview, `${written(preview, "main")}\n# kept`);
+    return readMerge(repo);
+  };
+  assert.equal(await readMerge(repo), null);
+  assert.equal((await start()).message.split("\n")[0], "Merge x into main");
+  await abortMerge(repo);
+  assert.equal(await readMerge(repo), null);
+  assert.equal(me.git("rev-parse", "HEAD"), before);
+  assert.equal(me.git("status", "--porcelain"), "");
+
+  const merging = await start();
+  const { unstaged } = await repoGit.readRepo(repo);
+  assert.deepEqual(unstaged, [{ path: "a.txt", mark: "U" }]);
+  await assert.rejects(repoGit.stage(repo, ["a.txt"], ["a.txt"]), /conflict markers: a\.txt/);
+  await assert.rejects(repoGit.stage(repo, ["."], ["a.txt"]), /conflict markers/);
+  writeFileSync(join(me.cwd, "a.txt"), "both\n");
+  await repoGit.stage(repo, ["a.txt"], ["a.txt"]);
+  await finishMerge(repo, merging);
+  const message = me.git("log", "-1", "--format=%B");
+  assert.match(message, /^Merge x into main\n\n- Theirs \(\w+\)\n# kept$/);
+  assert.equal(await readMerge(repo), null);
+});
+
+test("a merge started in a terminal is finished without Git's conflict notes", async (t) => {
+  const { me, repo } = setup(t);
+  me.git("switch", "-qc", "x");
+  me.save("a.txt", "theirs\n", "Theirs");
+  me.git("switch", "-q", "main");
+  me.save("a.txt", "ours\n", "Ours");
+  assert.throws(() => me.git("merge", "x"));
+  const merging = await readMerge(repo);
+  writeFileSync(join(me.cwd, "a.txt"), "both\n");
+  await repoGit.stage(repo, ["a.txt"], ["a.txt"]);
+  await finishMerge(repo, merging);
+  assert.equal(me.git("log", "-1", "--format=%B"), "Merge branch 'x'");
+});
+
+test("pull fast-forwards; with commits on both sides it says to merge", async (t) => {
+  const { me, mate, repo } = setup(t);
+  mate.save("b.txt", "1", "From mate");
+  mate.git("push", "-q");
+  await repoGit.pull(repo);
+  assert.equal(me.git("log", "-1", "--format=%an %s"), "mate From mate");
+  mate.save("b.txt", "2", "More from mate");
+  mate.git("push", "-q");
+  me.save("c.txt", "1", "Mine");
+  await assert.rejects(repoGit.pull(repo), /Press Pull again to merge/);
+  const { ahead, behind, upstream } = await repoGit.readRepo(repo);
+  assert.deepEqual([ahead, behind, upstream], [1, 1, "origin/main"]);
+  // Merging a remote's branch fetches first, so this later commit is in it.
+  mate.save("b.txt", "3", "Latest from mate");
+  mate.git("push", "-q");
+  const preview = await previewMerge(repo, await find(repo, upstream));
+  assert.deepEqual(preview.commits.map((c) => c.subject), ["More from mate", "Latest from mate"]);
+  await merge(repo, preview, "Merge origin/main into main");
+  await repoGit.push(repo, upstream);
+  assert.equal((await repoGit.readRepo(repo)).ahead, 0);
+});
+
+test("a remote's branch is checked out as a local one that follows it", async (t) => {
+  const { me, mate, repo } = setup(t);
+  mate.git("switch", "-qc", "feat/theirs");
+  mate.save("t.txt", "1", "Theirs");
+  mate.git("push", "-qu", "origin", "feat/theirs");
+  await repoGit.fetchRemote(repo);
+  const list = switchable(await repoGit.readBranches(repo));
+  assert.deepEqual(list.map((b) => b.name).sort(), ["main", "origin/feat/theirs"]);
+  await repoGit.switchBranch(repo, list.find((b) => b.remote));
+  assert.equal(me.git("rev-parse", "--abbrev-ref", "HEAD", "@{upstream}"), "feat/theirs\norigin/feat/theirs");
+  await repoGit.switchBranch(repo, { name: "main", remote: false });
+  assert.deepEqual(switchable(await repoGit.readBranches(repo)).map((b) => b.name).sort(), ["feat/theirs", "main"]);
+});

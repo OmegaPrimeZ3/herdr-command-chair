@@ -197,7 +197,7 @@
           "id": "side",
           "type": "column",
           "size": {
-            "px": 320
+            "px": 312
           },
           "min": 260,
           "max": 620,

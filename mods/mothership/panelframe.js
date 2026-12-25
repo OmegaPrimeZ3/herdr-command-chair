@@ -28,7 +28,8 @@ export class PanelFrame {
   }
 
   watch(cx) {
-    if (win()?.active === false || !panelShows(this.id)) return;
+    if (!panelShows(this.id)) return;
+    if (this.key && win()?.active === false) return; // Someone looking elsewhere can wait, but not for the first look.
     const at = place();
     const key = JSON.stringify(at);
     if (key !== this.key) {

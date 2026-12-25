@@ -47,13 +47,34 @@ export function parseWorktrees(text) {
   });
 }
 
-export const LOG_FORMAT = "%h%x1f%ct%x1f%s";
+export const LOG_FORMAT = "%h%x1f%ct%x1f%an%x1f%s";
 
 export function parseLog(text) {
   return text.split("\n").filter(Boolean).map((line) => {
-    const [hash, seconds, ...subject] = line.split("\x1f");
-    return { hash, at: Number(seconds) * 1000, subject: subject.join("\x1f") };
+    const [hash, seconds, author, ...subject] = line.split("\x1f");
+    return { hash, at: Number(seconds) * 1000, author, subject: subject.join("\x1f") };
   });
+}
+
+export const BRANCH_FORMAT = "%(refname)%09%(symref)";
+
+/** `git for-each-ref` as [{ name, ref, remote }]. A remote's HEAD only points at another one. */
+export function parseBranches(text) {
+  return text.split("\n").filter(Boolean).flatMap((line) => {
+    const [ref, symref] = line.split("\t");
+    if (symref) return [];
+    return [{ ref, name: ref.replace(/^refs\/(heads|remotes)\//, ""), remote: ref.startsWith("refs/remotes/") }];
+  });
+}
+
+/** Branches to switch to: a remote's is left out when there is a local one by its name. */
+export function switchable(branches) {
+  const local = new Set(branches.filter((b) => !b.remote).map((b) => b.name));
+  return branches.filter((b) => !b.remote || !local.has(b.name.slice(b.name.indexOf("/") + 1)));
+}
+
+export function mergeMessage(from, into, commits) {
+  return { title: `Merge ${from} into ${into}`, body: commits.map((c) => `- ${c.subject} (${c.hash})`).join("\n") };
 }
 
 /** { host, path } for a remote on some server, else null. */

@@ -88,6 +88,14 @@ export function textButton(t, id, label, onClick, { primary, quiet, active, disa
   return disabled ? button : button.cursor_pointer().hover((s) => (primary ? s.opacity(0.88) : s.bg(t.hover))).on_click(onClick);
 }
 
+export function checkbox(t, id, label, on, onClick) {
+  return h_flex().id(id).flex_none().px(4).gap(8).items_center().cursor_pointer().text_size(12).text_color(t.muted)
+    .hover((s) => s.text_color(t.foreground)).on_click(onClick)
+    .child(div().flex_none().size(14).flex().items_center().justify_center().rounded(4).border(1).border_color(on ? t.accent : t.input)
+      .children(on ? [div().size(8).rounded(2).bg(t.accent)] : []))
+    .child(label);
+}
+
 export function iconButton(id, name, hint, active, onClick, size = 16) {
   const t = theme();
   return own(div())

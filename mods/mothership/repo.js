@@ -1,12 +1,14 @@
 // Which repository the Git and Issues panels are about, and every git command it runs.
 
 import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
-import { LOG_FORMAT, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
+import { BRANCH_FORMAT, LOG_FORMAT, parseBranches, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
 
 export const NETWORK_MS = 120000;
+// Commits, merges and pushes run the repository's hooks, which may run its tests.
+export const HOOKS_MS = 600000;
 const LOG_COUNT = 100;
 // Reads leave the index alone, so they never get in the way of an agent's git.
-const READ = ["--no-optional-locks"];
+export const READ = ["--no-optional-locks"];
 
 export async function must(command, args, options) {
   const r = await exec(command, args, options);
@@ -66,21 +68,39 @@ export async function readRepo(repo) {
   return { ...status, log };
 }
 
+/** Every branch, the latest commit first. */
 export async function readBranches(repo) {
-  const out = await git(repo, ["for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "refs/heads"]);
-  return out.split("\n").filter(Boolean);
+  return parseBranches(await git(repo, [...READ, "for-each-ref", "--sort=-committerdate", `--format=${BRANCH_FORMAT}`, "refs/heads", "refs/remotes"]));
 }
 
-export const stage = (repo, paths) => git(repo, ["add", "-A", "--", ...paths]);
+/** Stages `paths`. Any of `conflicts` among them must be free of conflict markers. */
+export async function stage(repo, paths, conflicts = []) {
+  if (conflicts.length) {
+    const left = await exec("grep", ["-lE", "^(<<<<<<<|>>>>>>>)( |$)", "--", ...conflicts], { cwd: repo.root, on: repo.on });
+    if (left.stdout.trim()) throw new Error(`Still has conflict markers: ${left.stdout.trim().split("\n").join(", ")}`);
+  }
+  return git(repo, ["add", "-A", "--", ...paths]);
+}
+
 export const unstage = (repo, paths) => git(repo, ["reset", "-q", "--", ...paths]);
-export const commit = (repo, message) => git(repo, ["commit", "-m", message]);
-export const switchBranch = (repo, name) => git(repo, ["switch", name]);
+export const commit = (repo, message) => git(repo, ["commit", "-m", message], HOOKS_MS);
+/** A remote's branch gets a local one that follows it. */
+export const switchBranch = (repo, { name, remote }) => git(repo, ["switch", ...(remote ? ["--track"] : []), name]);
 export const createBranch = (repo, name) => git(repo, ["switch", "-c", name]);
 export const fetchRemote = (repo) => git(repo, ["fetch", "--prune"], NETWORK_MS);
-/** Only ever fast-forwards: a merge is for the person or an agent to do. */
-export const pull = (repo) => git(repo, ["pull", "--ff-only"], NETWORK_MS);
+
+/** Only ever fast-forwards. When both sides have commits, the person merges with a message. */
+export async function pull(repo) {
+  try {
+    await git(repo, ["pull", "--ff-only"], NETWORK_MS);
+  } catch (e) {
+    if (/diverg|not possible to fast-forward/i.test(e.message)) throw new Error("You and the remote both have new commits. Press Pull again to merge them.");
+    throw e;
+  }
+}
+
 export const push = (repo, upstream) =>
-  git(repo, upstream ? ["push"] : ["push", "-u", "origin", "HEAD"], NETWORK_MS);
+  git(repo, upstream ? ["push"] : ["push", "-u", "origin", "HEAD"], HOOKS_MS);
 
 /** The diff of a file or a commit, as text. */
 export async function readDiff(repo, { file, staged, hash }) {

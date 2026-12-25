@@ -18,8 +18,8 @@ The map expanded, with `mothership.expand`:
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **Answer from the map.** Click a red body, or the alert in the title bar, and that agent's
   live terminal opens over whatever you're doing. It closes once the agent has its answer.
-- **Git beside the terminals.** Stage, commit, switch or create a branch, fetch, pull and
-  push, read any diff, and see the branch's pull request with its checks.
+- **Git beside the terminals.** Stage, commit, switch or create a branch, fetch, pull,
+  push and merge, read any diff, and see the branch's pull request with its checks.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **Click any other body** to go to its terminal. A helper without a pane opens as a peek.
@@ -70,12 +70,28 @@ them to resize, or hide either one. Both follow the focused terminal's repositor
 terminal isn't in one, they list the repositories under its folder; the one you pick applies
 to both and is kept for the space. Click its name to pick another.
 
-- Git has two tabs: **Changes**, to stage and commit, and **History**, the last 100 commits.
-  Click a file or a commit to read its diff.
-- Pull only fast-forwards, and nothing force-pushes or discards changes.
+- Git has two tabs: **Changes**, to stage and commit, and **History**, the last 100 commits
+  and who wrote them. Click a file or a commit to read its diff.
+- Click the branch to switch, find one or create one. Picking a remote's branch makes a local
+  one that follows it.
+- Pull only fast-forwards. When you and the remote both have new commits, it opens a merge.
+- Nothing force-pushes, and only aborting a merge discards anything. It asks first.
 - "Open a pull request" opens GitHub's form; you send it from there.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/mothership/issues`.
+
+### Merging
+
+**Merge…** merges the branch you pick into the one you're on. A remote's branch is fetched first.
+
+- **Write the message for me** fills in "Merge `feat/x` into `main`" and a list of the commits
+  coming in: those since the branch was split off or last merged. You can edit it before
+  merging. The setting is remembered for every repository.
+- With a message there is always a merge commit. Without one, Git just moves the branch
+  forward when it can.
+- It won't start with uncommitted changes, since aborting could lose them.
+- On a conflict, fix the files in a terminal, press **+** on each, then **Finish merge**. A
+  file that still has conflict markers can't be marked resolved. **Abort** goes back to before.
 
 ### One worktree per issue
 
@@ -129,7 +145,7 @@ and in Shortcut the first done state.
 ## Working on it
 
 ```sh
-npm test       # the fleet and map logic, in Node
+npm test       # the logic, in Node, with real Git repositories
 npm run art    # redraws mods/mothership/art from tools/build-art.mjs
 ```
 
@@ -146,11 +162,13 @@ npm run art    # redraws mods/mothership/art from tools/build-art.mjs
 | `trackersetup.js` | The tracker settings |
 | `handoff.js`, `handofftext.js` | Giving an issue to an agent |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
+| `merge.js`, `mergeform.js` | Merging, and its form |
+| `branchpicker.js` | The list of branches to switch to or merge |
 | `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
 | `kit.js` | Shared drawing pieces |
 | `demo.js` | The simulation's script |
 
-The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `security` and `bash`. It reaches the
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `security` and `bash`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose.

@@ -1,13 +1,16 @@
-// The Git panel: branch and pull request, over a tab of changes to stage and
+// The Git panel: branch, remote, merging and pull request, over a tab of changes to stage and
 // commit and a tab of history.
 
 import { div, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { openOverlay, theme } from "herdr";
 import { elapsed } from "./fleet.js";
-import { prState } from "./gitmodel.js";
+import { BranchPicker } from "./branchpicker.js";
+import { prState, switchable } from "./gitmodel.js";
 import { branchPr, newPrUrl } from "./github.js";
 import { MONO, art, emptyNote, field, heading, iconButton, notice, textButton } from "./kit.js";
+import { abortMerge, finishMerge, merge, readMerge } from "./merge.js";
+import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
 import * as git from "./repo.js";
 
@@ -16,6 +19,7 @@ const PR_MS = 60000;
 const MAX_ROWS = 200;
 const TRUNKS = ["main", "master"];
 const onGitHub = (repo) => repo.remote?.host === "github.com";
+const conflictsIn = (status) => status.unstaged.filter((f) => f.mark === "U");
 const MARK_COLOR = { A: "done", D: "blocked", U: "blocked" };
 
 export class GitPanel extends RepoPanel {
@@ -23,8 +27,21 @@ export class GitPanel extends RepoPanel {
     this.message = InputState.new({ placeholder: "Commit message" });
     this.message.on("change", (_e, cx) => cx.notify());
     this.message.on("submit", (_e, cx) => this.commit(cx));
-    this.branchName = InputState.new({ placeholder: "New branch name" });
-    this.branchName.on("submit", (_e, cx) => this.create(cx));
+    const close = () => this.close();
+    this.picker = new BranchPicker("branch", {
+      onPick: (branch, cx) => this.act(cx, "Switching", (repo) => git.switchBranch(repo, branch), close),
+      onCreate: (name, cx) => this.act(cx, "Creating branch", (repo) => git.createBranch(repo, name), close),
+    });
+    this.mergeForm = new MergeForm({
+      onMerge: (preview, message, cx) => this.act(cx, "Merging", (repo) => merge(repo, preview, message), () => {
+        this.close();
+        this.tab = "changes"; // Where any conflicts are.
+      }),
+      onCancel: (cx) => {
+        this.close();
+        cx.notify();
+      },
+    });
     this.drafts = new Map();
     this.tab = "changes";
     super.init(cx);
@@ -34,14 +51,15 @@ export class GitPanel extends RepoPanel {
     if (this.repo) this.drafts.set(this.repo.root, this.message.value());
     super.show(repo);
     this.status = null;
-    this.branches = null; // The branch list, while it's open.
+    this.merging = null;
+    this.close();
     this.pr = undefined;
     this.prFor = null;
     this.message.set_value(this.drafts.get(repo?.root) ?? "");
   }
 
   tick(cx) {
-    this.refresh(cx, READ_MS, async (repo) => ({ status: await git.readRepo(repo) }));
+    this.refresh(cx, READ_MS, async (repo) => ({ status: await git.readRepo(repo), merging: await readMerge(repo) }));
     this.refreshPr(cx);
   }
 
@@ -61,35 +79,53 @@ export class GitPanel extends RepoPanel {
     });
   }
 
-  commit(cx) {
+  commit(cx, after) {
     const text = this.message.value().trim();
-    if (!text || !this.status?.staged.length) return;
-    this.act(cx, "Committing", (repo) => git.commit(repo, text), () => this.message.set_value(""));
+    if (!text || !this.status?.staged.length || this.merging) return;
+    this.act(cx, "Committing", (repo) => git.commit(repo, text), (cx) => {
+      this.message.set_value("");
+      after?.(cx);
+    });
   }
 
-  create(cx) {
-    const name = this.branchName.value().trim();
-    if (name) this.act(cx, "Creating branch", (repo) => git.createBranch(repo, name), () => this.closeBranches());
+  push(cx) {
+    const { upstream } = this.status;
+    this.act(cx, "Pushing", (repo) => git.push(repo, upstream));
   }
 
-  closeBranches() {
-    this.branches = null;
-    this.branchName.set_value("");
+  /** Commits on both sides can't be pulled, only merged. */
+  pull(cx) {
+    const { ahead, behind, upstream } = this.status;
+    if (ahead && behind) this.open(cx, "merge", upstream);
+    else this.act(cx, "Pulling", git.pull);
   }
 
-  toggleBranches(cx) {
-    if (this.branches) {
-      this.closeBranches();
+  /** Opens "branches" or "merge", or closes it. `from` is a branch to merge right away. */
+  open(cx, what, from) {
+    if (this.opened === what && !from) {
+      this.close();
       cx.notify();
       return;
     }
-    const repo = this.repo;
+    const { repo, status } = this;
     cx.spawn(async (cx) => {
       const branches = await git.readBranches(repo).catch(() => []);
       if (repo !== this.repo) return;
-      this.branches = branches;
+      this.opened = what;
+      this.abandoning = false;
+      if (what === "branches") this.picker.show(switchable(branches), status.branch);
+      if (what === "merge") {
+        this.mergeForm.show(repo, branches, status.branch);
+        const branch = branches.find((b) => b.name === from);
+        if (branch) this.mergeForm.choose(branch, cx);
+      }
       cx.notify();
     });
+  }
+
+  close() {
+    this.opened = null;
+    this.abandoning = false;
   }
 
   diff(title, what) {
@@ -106,11 +142,16 @@ export class GitPanel extends RepoPanel {
     const problem = this.error ?? this.readError;
     return v_flex().flex_1().min_h(0)
       .child(this.branchRow(t, s))
-      .children(this.branches ? [this.branchList(t, s)] : [])
+      .children(this.opened === "branches" ? [this.picker.render(t)] : [])
+      .children(this.merging ? [] : [this.remoteRow(t, s)])
       .children(this.prRow(t, s))
       .children(problem ? [notice(t, problem, "blocked")] : [])
-      .child(this.tabs(t, s))
-      .children(this.tab === "history" ? [this.history(t, s.log)] : [this.commitBox(t, s), this.changes(t, s)]);
+      .children(this.opened === "merge" && !this.merging ? [this.mergeForm.render(t, this.busy)] : this.tabbed(t, s));
+  }
+
+  tabbed(t, s) {
+    if (this.tab === "history") return [this.tabs(t, s), this.history(t, s.log)];
+    return [this.tabs(t, s), this.merging ? this.mergeBox(t, s) : this.commitBox(t, s), this.changes(t, s)];
   }
 
   tabs(t, s) {
@@ -126,37 +167,36 @@ export class GitPanel extends RepoPanel {
   }
 
   changes(t, s) {
+    const conflicts = conflictsIn(s);
+    const resolve = (repo, paths) => git.stage(repo, paths, paths);
+    const stageAll = (repo) => git.stage(repo, ["."], conflicts.map((f) => f.path));
     return v_flex().id("git-changes").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
       .children(this.files(t, "Staged", s.staged, true))
-      .children(this.files(t, "Not staged", s.unstaged, false))
+      .children(conflicts.length ? [heading(t, `Conflicts ${conflicts.length}`), ...this.rows(t, conflicts, false, resolve, "Mark as resolved")] : [])
+      .children(this.files(t, "Not staged", s.unstaged.filter((f) => !conflicts.includes(f)), false, stageAll))
       .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")]);
   }
 
   branchRow(t, s) {
-    const sync = this.busy ? [div().text_size(11).text_color(t.working).child(`${this.busy}…`)] : [
-      ...(s.behind ? [textButton(t, "git-pull", `Pull ${s.behind}`, (_e, cx) => this.act(cx, "Pulling", git.pull))] : []),
-      ...(s.branch && s.hasHead && (s.ahead || !s.upstream)
-        ? [textButton(t, "git-push", s.upstream ? `Push ${s.ahead}` : "Publish", (_e, cx) => this.act(cx, "Pushing", (repo) => git.push(repo, s.upstream)))]
-        : []),
-      iconButton("git-fetch", art("refresh"), "Fetch from the remote", false, (_e, cx) => this.act(cx, "Fetching", git.fetchRemote)),
-    ];
     return h_flex().flex_none().px(8).py(8).gap(6).items_center()
       .child(
         h_flex().id("git-branch").flex_1().min_w(0).h(28).px(8).gap(6).items_center().rounded(6).border(1).border_color(t.border)
-          .cursor_pointer().hover((el) => el.bg(t.hover)).on_click((_e, cx) => this.toggleBranches(cx)).tooltip("Switch or create a branch")
+          .cursor_pointer().hover((el) => el.bg(t.hover)).on_click((_e, cx) => this.open(cx, "branches")).tooltip("Switch or create a branch")
           .child(svg(art("branch")).size(13).flex_none().text_color(t.accent))
           .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(s.branch ?? "No branch (detached)")),
       )
-      .children(sync);
+      .child(this.busy
+        ? div().text_size(11).text_color(t.working).child(`${this.busy}…`)
+        : iconButton("git-fetch", art("refresh"), "Fetch from the remote", false, (_e, cx) => this.act(cx, "Fetching", git.fetchRemote)));
   }
 
-  branchList(t, s) {
-    return v_flex().flex_none().mx(8).mb(8).p(6).gap(6).rounded(6).bg(t.popover).border(1).border_color(t.border)
-      .child(field(t, "git-new-branch", Input.new(this.branchName)))
-      .child(v_flex().id("git-branches").max_h(180).overflow_y_scrollbar()
-        .children(this.branches.map((name) => textButton(t, `branch-${name}`, name, (_e, cx) =>
-          this.act(cx, "Switching", (repo) => git.switchBranch(repo, name), () => this.closeBranches()),
-        { quiet: true, active: name === s.branch }))));
+  remoteRow(t, s) {
+    const canPush = s.branch && s.hasHead && (s.ahead || !s.upstream);
+    const count = (label, n) => (n ? `${label} ${n}` : label);
+    return h_flex().flex_none().px(8).pb(8).gap(6)
+      .child(textButton(t, "git-pull", count("Pull", s.behind), (_e, cx) => this.pull(cx), { disabled: !s.upstream }))
+      .child(textButton(t, "git-push", s.upstream ? count("Push", s.ahead) : "Publish", (_e, cx) => this.push(cx), { disabled: !canPush }))
+      .child(textButton(t, "git-merge", "Merge…", (_e, cx) => this.open(cx, "merge"), { active: this.opened === "merge", disabled: !s.branch || !s.hasHead }));
   }
 
   prRow(t, s) {
@@ -176,19 +216,42 @@ export class GitPanel extends RepoPanel {
   }
 
   commitBox(t, s) {
-    const ready = s.staged.length > 0 && this.message.value().trim() !== "";
-    return h_flex().flex_none().px(8).pb(8).gap(6).items_center()
-      .child(field(t, "git-message", Input.new(this.message)))
-      .child(textButton(t, "git-commit", s.staged.length ? `Commit ${s.staged.length}` : "Commit", (_e, cx) => this.commit(cx), { primary: true, disabled: !ready }));
+    const disabled = !s.staged.length || !this.message.value().trim();
+    return v_flex().flex_none().px(8).pb(8).gap(6)
+      .child(h_flex().child(field(t, "git-message", Input.new(this.message))))
+      .child(h_flex().gap(6).justify_end()
+        .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, (cx) => this.push(cx)), { disabled })] : [])
+        .child(textButton(t, "git-commit", s.staged.length ? `Commit ${s.staged.length}` : "Commit", (_e, cx) => this.commit(cx), { primary: true, disabled })));
   }
 
-  files(t, title, files, staged) {
+  /** In place of the commit box while a merge waits on conflicts. */
+  mergeBox(t, s) {
+    const left = conflictsIn(s).length;
+    const text = left ? "Fix the files under Conflicts, then press + on each to mark it resolved." : "No conflicts left.";
+    return v_flex().flex_none().mx(8).mb(8).p(8).gap(6).rounded(6).bg(t.raised).text_size(12)
+      .child(div().truncate().font_semibold().text_color(t.foreground).child(this.merging.message.split("\n")[0]))
+      .child(div().text_color(t.muted).child(text))
+      .child(h_flex().gap(6).justify_end()
+        .child(textButton(t, "git-merge-abort", this.abandoning ? "Lose the fixes and abort?" : "Abort", (_e, cx) => {
+          if (this.abandoning) this.act(cx, "Aborting", abortMerge, () => this.close());
+          this.abandoning = !this.abandoning;
+          cx.notify();
+        }))
+        .child(textButton(t, "git-merge-finish", "Finish merge", (_e, cx) => {
+          const { merging } = this;
+          this.act(cx, "Merging", (repo) => finishMerge(repo, merging), () => this.close());
+        }, { primary: true, disabled: left > 0 })));
+  }
+
+  files(t, title, files, staged, moveAll = (repo) => git.unstage(repo, ["."])) {
     if (!files.length) return [];
-    const move = staged ? git.unstage : git.stage;
     const verb = staged ? "Unstage" : "Stage";
-    const all = textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => this.act(cx, verb, (repo) => move(repo, ["."])), { quiet: true });
+    const all = textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => this.act(cx, verb, moveAll), { quiet: true });
+    return [heading(t, `${title} ${files.length}`, all), ...this.rows(t, files, staged, staged ? git.unstage : git.stage, verb)];
+  }
+
+  rows(t, files, staged, move, verb) {
     return [
-      heading(t, `${title} ${files.length}`, all),
       ...files.slice(0, MAX_ROWS).map((file) => this.file(t, file, staged, move, verb)),
       ...(files.length > MAX_ROWS ? [emptyNote(`${files.length - MAX_ROWS} more not shown.`)] : []),
     ];
@@ -210,10 +273,12 @@ export class GitPanel extends RepoPanel {
   history(t, log) {
     if (!log.length) return emptyNote("No commits yet.");
     return v_flex().id("git-history").flex_1().min_h(0).overflow_y_scrollbar().pb(8).children(log.map((c) =>
-      h_flex().id(`git-commit-${c.hash}`).flex_none().h(26).px(12).gap(8).items_center().cursor_pointer()
+      v_flex().id(`git-commit-${c.hash}`).flex_none().px(12).py(5).gap(2).cursor_pointer()
         .hover((el) => el.bg(t.hover)).on_click(() => this.diff(`${c.hash} ${c.subject}`, { hash: c.hash }))
-        .child(div().flex_none().text_size(11).font_family(MONO).text_color(t.accent).child(c.hash))
-        .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(c.subject))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(elapsed(c.at, Date.now())))));
+        .child(div().truncate().text_size(12).text_color(t.foreground).child(c.subject))
+        .child(h_flex().gap(8).text_size(11).text_color(t.dim)
+          .child(div().flex_none().font_family(MONO).text_color(t.accent).child(c.hash))
+          .child(div().flex_1().min_w(0).truncate().child(c.author))
+          .child(div().flex_none().child(elapsed(c.at, Date.now()))))));
   }
 }
