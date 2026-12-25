@@ -9,7 +9,7 @@ import { BranchPicker } from "./branchpicker.js";
 import { avatarFor, readAvatars } from "./avatars.js";
 import { createPr } from "./github.js";
 import { switchable } from "./gitmodel.js";
-import { MONO, art, countButton, emptyNote, field, heading, iconButton, notice, textButton } from "./kit.js";
+import { MONO, art, countButton, counted, emptyNote, field, heading, iconButton, notice, textButton } from "./kit.js";
 import { agentOn, assign } from "./handoff.js";
 import { conflictTask } from "./handofftext.js";
 import { abortMerge, finishMerge, merge, readMerge } from "./merge.js";
@@ -196,9 +196,9 @@ export class GitPanel extends RepoPanel {
       cx.notify();
     }, { quiet: true, active: shown === id });
     return h_flex().flex_none().px(8).pb(8).gap(6)
-      .child(tab("changes", count ? `Changes ${count}` : "Changes"))
+      .child(tab("changes", counted(t, "Changes", count)))
       .child(tab("history", "History"))
-      .children(this.stashes.length ? [tab("stashes", `Stashes ${this.stashes.length}`)] : []);
+      .children(this.stashes.length ? [tab("stashes", counted(t, "Stashes", this.stashes.length))] : []);
   }
 
   changes(t, s) {
@@ -207,7 +207,7 @@ export class GitPanel extends RepoPanel {
     const stageAll = (repo) => git.stage(repo, ["."], conflicts.map((f) => f.path));
     return v_flex().id("git-changes").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
       .children(this.files(t, "Staged", s.staged, true))
-      .children(conflicts.length ? [heading(t, `Conflicts ${conflicts.length}`, this.askButton(t, "git-ask-conflicts", s, "Conflicts", () => conflictTask(this.merging?.message.split("\n")[0] ?? null, conflicts.map((f) => f.path)))), ...this.rows(t, conflicts, false, resolve, "Mark as resolved")] : [])
+      .children(conflicts.length ? [heading(t, counted(t, "Conflicts", conflicts.length), this.askButton(t, "git-ask-conflicts", s, "Conflicts", () => conflictTask(this.merging?.message.split("\n")[0] ?? null, conflicts.map((f) => f.path)))), ...this.rows(t, conflicts, false, resolve, "Mark as resolved")] : [])
       .children(this.files(t, "Not staged", s.unstaged.filter((f) => !conflicts.includes(f)), false, stageAll))
       .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")]);
   }
@@ -291,7 +291,7 @@ export class GitPanel extends RepoPanel {
       .child(h_flex().child(field(t, "git-message", Input.new(this.message))))
       .children(s.staged.length ? [h_flex().gap(6).justify_end()
         .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, (cx) => this.push(cx)), { disabled })] : [])
-        .child(textButton(t, "git-commit", `Commit ${s.staged.length}`, (_e, cx) => this.commit(cx), { primary: true, disabled }))] : []);
+        .child(textButton(t, "git-commit", s.staged.length === 1 ? "Commit 1 file" : `Commit ${s.staged.length} files`, (_e, cx) => this.commit(cx), { primary: true, disabled }))] : []);
   }
 
   /** In place of the commit box while a merge waits on conflicts. */
@@ -317,7 +317,7 @@ export class GitPanel extends RepoPanel {
     if (!files.length) return [];
     const verb = staged ? "Unstage" : "Stage";
     const all = textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => this.act(cx, verb, moveAll), { quiet: true });
-    return [heading(t, `${title} ${files.length}`, all), ...this.rows(t, files, staged, staged ? git.unstage : git.stage, verb)];
+    return [heading(t, counted(t, title, files.length), all), ...this.rows(t, files, staged, staged ? git.unstage : git.stage, verb)];
   }
 
   rows(t, files, staged, move, verb) {

@@ -65,6 +65,14 @@ export function notice(t, text, color = "muted") {
   return div().flex_none().mx(8).my(6).px(8).py(6).max_h(120).overflow_hidden().rounded(6).bg(t.raised).text_size(12).text_color(t[color]).child(text);
 }
 
+/** A label with how many there are in a badge, so the number doesn't read as part of the name. */
+export function counted(t, label, count) {
+  if (!count) return label;
+  return h_flex().gap(6).items_center().child(label)
+    .child(div().flex_none().min_w(18).h(16).px(5).flex().items_center().justify_center().rounded_full().bg(t.input)
+      .text_size(10).font_semibold().text_color(t.foreground).child(String(count)));
+}
+
 export function heading(t, text, ...aside) {
   return h_flex().flex_none().h(30).pl(12).pr(6).items_center().justify_between()
     .child(div().text_size(12).font_semibold().text_color(t.muted).child(text))
