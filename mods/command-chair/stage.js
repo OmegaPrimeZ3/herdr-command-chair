@@ -1,4 +1,4 @@
-// The place above the terminals, which shows the map, the board or the timeline.
+// The place above the terminals, which shows the map, the board, the timeline or the wall.
 // The layout's stack is the record of which, and Herdr keeps it over restarts.
 
 import { layout, run } from "herdr";
@@ -9,7 +9,7 @@ const WAKE_MS = 200;
 export const shownView = () => findNode(layout(), "stage")?.active ?? "map";
 export const boardShown = () => shownView() === "board";
 export const showView = (child) => run("layout.select", { stack: "stage", child });
-/** Shows the board or the timeline, or the map again. */
+/** Shows the board, the timeline or the wall, or the map again. */
 export const toggleView = (view) => showView(shownView() === view ? "map" : view);
 
 /**
