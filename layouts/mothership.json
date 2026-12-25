@@ -91,7 +91,7 @@
               "size": {
                 "px": 220
               },
-              "min": 120,
+              "min": 36,
               "background": "surface",
               "border": {
                 "width": 1,
@@ -111,7 +111,7 @@
               "size": {
                 "px": 204
               },
-              "min": 120,
+              "min": 36,
               "background": "surface",
               "border": {
                 "width": 1,
@@ -138,7 +138,7 @@
               "size": {
                 "px": 320
               },
-              "min": 180,
+              "min": 140,
               "corners": {
                 "radii": [
                   11,
@@ -206,7 +206,7 @@
             {
               "id": "git",
               "type": "block",
-              "min": 160,
+              "min": 36,
               "background": "surface",
               "border": {
                 "width": 1,
@@ -223,7 +223,7 @@
             {
               "id": "issues",
               "type": "block",
-              "min": 160,
+              "min": 36,
               "background": "surface",
               "border": {
                 "width": 1,

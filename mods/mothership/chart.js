@@ -26,6 +26,35 @@ function inset(box, by) {
   return { x: box.x + by, y: box.y + by, w: Math.max(0, box.w - by * 2), h: Math.max(0, box.h - by * 2) };
 }
 
+/** Heights the map can take, and the room an agent needs for its label, and its helpers. */
+const HEIGHTS = [160, 240, 320, 400];
+const ALONE = { w: 120, h: 110 };
+const LEADING = { w: 200, h: 190 };
+
+/** The least of HEIGHTS that shows every agent clearly. */
+export function fitHeight(spaces, fleet, width) {
+  const roomy = (height) => sectorsOf(spaces, width, height).every(({ space, box }) => {
+    const leads = leadsIn(fleet, space);
+    return slotsIn(box, leads.length).every((slot, i) => {
+      const need = helpersOf(fleet, leads[i]).length ? LEADING : ALONE;
+      return slot.w >= need.w && slot.h >= need.h;
+    });
+  });
+  return HEIGHTS.find(roomy) ?? HEIGHTS.at(-1);
+}
+
+const leadsIn = (fleet, space) => fleet.filter((b) => b.space === space.id && b.depth === 0);
+const helpersOf = (fleet, lead) => fleet.filter((b) => b.root === lead.id && b.depth > 0);
+
+function sectorsOf(spaces, width, height) {
+  const cells = grid(spaces.length, { x: 0, y: 0, w: width, h: height }, 1.7);
+  return spaces.map((space, i) => ({ space, box: inset(cells[i], MARGIN / 2) }));
+}
+
+function slotsIn(box, count) {
+  return grid(count, { x: box.x, y: box.y + HEADER, w: box.w, h: Math.max(0, box.h - HEADER) }, 1.3);
+}
+
 /** Helpers sit on the arc over their lead, leaving the space below for its label. */
 function orbit(center, rx, ry, count) {
   const from = 165;
@@ -45,17 +74,15 @@ function orbit(center, rx, ry, count) {
  */
 export function chart(spaces, fleet, width, height) {
   const places = new Map();
-  const cells = grid(spaces.length, { x: 0, y: 0, w: width, h: height }, 1.7);
-  const sectors = spaces.map((space, i) => ({ space, box: inset(cells[i], MARGIN / 2) }));
+  const sectors = sectorsOf(spaces, width, height);
 
   for (const { space, box } of sectors) {
-    const leads = fleet.filter((b) => b.space === space.id && b.depth === 0);
-    const field = { x: box.x, y: box.y + HEADER, w: box.w, h: Math.max(0, box.h - HEADER) };
-    const slots = grid(leads.length, field, 1.3);
+    const leads = leadsIn(fleet, space);
+    const slots = slotsIn(box, leads.length);
     leads.forEach((lead, i) => {
       const slot = slots[i];
       const scale = Math.min(1.5, Math.max(0.5, Math.min(slot.w / 260, slot.h / 230)));
-      const helpers = fleet.filter((b) => b.root === lead.id && b.depth > 0);
+      const helpers = helpersOf(fleet, lead);
       const center = { x: slot.x + slot.w / 2, y: slot.y + slot.h * (helpers.length ? 0.6 : 0.45) };
       places.set(lead.id, { ...center, r: 26 * scale });
       const rx = Math.min(slot.w * 0.38, slot.h * 0.95);

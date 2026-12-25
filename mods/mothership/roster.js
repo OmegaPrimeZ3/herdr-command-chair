@@ -1,9 +1,10 @@
-// The roster: every agent under its space, helpers under their lead.
+// The roster: every agent under its space, helpers under their lead, whoever
+// needs the person first.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { setAgentOrder, theme } from "herdr";
-import { elapsed } from "./fleet.js";
+import { byUrgency, elapsed } from "./fleet.js";
 import { MONO, STATUS_LABEL, dot, emptyNote, panel, statusColor } from "./kit.js";
 import { currentFleet, currentSpaces, focusedId, isDemo, openBody, openSpace } from "./state.js";
 
@@ -18,7 +19,7 @@ export class RosterRole {
     const t = theme();
     const fleet = currentFleet();
     const here = focusedId(fleet);
-    const groups = currentSpaces().map((space) => ({ space, crew: fleet.filter((b) => b.space === space.id) }));
+    const groups = byUrgency(currentSpaces(), fleet);
     // Next and previous agent follow the order shown here.
     if (!isDemo()) setAgentOrder(groups.flatMap((g) => g.crew).filter((b) => b.hasPane).map((b) => b.id));
     return panel("Agents", String(fleet.length),

@@ -3,8 +3,9 @@
 
 import { checking, theme, window as win } from "herdr";
 import { div } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
-import { MONO, emptyNote, notice, textButton } from "./kit.js";
+import { v_flex } from "gpui-base";
+import { canFold, isFolded, toggleFold } from "./folding.js";
+import { MONO, emptyNote, notice, panelHeader, textButton } from "./kit.js";
 import { findRepo, nearbyRepos, pickRepo, place } from "./repo.js";
 import { panelShows } from "./state.js";
 
@@ -59,20 +60,20 @@ export class PanelFrame {
 
   render(cx) {
     const t = theme();
+    const folded = isFolded(this.id);
     return v_flex().size_full().overflow_hidden()
-      .child(
-        h_flex().flex_none().h(36).px(12).gap(8).items_center().border_b(1).border_color(t.border)
-          .child(div().flex_1().text_size(12).font_semibold().text_color(t.foreground).child(this.title))
-          .children(this.repo ? [this.repoName(t)] : []),
-      )
-      .child(this.repo ? this.panel.render(cx) : this.noRepo(t));
+      .child(panelHeader(t, this.title, canFold(this.id) && { folded, toggle: () => toggleFold(this.id) }, this.repo ? [this.repoName(t)] : []))
+      .children(folded ? [] : [this.repo ? this.panel.render(cx) : this.noRepo(t)]);
   }
 
   /** A picked repository can be changed; the terminal's own can't. */
   repoName(t) {
     const name = div().id(`${this.id}-repo`).max_w(150).truncate().text_size(11).font_family(MONO).text_color(t.dim).child(this.repo.name);
     if (this.repo.root !== this.picked) return name;
-    return name.cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip("Pick another repository").on_click(() => pickRepo(null));
+    return name.cursor_pointer().hover((s) => s.text_color(t.foreground)).tooltip("Pick another repository").on_click((_e, cx) => {
+      cx.stop_propagation(); // The header folds.
+      pickRepo(null);
+    });
   }
 
   noRepo(t) {

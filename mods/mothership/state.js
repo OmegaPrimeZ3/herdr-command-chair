@@ -4,9 +4,11 @@
 import { agents, focused, layout, openOverlay, panes, run, setShared, shared, spaces, terminals } from "herdr";
 import { buildFleet } from "./fleet.js";
 import { demoFleet, demoSpaces } from "./demo.js";
+import { fillFor, isFolded, unfold } from "./folding.js";
+import { findNode, hidden } from "./layouttree.js";
+import { addEntries } from "./logbook.js";
 
 const STRIP_PX = 320;
-const LOG_LIMIT = 40;
 
 export const demoStep = () => shared("mothership.demo") ?? null;
 export const isDemo = () => demoStep() !== null;
@@ -44,26 +46,16 @@ export function record(events, fleet) {
     name: body.name,
     parent: names.get(body.parent) ?? null,
   }));
-  setShared("mothership.log", [...fresh.reverse(), ...logEntries()].slice(0, LOG_LIMIT));
+  setShared("mothership.log", addEntries(logEntries(), fresh.reverse()));
 }
 
 export const clearLog = () => setShared("mothership.log", []);
 
 // ---- the map's size
 
-export function findNode(node, id) {
-  if (!node) return null;
-  if (node.id === id) return node;
-  for (const child of node.children ?? []) {
-    const found = findNode(child, id);
-    if (found) return found;
-  }
-  return null;
-}
-
 /** Expanded means the terminals are hidden; the layout itself is the record. */
 export function isExpanded() {
-  return findNode(layout(), "main")?.hidden === true;
+  return hidden("main");
 }
 
 export function toggleExpanded() {
@@ -77,24 +69,40 @@ export function toggleExpanded() {
   run("layout.resize", { id: "strip", weight: 1 });
 }
 
+const FITTED = "mothership.fitted"; // The height last given to the map here.
+const stripPx = () => findNode(layout(), "strip")?.size?.px;
+
+/** Gives the map this height, unless the person has dragged it to one of their own. */
+export function fitMap(px) {
+  const now = stripPx();
+  if (isExpanded() || !now || now === px || Math.abs(now - (shared(FITTED) ?? STRIP_PX)) > 1) return;
+  setShared(FITTED, px);
+  run("layout.resize", { id: "strip", px });
+}
+
+/** Lets the map size itself again after it was dragged. */
+export const refitMap = () => setShared(FITTED, stripPx());
+
 // ---- the Git and Issues panels
 
 const SIDE = "side"; // The column that holds both.
 const PANELS = ["git", "issues"];
-const hidden = (id) => findNode(layout(), id)?.hidden === true;
 
-export const panelShows = (id) => !hidden(SIDE) && !hidden(id);
+/** Whether more than its header is on screen. */
+export const panelShows = (id) => !hidden(SIDE) && !hidden(id) && !isFolded(id);
 
 /** Shows or hides one panel. The column goes with the last one, or it would leave a gap. */
 export function togglePanel(id) {
   if (panelShows(id)) {
     const last = PANELS.every((other) => other === id || hidden(other));
     run("layout.hide", { id });
+    fillFor(id);
     if (last) run("layout.hide", { id: SIDE });
     return;
   }
   run("layout.show", { id });
   run("layout.show", { id: SIDE });
+  unfold(id);
 }
 
 // ---- going places

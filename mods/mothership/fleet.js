@@ -82,6 +82,22 @@ export function buildFleet(agents, terminals, panes = []) {
   return ordered;
 }
 
+const URGENCY = ["blocked", "done", "working", "idle", "unknown"];
+
+/**
+ * [{ space, crew }], who needs the person first: blocked, finished, working, idle.
+ * A lead counts as urgently as its most urgent helper, and keeps its helpers under it.
+ */
+export function byUrgency(spaces, fleet) {
+  const rank = (bodies) => Math.min(...bodies.map((b) => URGENCY.indexOf(b.status)));
+  const sorted = (groups) => groups.sort((a, b) => rank(a.crew) - rank(b.crew));
+  return sorted(spaces.map((space) => {
+    const inSpace = fleet.filter((b) => b.space === space.id);
+    const teams = inSpace.filter((b) => b.depth === 0).map((lead) => ({ crew: inSpace.filter((b) => b.root === lead.id) }));
+    return { space, crew: sorted(teams).flatMap((team) => team.crew) };
+  }));
+}
+
 /** What happened between two fleets, in Herdr's facts only. */
 export function diffFleet(before, after) {
   const old = new Map(before.map((b) => [b.id, b]));

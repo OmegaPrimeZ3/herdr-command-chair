@@ -4,6 +4,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, panes, theme } from "herdr";
 import { collisions } from "./collisions.js";
+import { isFolded, toggleFold } from "./folding.js";
 import { collisionLabel, elapsed } from "./fleet.js";
 import { STATUS_LABEL, dot, emptyNote, panel, programIcon, statusColor } from "./kit.js";
 import { currentFleet, focusedId } from "./state.js";
@@ -25,7 +26,8 @@ export class VitalsRole {
     const fleet = currentFleet();
     const here = focusedId(fleet);
     const b = fleet.find((x) => x.id === here);
-    if (!b) return panel("Selected agent", "", emptyNote("The focused terminal isn't running an agent."));
+    const fold = { folded: isFolded("vitals"), toggle: () => toggleFold("vitals") };
+    if (!b) return panel("Selected agent", "", emptyNote("The focused terminal isn't running an agent."), fold);
 
     const pane = panes().find((p) => p.terminal === b.id);
     const helpers = fleet.filter((x) => x.parent === b.id);
@@ -59,6 +61,6 @@ export class VitalsRole {
         .children(facts.map(([label, value, color]) =>
           h_flex().gap(8).text_size(12)
             .child(div().flex_none().w(52).text_color(t.dim).child(label))
-            .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.muted).child(value)))));
+            .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.muted).child(value)))), fold);
   }
 }

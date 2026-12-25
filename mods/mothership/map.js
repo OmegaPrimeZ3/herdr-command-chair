@@ -5,18 +5,20 @@
 import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { nextCommand, settings, theme, window as win } from "herdr";
-import { chart } from "./chart.js";
+import { chart, fitHeight } from "./chart.js";
 import { collisions, readCollisions } from "./collisions.js";
 import { STEP_MS } from "./demo.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
-  clearLog, currentFleet, currentSpaces, demoStep, focusedId, isDemo, motionOn, openBody, openReply, openSpace,
-  record, setDemoStep, togglePanel, toggleExpanded, toggleMotion,
+  clearLog, currentFleet, currentSpaces, demoStep, fitMap, focusedId, isDemo, motionOn, openBody, openReply, openSpace,
+  record, refitMap, setDemoStep, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
 const WATCH_MS = 300;
 const COLLISIONS_MS = 10000;
+// It grows at once and shrinks late: each change resizes the terminals below.
+const SHRINK_MS = 120000;
 const FLIGHT_MS = 900;
 const TRAIL = [0, 70, 140];
 const GLIDE = { response: 520, damping: 0.86 };
@@ -54,6 +56,7 @@ export class MapRole {
       const [first] = waiting(currentFleet());
       if (first) openReply(first);
     }
+    if (name === "fit") refitMap();
     if (name === "motion") toggleMotion();
     if (name === "git" || name === "issues") togglePanel(name);
     if (name === "demo") {
@@ -62,8 +65,19 @@ export class MapRole {
     }
   }
 
+  /** Sizes the map to its agents. */
+  fit(fleet) {
+    if (!this.size) return;
+    const px = fitHeight(currentSpaces(), fleet, this.size.w);
+    if (px >= this.fitted || !this.fitted) this.roomyAt = Date.now();
+    if (px < this.fitted && Date.now() - this.roomyAt < SHRINK_MS) return;
+    this.fitted = px;
+    fitMap(px);
+  }
+
   watch(cx) {
     const fleet = currentFleet();
+    this.fit(fleet);
     const before = this.seen;
     // Entering or leaving the simulation swaps the fleet; nothing happened to it.
     const swapped = this.seenDemo !== isDemo();

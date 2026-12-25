@@ -6,6 +6,8 @@ import { theme } from "herdr";
 
 export const art = (name) => `mods/mothership/art/${name}.svg`;
 export const MONO = "JetBrains Mono";
+export const HEADER_PX = 34;
+export const FOLDED_PX = HEADER_PX + 2; // Its border too.
 
 export const STATUS_LABEL = {
   working: "Working",
@@ -29,25 +31,23 @@ export function dot(color, size = 7) {
   return div().flex_none().w(size).h(size).rounded_full().bg(color);
 }
 
-/** A titled panel: the frame around every status pane. */
-export function panel(title, aside, body) {
+/** A titled panel: the frame around every status pane. `fold` is { folded, toggle } for one that folds. */
+export function panel(title, aside, body, fold) {
   const t = theme();
   return v_flex()
     .size_full()
     .overflow_hidden()
-    .child(
-      h_flex()
-        .flex_none()
-        .h(30)
-        .px(12)
-        .items_center()
-        .justify_between()
-        .border_b(1)
-        .border_color(t.border)
-        .child(div().text_size(12).font_semibold().text_color(t.muted).child(title))
-        .child(div().text_size(11).font_family(MONO).text_color(t.dim).child(aside)),
-    )
-    .child(body);
+    .child(panelHeader(t, title, fold, [div().text_size(11).font_family(MONO).text_color(t.dim).child(aside)]))
+    .children(fold?.folded ? [] : [body]);
+}
+
+/** A panel's title row. Clicking it folds or unfolds the panel. */
+export function panelHeader(t, title, fold, aside) {
+  const header = h_flex().id(`header-${title}`).flex_none().h(HEADER_PX).px(12).gap(6).items_center().border_b(1).border_color(t.border)
+    .children(fold ? [svg(`mods/workspace-chrome/chevron-${fold.folded ? "right" : "down"}.svg`).size(12).flex_none().text_color(t.dim)] : [])
+    .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(title))
+    .children(aside);
+  return fold ? header.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(fold.toggle) : header;
 }
 
 export function emptyNote(text) {
@@ -94,6 +94,15 @@ export function checkbox(t, id, label, on, onClick) {
     .child(div().flex_none().size(14).flex().items_center().justify_center().rounded(4).border(1).border_color(on ? t.accent : t.input)
       .children(on ? [div().size(8).rounded(2).bg(t.accent)] : []))
     .child(label);
+}
+
+/** An icon with a number beside it, when there is one. */
+export function countButton(t, id, name, count, hint, onClick, disabled) {
+  const color = disabled ? t.input : count ? t.accent : t.muted;
+  const button = h_flex().id(id).flex_none().h(28).px(6).gap(4).items_center().rounded(6).tooltip(hint)
+    .child(svg(art(name)).size(14).flex_none().text_color(color))
+    .children(count ? [div().text_size(11).font_family(MONO).text_color(color).child(String(count))] : []);
+  return disabled ? button : button.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(onClick);
 }
 
 export function iconButton(id, name, hint, active, onClick, size = 16) {
