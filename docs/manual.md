@@ -637,7 +637,8 @@ Every 10 seconds the map compares agents working in one repository. With more th
 worktrees they take turns, four at a time. Two in different
 worktrees are joined by a red line when both their branches change a file. Two in the same
 checkout are joined while both are working, since there's no telling whose change is whose.
-Only agents with a pane count, and only by the folder their terminal is in.
+A helper without a pane, as `hc run` starts, counts by the folder it was started in. Several in one
+checkout work there together: the first stands for them all, and they aren't warned of each other.
 
 ### Choosing a tracker
 
