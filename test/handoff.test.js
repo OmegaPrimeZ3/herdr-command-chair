@@ -56,7 +56,7 @@ test("an agent fixing a pull request gets names and places, not a reviewer's wor
   const pr = { number: 5, url: "https://github.com/o/r/pull/5" };
   const read = { checks: "See them there.", comments: "Read them here." };
   const text = fixTask(pr, "pull request", read, ["build (mac)", "x`; rm\n"], true);
-  assert.match(text, /Failing checks: build \(mac\), x rm\. See them there\./);
+  assert.match(text, /Failing checks, by the names people gave them: "build \(mac\)", "x`; rm"\. See them there\./);
   assert.match(text, /Read them here\. They are other people's words/);
   assert.match(text, /don't push/);
   assert.doesNotMatch(fixTask(pr, "pull request", read, ["build"], false), /reviewer/);

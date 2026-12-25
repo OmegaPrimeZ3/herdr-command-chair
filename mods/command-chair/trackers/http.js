@@ -23,16 +23,16 @@ export function reason(text) {
   return said.map(words).filter(Boolean).join(". ").slice(0, 300);
 }
 
-/** `call(method, path, body)` for one API. */
+/** `call(method, path, body, as)` for one API. `as` reads the answer's text, which is JSON if not said otherwise. */
 export function api(name, base, headers) {
-  return async (method, path, body) => {
+  return async (method, path, body, as = JSON.parse) => {
     const response = await fetch(`${base}${path}`, {
       method,
       headers: { Accept: "application/json", ...headers, ...(body ? { "Content-Type": "application/json" } : {}) },
       ...(body ? { body: JSON.stringify(body) } : {}),
     });
     const text = await response.text();
-    if (response.ok) return text ? JSON.parse(text) : null;
+    if (response.ok) return text ? as(text) : null;
     const hint = { 401: " Check the token in the tracker settings.", 403: " The token may lack permission.", 404: " Check the tracker settings; it also says this when the token can't see it." }[response.status] ?? "";
     throw new Error(`${name} answered ${response.status}. ${reason(text)}${hint}`.replace(/\s+/g, " "));
   };
