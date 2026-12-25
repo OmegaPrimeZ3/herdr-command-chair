@@ -1,12 +1,13 @@
 // The merge form: which branch, what it brings in, and the message.
 
 import { div } from "gpui-kit";
-import { Input, InputState, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex } from "gpui-base";
 import { setShared, shared } from "herdr";
 import { BranchPicker } from "./branchpicker.js";
 import { mergeMessage } from "./gitmodel.js";
-import { checkbox, emptyNote, field, heading, notice, textButton } from "./kit.js";
+import { checkbox, emptyNote, heading, notice, textButton } from "./kit.js";
 import { previewMerge } from "./merge.js";
+import { MessageFields } from "./messagefields.js";
 
 const SETTING = "mothership.mergeMessage";
 const writesMessage = () => shared(SETTING) !== false;
@@ -17,9 +18,7 @@ export class MergeForm {
     this.onMerge = onMerge;
     this.onCancel = onCancel;
     this.picker = new BranchPicker("merge", { onPick: (branch, cx) => this.choose(branch, cx) });
-    this.title = InputState.new({ placeholder: "Merge message" });
-    this.title.on("change", (_e, cx) => cx.notify());
-    this.body = TextareaState.new({ placeholder: "Description", rows: 7 });
+    this.fields = new MessageFields("merge", "Merge message");
   }
 
   show(repo, branches, target) {
@@ -51,14 +50,12 @@ export class MergeForm {
   }
 
   fill() {
-    const { title, body } = writesMessage() ? mergeMessage(this.branch.name, this.target, this.preview.commits) : { title: "", body: "" };
-    this.title.set_value(title);
-    this.body.set_value(body);
+    this.fields.set(writesMessage() ? mergeMessage(this.branch.name, this.target, this.preview.commits) : { title: "", body: "" });
   }
 
   message() {
-    const title = this.title.value().trim();
-    return title && `${title}\n\n${this.body.value().trim()}`.trim();
+    const { title, body } = this.fields.value();
+    return title && `${title}\n\n${body}`.trim();
   }
 
   render(t, busy) {
@@ -77,8 +74,7 @@ export class MergeForm {
         this.fill();
         cx.notify();
       }))
-      .child(h_flex().child(field(t, "merge-title", Input.new(this.title))))
-      .child(field(t, "merge-body", Textarea.new(this.body), 150))
+      .child(this.fields.render(t))
       .children(this.message() ? [] : [div().px(4).text_size(11).text_color(t.dim).child("Without a message there is no merge commit if the branch can just move forward.")])
       .child(h_flex().justify_end().child(textButton(t, "merge-go", "Merge", (_e, cx) => this.onMerge(this.preview, this.message(), cx), { primary: true, disabled: Boolean(busy) }))));
   }

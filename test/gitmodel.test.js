@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG_FORMAT, parseLog, parseRemote, parseStatus, prState } from "../mods/mothership/gitmodel.js";
+import { LOG_FORMAT, avatarOf, failingChecks, parseLog, parseRemote, parseStatus, pickTrunk, prMessage, prState, reviewedSince } from "../mods/mothership/gitmodel.js";
 
 test("status and log read what real git prints", () => {
   const dir = mkdtempSync(join(tmpdir(), "mothership-"));
@@ -63,4 +63,34 @@ test("prState names what blocks the merge", () => {
   assert.equal(pr({ statusCheckRollup: [{ status: "IN_PROGRESS", conclusion: "" }, { state: "SUCCESS" }] }), "1 running");
   assert.equal(pr({ statusCheckRollup: [{ state: "SUCCESS" }, { conclusion: "SKIPPED" }] }), "Checks passed");
   assert.equal(pr({ reviewDecision: "CHANGES_REQUESTED" }), "Changes requested");
+});
+
+test("the trunk is what the remote says, else main or master", () => {
+  assert.deepEqual(pickTrunk("refs/remotes/origin/HEAD\trefs/remotes/origin/develop\nrefs/remotes/origin/main\t\n"), { ref: "refs/remotes/origin/develop", name: "develop" });
+  assert.deepEqual(pickTrunk("refs/heads/main\t\nrefs/remotes/origin/master\t\n"), { ref: "refs/remotes/origin/master", name: "master" });
+  assert.deepEqual(pickTrunk("refs/heads/main\t\n"), { ref: "refs/heads/main", name: "main" });
+  assert.equal(pickTrunk(""), null);
+});
+
+test("a pull request's message comes from its commits, branch and issue", () => {
+  const one = [{ subject: "Fix the login" }];
+  assert.deepEqual(prMessage("issue/12/login", one, "Closes #12"), { title: "Fix the login", body: "- Fix the login\n\nCloses #12" });
+  assert.deepEqual(prMessage("issue/12/fix-the-login", [...one, { subject: "Test it" }], ""), { title: "Fix the login", body: "- Fix the login\n- Test it" });
+});
+
+test("failing checks are named, and only new reviews count", () => {
+  const pr = {
+    statusCheckRollup: [{ name: "build", conclusion: "FAILURE" }, { context: "ci/lint", state: "ERROR" }, { name: "ok", conclusion: "SUCCESS" }, { name: "slow", status: "IN_PROGRESS", conclusion: "" }],
+    reviews: [{ state: "COMMENTED", submittedAt: "2026-01-02T00:00:00Z" }, { state: "APPROVED", submittedAt: "2026-01-09T00:00:00Z" }],
+  };
+  assert.deepEqual(failingChecks(pr), ["build", "ci/lint"]);
+  assert.equal(reviewedSince(pr, Date.parse("2026-01-01T00:00:00Z")), true);
+  assert.equal(reviewedSince(pr, Date.parse("2026-01-03T00:00:00Z")), false);
+});
+
+test("avatars only ever come from GitHub's own server", () => {
+  const commit = (avatar_url) => ({ commit: { author: { email: "A@x.io" } }, author: { avatar_url } });
+  assert.deepEqual(avatarOf(commit("https://avatars.githubusercontent.com/u/12?v=4")), { email: "a@x.io", file: "u-12.png", url: "https://avatars.githubusercontent.com/u/12?s=48" });
+  assert.equal(avatarOf(commit("https://evil.example/u/12")), null);
+  assert.equal(avatarOf({ commit: { author: { email: "a" } }, author: null }), null);
 });

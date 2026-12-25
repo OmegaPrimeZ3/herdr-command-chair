@@ -1,7 +1,7 @@
 // Which repository the Git and Issues panels are about, and every git command it runs.
 
 import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
-import { BRANCH_FORMAT, LOG_FORMAT, parseBranches, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
+import { BRANCH_FORMAT, LOG_FORMAT, TRUNK_REFS, pickTrunk, parseBranches, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
 
 export const NETWORK_MS = 120000;
 // Commits, merges and pushes run the repository's hooks, which may run its tests.
@@ -68,7 +68,13 @@ export const git = (repo, args, timeout) => must("git", ["--literal-pathspecs", 
 export async function readRepo(repo) {
   const status = parseStatus(await git(repo, [...READ, "status", "--porcelain=v2", "--branch", "-z", "--no-renames", "--untracked-files=all"]));
   const log = status.hasHead ? parseLog(await git(repo, [...READ, "log", `-${LOG_COUNT}`, `--format=${LOG_FORMAT}`])) : [];
-  return { ...status, log };
+  const trunk = pickTrunk(await git(repo, [...READ, "for-each-ref", `--format=${BRANCH_FORMAT}`, ...TRUNK_REFS]));
+  return { ...status, log, trunk };
+}
+
+/** The checked out branch's own commits, oldest first. */
+export async function commitsSince(repo, ref) {
+  return parseLog(await git(repo, [...READ, "log", "--reverse", `--format=${LOG_FORMAT}`, `${ref}..HEAD`]));
 }
 
 /** Every branch, the latest commit first. */
@@ -105,9 +111,10 @@ export async function pull(repo) {
 export const push = (repo, upstream) =>
   git(repo, upstream ? ["push"] : ["push", "-u", "origin", "HEAD"], HOOKS_MS);
 
-/** The diff of a file, a commit or a stash, as text. */
-export async function readDiff(repo, { file, staged, hash, stash }) {
+/** The diff of a file, a commit, a stash, or all of a branch's commits `since` a ref, as text. */
+export async function readDiff(repo, { file, staged, hash, stash, since }) {
   const plain = ["--no-color", "--no-ext-diff"];
+  if (since) return git(repo, [...READ, "diff", "--stat", "--patch", ...plain, `${since}...HEAD`]);
   if (stash) return git(repo, [...READ, "stash", "show", "--include-untracked", "--stat", "--patch", ...plain, stash]);
   if (hash) return git(repo, [...READ, "show", "--stat", "--patch", ...plain, hash]);
   if (!file.fresh) return git(repo, [...READ, "diff", ...plain, ...(staged ? ["--cached"] : []), "--", file.path]);

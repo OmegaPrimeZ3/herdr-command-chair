@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { conflictTask } from "../mods/mothership/handofftext.js";
+import { conflictTask, fixTask } from "../mods/mothership/handofftext.js";
 import { parsePaths, withSetup } from "../mods/mothership/setupscript.js";
 
 const start = (command, input = "") => {
@@ -30,4 +30,13 @@ test("paths to copy stay inside the repository", () => {
 
 test("an agent given conflicts is told not to finish the merge", () => {
   assert.match(conflictTask("Merge x into main", ["a.js", "b c.js"]), /"Merge x into main"[\s\S]*a\.js, b c\.js\.[\s\S]*Don't commit or abort/);
+});
+
+test("an agent fixing a pull request gets names and places, not a reviewer's words", () => {
+  const pr = { number: 5, url: "https://github.com/o/r/pull/5" };
+  const text = fixTask(pr, "o/r", ["build (mac)", "x`; rm\n"], true);
+  assert.match(text, /Failing checks: build \(mac\), x rm\. /);
+  assert.match(text, /repos\/o\/r\/pulls\/5\/comments/);
+  assert.match(text, /don't push/);
+  assert.doesNotMatch(fixTask(pr, "o/r", ["build"], false), /reviewer/);
 });

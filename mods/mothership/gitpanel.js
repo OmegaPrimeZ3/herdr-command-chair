@@ -1,29 +1,36 @@
 // The Git panel: branch, remote, merging and pull request, over a tab of changes
 // to stage, commit or stash and a tab of history.
 
-import { div, svg } from "gpui-kit";
+import { div, image, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { openOverlay, theme } from "herdr";
 import { elapsed } from "./fleet.js";
 import { BranchPicker } from "./branchpicker.js";
-import { prState, switchable } from "./gitmodel.js";
-import { branchPr, newPrUrl } from "./github.js";
+import { avatarFor, readAvatars } from "./avatars.js";
+import { createPr } from "./github.js";
+import { switchable } from "./gitmodel.js";
 import { MONO, art, emptyNote, field, heading, iconButton, notice, textButton } from "./kit.js";
 import { agentOn, assign } from "./handoff.js";
 import { conflictTask } from "./handofftext.js";
 import { abortMerge, finishMerge, merge, readMerge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
+import { PrForm } from "./prform.js";
+import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
 import { dropStash, readStashes, restoreStash, stash } from "./stash.js";
 
 const READ_MS = 4000;
-const PR_MS = 60000;
 const MAX_ROWS = 200;
-const TRUNKS = ["main", "master"];
-const onGitHub = (repo) => repo.remote?.host === "github.com";
 const conflictsIn = (status) => status.unstaged.filter((f) => f.mark === "U");
 const MARK_COLOR = { A: "done", D: "blocked", U: "blocked" };
+
+function face(t, email) {
+  const path = avatarFor(email);
+  if (path) return image(path).flex_none().size(16).rounded_full();
+  return div().flex_none().size(16).flex().items_center().justify_center().rounded_full().bg(t.raised)
+    .child(svg(art("person")).size(11).text_color(t.muted));
+}
 
 export class GitPanel extends RepoPanel {
   init(cx) {
@@ -31,6 +38,10 @@ export class GitPanel extends RepoPanel {
     this.message.on("change", (_e, cx) => cx.notify());
     this.message.on("submit", (_e, cx) => this.commit(cx));
     const close = () => this.close();
+    const cancel = (cx) => {
+      this.close();
+      cx.notify();
+    };
     this.picker = new BranchPicker("branch", {
       onPick: (branch, cx) => this.act(cx, "Switching", (repo) => git.switchBranch(repo, branch), close),
       onCreate: (name, cx) => this.act(cx, "Creating branch", (repo) => git.createBranch(repo, name), close),
@@ -40,10 +51,15 @@ export class GitPanel extends RepoPanel {
         this.close();
         this.tab = "changes"; // Where any conflicts are.
       }),
-      onCancel: (cx) => {
+      onCancel: cancel,
+    });
+    this.pullRequest = new PullRequest(this);
+    this.prForm = new PrForm({
+      onCreate: (message, cx) => this.act(cx, "Creating", (repo) => this.createPr(repo, message), () => {
         this.close();
-        cx.notify();
-      },
+        this.pullRequest.forget();
+      }),
+      onCancel: cancel,
     });
     this.drafts = new Map();
     this.tab = "changes";
@@ -58,30 +74,21 @@ export class GitPanel extends RepoPanel {
     this.stashes = [];
     this.dropping = null; // The stash whose Delete was pressed once.
     this.close();
-    this.pr = undefined;
-    this.prFor = null;
+    this.pullRequest.forget();
     this.message.set_value(this.drafts.get(repo?.root) ?? "");
   }
 
   tick(cx) {
     this.refresh(cx, READ_MS, async (repo) => ({ status: await git.readRepo(repo), merging: await readMerge(repo), stashes: await readStashes(repo) }));
-    this.refreshPr(cx);
+    this.pullRequest.tick(cx, this.repo, this.status);
+    if (this.status) readAvatars(cx, this.repo, this.status.log);
   }
 
-  refreshPr(cx) {
-    const { repo, status } = this;
-    if (!onGitHub(repo) || !status?.branch) return;
-    const branch = status.branch;
-    if (this.prFor === branch && Date.now() - this.prAt < PR_MS) return;
-    if (this.prFor !== branch) this.pr = undefined;
-    this.prFor = branch;
-    this.prAt = Date.now();
-    cx.spawn(async (cx) => {
-      const pr = await branchPr(repo.remote.path, branch).catch(() => undefined);
-      if (repo !== this.repo || this.prFor !== branch) return;
-      this.pr = pr;
-      cx.notify();
-    });
+  /** Pushes what isn't yet, since GitHub makes it from its own copy of the branch. */
+  async createPr(repo, message) {
+    const { branch, trunk, ahead, upstream } = await git.readRepo(repo);
+    if (ahead || !upstream) await git.push(repo, upstream);
+    await createPr(repo.remote.path, { branch, base: trunk.name, ...message });
   }
 
   commit(cx, after) {
@@ -111,7 +118,7 @@ export class GitPanel extends RepoPanel {
     else this.act(cx, "Pulling", git.pull);
   }
 
-  /** Opens "branches" or "merge", or closes it. `from` is a branch to merge right away. */
+  /** Opens "branches", "merge" or "pr", or closes it. `from` is a branch to merge right away. */
   open(cx, what, from) {
     if (this.opened === what && !from) {
       this.close();
@@ -119,6 +126,12 @@ export class GitPanel extends RepoPanel {
       return;
     }
     const { repo, status } = this;
+    if (what === "pr") {
+      this.opened = what;
+      this.prForm.show(cx, repo, status);
+      cx.notify();
+      return;
+    }
     cx.spawn(async (cx) => {
       const branches = await git.readBranches(repo).catch(() => []);
       if (repo !== this.repo) return;
@@ -155,9 +168,15 @@ export class GitPanel extends RepoPanel {
       .child(this.branchRow(t, s))
       .children(this.opened === "branches" ? [this.picker.render(t)] : [])
       .children(this.merging ? [] : [this.remoteRow(t, s)])
-      .children(this.prRow(t, s))
+      .children(this.pullRequest.render(t, this.repo, s))
       .children(problem ? [notice(t, problem, "blocked")] : [])
-      .children(this.opened === "merge" && !this.merging ? [this.mergeForm.render(t, this.busy)] : this.tabbed(t, s));
+      .children(this.body(t, s));
+  }
+
+  body(t, s) {
+    if (this.opened === "merge" && !this.merging) return [this.mergeForm.render(t, this.busy)];
+    if (this.opened === "pr") return [this.prForm.render(t, this.busy)];
+    return this.tabbed(t, s);
   }
 
   tabbed(t, s) {
@@ -234,23 +253,10 @@ export class GitPanel extends RepoPanel {
     return h_flex().flex_none().px(8).pb(8).gap(6)
       .child(textButton(t, "git-pull", count("Pull", s.behind), (_e, cx) => this.pull(cx), { disabled: !s.upstream }))
       .child(textButton(t, "git-push", s.upstream ? count("Push", s.ahead) : "Publish", (_e, cx) => this.push(cx), { disabled: !canPush }))
-      .child(textButton(t, "git-merge", "Merge…", (_e, cx) => this.open(cx, "merge"), { active: this.opened === "merge", disabled: !s.branch || !s.hasHead }));
-  }
-
-  prRow(t, s) {
-    if (!onGitHub(this.repo) || !s.branch || this.pr === undefined) return [];
-    const row = (id, url, children) => h_flex().id(id).flex_none().mx(8).mb(8).px(8).py(6).gap(8).items_center().rounded(6)
-      .bg(t.raised).cursor_pointer().text_size(12).hover((el) => el.bg(t.selected)).on_click((_e, cx) => cx.open_url(url)).children(children);
-    if (!this.pr) {
-      if (TRUNKS.includes(s.branch) || !s.upstream) return [];
-      return [row("git-new-pr", newPrUrl(this.repo.remote.path, s.branch), [div().text_color(t.accent).child("Open a pull request on GitHub")])];
-    }
-    const state = prState(this.pr);
-    return [row("git-pr", this.pr.url, [
-      div().flex_none().font_family(MONO).text_color(t.dim).child(`#${this.pr.number}`),
-      div().flex_1().min_w(0).truncate().text_color(t.foreground).child(this.pr.title),
-      div().flex_none().text_color(t[state.color]).child(state.text),
-    ])];
+      .child(textButton(t, "git-merge", "Merge…", (_e, cx) => this.open(cx, "merge"), { active: this.opened === "merge", disabled: !s.branch || !s.hasHead }))
+      .children(s.trunk && s.hasHead && s.branch !== s.trunk.name
+        ? [textButton(t, "git-review", "Review", () => this.diff(`${s.branch ?? "This commit"}, since ${s.trunk.name}`, { since: s.trunk.ref }))]
+        : []);
   }
 
   commitBox(t, s) {
@@ -317,8 +323,9 @@ export class GitPanel extends RepoPanel {
       v_flex().id(`git-commit-${c.hash}`).flex_none().px(12).py(5).gap(2).cursor_pointer()
         .hover((el) => el.bg(t.hover)).on_click(() => this.diff(`${c.hash} ${c.subject}`, { hash: c.hash }))
         .child(div().truncate().text_size(12).text_color(t.foreground).child(c.subject))
-        .child(h_flex().gap(8).text_size(11).text_color(t.dim)
+        .child(h_flex().gap(8).items_center().text_size(11).text_color(t.dim)
           .child(div().flex_none().font_family(MONO).text_color(t.accent).child(c.hash))
+          .child(face(t, c.email))
           .child(div().flex_1().min_w(0).truncate().child(c.author))
           .child(div().flex_none().child(elapsed(c.at, Date.now()))))));
   }

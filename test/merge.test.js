@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { appendFileSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +11,7 @@ const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const repoGit = await import("../mods/mothership/repo.js");
 const { abortMerge, finishMerge, merge, previewMerge, readMerge } = await import("../mods/mothership/merge.js");
+const { createPr } = await import("../mods/mothership/github.js");
 const { dropStash, readStashes, restoreStash, stash } = await import("../mods/mothership/stash.js");
 
 /** A repository on `main` with a remote, and a second clone standing in for a colleague. */
@@ -198,4 +199,34 @@ test("a stash that conflicts stays in the list; one that can't apply changes not
   await assert.rejects(restoreStash(repo, entry.hash), /Restored with conflicts/);
   assert.deepEqual((await repoGit.readRepo(repo)).unstaged, [{ path: "a.txt", mark: "U" }]);
   assert.equal((await readStashes(repo)).length, 1);
+});
+
+test("a branch is reviewed and proposed against the remote's trunk, without its newer commits", async (t) => {
+  const { me, mate, repo } = setup(t);
+  me.git("switch", "-qc", "issue/12/fix-login");
+  me.save("x.txt", "mine\n", "Fix it");
+  mate.save("b.txt", "theirs\n", "Unrelated");
+  mate.git("push", "-q");
+  me.git("fetch", "-q");
+  const { trunk } = await repoGit.readRepo(repo);
+  assert.deepEqual(trunk, { ref: "refs/remotes/origin/main", name: "main" });
+  assert.deepEqual((await repoGit.commitsSince(repo, trunk.ref)).map((c) => c.subject), ["Fix it"]);
+  const diff = await repoGit.readDiff(repo, { since: trunk.ref });
+  assert.match(diff, /\+mine/);
+  assert.doesNotMatch(diff, /theirs/);
+});
+
+test("a pull request is made with exactly the message written", async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "mothership-"));
+  const path = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = path;
+    rmSync(dir, { recursive: true });
+  });
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\nprintf '%s\\0' "$@" > "${dir}/args"\n`);
+  chmodSync(join(dir, "gh"), 0o755);
+  process.env.PATH = `${dir}:${path}`;
+  await createPr("o/r", { branch: "issue/12/x", base: "main", title: "--draft; $(x)", body: "- One\n\nCloses #12" });
+  assert.deepEqual(readFileSync(join(dir, "args"), "utf8").split("\0").slice(0, -1),
+    ["pr", "create", "--repo", "o/r", "--head", "issue/12/x", "--base", "main", "--title=--draft; $(x)", "--body=- One\n\nCloses #12"]);
 });

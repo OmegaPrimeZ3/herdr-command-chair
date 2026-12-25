@@ -47,12 +47,12 @@ export function parseWorktrees(text) {
   });
 }
 
-export const LOG_FORMAT = "%h%x1f%ct%x1f%an%x1f%s";
+export const LOG_FORMAT = "%h%x1f%ct%x1f%an%x1f%ae%x1f%s";
 
 export function parseLog(text) {
   return text.split("\n").filter(Boolean).map((line) => {
-    const [hash, seconds, author, ...subject] = line.split("\x1f");
-    return { hash, at: Number(seconds) * 1000, author, subject: subject.join("\x1f") };
+    const [hash, seconds, author, email, ...subject] = line.split("\x1f");
+    return { hash, at: Number(seconds) * 1000, author, email, subject: subject.join("\x1f") };
   });
 }
 
@@ -78,6 +78,16 @@ export function parseBranches(text) {
   });
 }
 
+export const TRUNK_REFS = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"];
+
+/** The branch others merge into as { ref, name }, from TRUNK_REFS in BRANCH_FORMAT, or null. */
+export function pickTrunk(text) {
+  const found = new Map(text.split("\n").filter(Boolean).map((line) => line.split("\t")));
+  const first = TRUNK_REFS.find((r) => found.has(r));
+  const ref = first && (found.get(first) || first);
+  return ref ? { ref, name: ref.replace(/^refs\/(heads|remotes\/origin)\//, "") } : null;
+}
+
 /** Branches to switch to: a remote's is left out when there is a local one by its name. */
 export function switchable(branches) {
   const local = new Set(branches.filter((b) => !b.remote).map((b) => b.name));
@@ -94,15 +104,41 @@ export function parseRemote(url) {
   return match ? { host: match[1].toLowerCase(), path: match[2] } : null;
 }
 
+/** A pull request's first message. One commit speaks for itself; otherwise the branch's name does. */
+export function prMessage(branch, commits, closes) {
+  const words = branch.split("/").pop().replace(/[-_]+/g, " ").trim();
+  const title = commits.length === 1 ? commits[0].subject : words.charAt(0).toUpperCase() + words.slice(1);
+  return { title, body: [commits.map((c) => `- ${c.subject}`).join("\n"), closes].filter(Boolean).join("\n\n") };
+}
+
+/** The author's email and picture from one of GitHub's commits, or null when it knows no account. */
+export function avatarOf(commit) {
+  const email = commit.commit?.author?.email;
+  const id = /^https:\/\/avatars\.githubusercontent\.com\/(\w+)\/(\d+)(\?|$)/.exec(commit.author?.avatar_url ?? "");
+  return email && id ? { email: email.toLowerCase(), file: `${id[1]}-${id[2]}.png`, url: `https://avatars.githubusercontent.com/${id[1]}/${id[2]}?s=48` } : null;
+}
+
 const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"];
+
+const WAITING = ["PENDING", "EXPECTED"];
+// A check run has a conclusion once it completes; a commit status has a state.
+const resultOf = (check) => check.conclusion || check.state || "PENDING";
+
+export function failingChecks(pr) {
+  return (pr.statusCheckRollup ?? []).filter((c) => ![...PASSED, ...WAITING].includes(resultOf(c))).map((c) => c.name || c.context || "a check");
+}
+
+/** Whether a reviewer had something to say after `at`, the time of the latest commit. */
+export function reviewedSince(pr, at) {
+  return (pr.reviews ?? []).some((r) => ["CHANGES_REQUESTED", "COMMENTED"].includes(r.state) && Date.parse(r.submittedAt) > at);
+}
 
 /** One word on a pull request: what stands between it and a merge. */
 export function prState(pr) {
   if (pr.state !== "OPEN") return pr.state === "MERGED" ? { text: "Merged", color: "done" } : { text: "Closed", color: "dim" };
-  // A check run has a conclusion once it completes; a commit status has a state.
-  const results = (pr.statusCheckRollup ?? []).map((c) => c.conclusion || c.state || "PENDING");
-  const waiting = results.filter((r) => ["PENDING", "EXPECTED"].includes(r)).length;
-  const failed = results.filter((r) => !PASSED.includes(r) && !["PENDING", "EXPECTED"].includes(r)).length;
+  const results = (pr.statusCheckRollup ?? []).map(resultOf);
+  const waiting = results.filter((r) => WAITING.includes(r)).length;
+  const failed = failingChecks(pr).length;
   if (failed) return { text: `${failed} failing`, color: "blocked" };
   if (pr.reviewDecision === "CHANGES_REQUESTED") return { text: "Changes requested", color: "blocked" };
   if (waiting) return { text: `${waiting} running`, color: "working" };

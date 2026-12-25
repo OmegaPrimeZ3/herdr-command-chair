@@ -8,4 +8,4 @@ export async function exec(command, args, { cwd } = {}) {
 }
 export const readTextFile = async (path) => readFileSync(path, "utf8");
 const unused = () => { throw new Error("Not in tests."); };
-export { unused as focused, unused as home, unused as panes, unused as setShared, unused as shared, unused as spaces };
+export { unused as appHome, unused as focused, unused as home, unused as panes, unused as setShared, unused as shared, unused as spaces };
