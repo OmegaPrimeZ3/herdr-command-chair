@@ -5,6 +5,7 @@
     { "title": "Command Chair: expand or shrink the map", "command": "command-chair.expand", "group": "Command Chair", "words": "map full screen agents" },
     { "title": "Command Chair: answer the agent that has waited longest", "command": "command-chair.reply", "group": "Command Chair", "words": "blocked permission question respond" },
     { "title": "Command Chair: show the board or the map", "command": "command-chair.board", "group": "Command Chair", "words": "kanban issues columns work" },
+    { "title": "Command Chair: summary of the work", "command": "command-chair.summary", "group": "Command Chair", "words": "copy markdown today yesterday week" },
     { "title": "Command Chair: show the timeline or the map", "command": "command-chair.timeline", "group": "Command Chair", "words": "history waited hours agents" },
     { "title": "Command Chair: move around the map with the keyboard", "command": "command-chair.keys", "group": "Command Chair", "words": "arrows select focus" },
     { "title": "Command Chair: start an agent", "command": "command-chair.launch", "group": "Command Chair", "words": "task template launch worktree" },
