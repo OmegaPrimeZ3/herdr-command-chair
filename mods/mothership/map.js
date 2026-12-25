@@ -11,7 +11,7 @@ import { diffFleet, tripFor } from "./fleet.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
   clearLog, currentFleet, currentSpaces, demoStep, focusedId, isDemo, motionOn, openBody, openSpace,
-  record, setDemoStep, toggleDock, toggleExpanded, toggleMotion,
+  record, setDemoStep, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
 const WATCH_MS = 300;
@@ -40,7 +40,7 @@ export class MapRole {
   command(name) {
     if (name === "expand") toggleExpanded();
     if (name === "motion") toggleMotion();
-    if (name === "git" || name === "issues") toggleDock(name);
+    if (name === "git" || name === "issues") togglePanel(name);
     if (name === "demo") {
       clearLog();
       setDemoStep(isDemo() ? null : 0);

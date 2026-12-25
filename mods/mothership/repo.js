@@ -1,4 +1,4 @@
-// Which repository the dock is about, and every git command it runs.
+// Which repository the Git and Issues panels are about, and every git command it runs.
 
 import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
 import { LOG_FORMAT, parseLog, parseRemote, parseStatus } from "./gitmodel.js";

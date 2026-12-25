@@ -77,20 +77,24 @@ export function toggleExpanded() {
   run("layout.resize", { id: "strip", weight: 1 });
 }
 
-// ---- the dock
+// ---- the Git and Issues panels
 
-export const DOCK = "dock";
-export const dockTab = () => shared("mothership.dock") ?? "git";
-export const dockShows = (tab) => dockTab() === tab && !findNode(layout(), DOCK)?.hidden;
+const SIDE = "side"; // The column that holds both.
+const PANELS = ["git", "issues"];
+const hidden = (id) => findNode(layout(), id)?.hidden === true;
 
-/** Opens the dock on a tab, or closes it when that tab already shows. */
-export function toggleDock(tab) {
-  if (dockShows(tab)) {
-    run("layout.hide", { id: DOCK });
+export const panelShows = (id) => !hidden(SIDE) && !hidden(id);
+
+/** Shows or hides one panel. The column goes with the last one, or it would leave a gap. */
+export function togglePanel(id) {
+  if (panelShows(id)) {
+    const last = PANELS.every((other) => other === id || hidden(other));
+    run("layout.hide", { id });
+    if (last) run("layout.hide", { id: SIDE });
     return;
   }
-  setShared("mothership.dock", tab);
-  run("layout.show", { id: DOCK });
+  run("layout.show", { id });
+  run("layout.show", { id: SIDE });
 }
 
 // ---- going places

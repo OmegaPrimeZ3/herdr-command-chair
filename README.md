@@ -59,9 +59,10 @@ They have no keys by default. To add some, put this in `~/.config/herdr-app/keys
 
 ## Git and issues
 
-The dock on the right follows the focused terminal's repository. When that terminal isn't
-in one, it lists the repositories under its folder; the one you pick is kept for the space.
-Click its name to pick another.
+Git and Issues are separate panels, one above the other on the right. Drag the line between
+them to resize, or hide either one. Both follow the focused terminal's repository. When that
+terminal isn't in one, they list the repositories under its folder; the one you pick applies
+to both and is kept for the space. Click its name to pick another.
 
 - Pull only fast-forwards, and nothing force-pushes or discards changes.
 - "Open a pull request" opens GitHub's form; you send it from there.
@@ -114,7 +115,7 @@ npm run art    # redraws mods/mothership/art from tools/build-art.mjs
 | `chart.js` | Where everything sits on the map. Pure |
 | `state.js` | Reads Herdr and runs its commands for every pane |
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
-| `dock.js` | Finds the repository and holds the two panels |
+| `panelframe.js` | The frame around Git and around Issues: finds the repository |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `diff.js` | The diff dialog |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |

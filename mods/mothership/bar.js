@@ -5,7 +5,7 @@ import { h_flex } from "gpui-base";
 import { openOverlay, run, spaces, theme, window as win } from "herdr";
 import { countByStatus } from "./fleet.js";
 import { art, dot, iconButton, own, statusColor } from "./kit.js";
-import { currentFleet, dockShows, isExpanded, motionOn, openBody, toggleDock, toggleExpanded, toggleMotion } from "./state.js";
+import { currentFleet, panelShows, isExpanded, motionOn, openBody, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
 
 export class BarRole {
   render() {
@@ -33,8 +33,8 @@ export class BarRole {
       )
       .children(this.alert(t, fleet))
       .child(this.counts(t, fleet))
-      .child(iconButton("mothership-git", art("branch"), "Git", dockShows("git"), () => toggleDock("git")))
-      .child(iconButton("mothership-issues", art("issue"), "Issues", dockShows("issues"), () => toggleDock("issues")))
+      .child(iconButton("mothership-git", art("branch"), "Git", panelShows("git"), () => togglePanel("git")))
+      .child(iconButton("mothership-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
       .child(iconButton("mothership-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
       .child(iconButton("mothership-expand", art(isExpanded() ? "shrink" : "expand"),
         isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded));

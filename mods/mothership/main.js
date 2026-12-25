@@ -4,18 +4,28 @@ import { View } from "gpui-kit";
 import { props } from "herdr";
 import { BarRole } from "./bar.js";
 import { DiffRole } from "./diff.js";
-import { DockRole } from "./dock.js";
+import { GitPanel } from "./gitpanel.js";
+import { IssuesPanel } from "./issuespanel.js";
 import { LogRole } from "./log.js";
 import { MapRole } from "./map.js";
+import { PanelFrame } from "./panelframe.js";
 import { RosterRole } from "./roster.js";
 import { VitalsRole } from "./vitals.js";
 
-const ROLES = { bar: BarRole, diff: DiffRole, dock: DockRole, log: LogRole, map: MapRole, roster: RosterRole, vitals: VitalsRole };
+const ROLES = {
+  bar: () => new BarRole(),
+  diff: () => new DiffRole(),
+  git: () => new PanelFrame("git", "Git", new GitPanel()),
+  issues: () => new PanelFrame("issues", "Issues", new IssuesPanel()),
+  log: () => new LogRole(),
+  map: () => new MapRole(),
+  roster: () => new RosterRole(),
+  vitals: () => new VitalsRole(),
+};
 
 export default class Mothership extends View {
   init(_props, cx) {
-    const Role = ROLES[props()?.role] ?? MapRole;
-    this.role = new Role();
+    this.role = (ROLES[props()?.role] ?? ROLES.map)();
     this.role.init?.(cx);
   }
 

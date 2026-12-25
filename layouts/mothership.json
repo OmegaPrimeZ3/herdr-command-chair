@@ -202,25 +202,50 @@
           ]
         },
         {
-          "id": "dock",
-          "type": "block",
+          "id": "side",
+          "type": "column",
           "size": {
             "px": 320
           },
           "min": 260,
           "max": 620,
-          "background": "surface",
-          "border": {
-            "width": 1,
-            "color": "border"
-          },
-          "radius": 10,
-          "content": {
-            "mod": "mothership",
-            "props": {
-              "role": "dock"
+          "gap": 8,
+          "children": [
+            {
+              "id": "git",
+              "type": "block",
+              "min": 160,
+              "background": "surface",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10,
+              "content": {
+                "mod": "mothership",
+                "props": {
+                  "role": "git"
+                }
+              }
+            },
+            {
+              "id": "issues",
+              "type": "block",
+              "min": 160,
+              "background": "surface",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10,
+              "content": {
+                "mod": "mothership",
+                "props": {
+                  "role": "issues"
+                }
+              }
             }
-          }
+          ]
         }
       ]
     },
