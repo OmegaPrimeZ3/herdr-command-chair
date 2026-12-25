@@ -8,6 +8,7 @@ import { assign, refuseInDemo } from "./handoff.js";
 import { enqueue, pendingLaunch } from "./launcher.js";
 import { identify, markReviewer, reviewerAt } from "./reviewers.js";
 import { snapshot } from "./fingerprint.js";
+import { forgeKey } from "./prreviewmodel.js";
 import { REVIEWS, findingName, findingsTask, isOld, keepReview, parseReview, reviewTask } from "./reviewmodel.js";
 import { READ, checkoutKey, git, mustBeOn, readStatus, trunkOf } from "./repo.js";
 
@@ -27,8 +28,11 @@ export const DEMO_REVIEWS = "command-chair.demo-reviews";
 const listed = (key) => shared(key) ?? [];
 const all = () => listed(isDemo() ? DEMO_REVIEWS : REVIEWS);
 
-/** This checkout's latest, or null. */
-export const reviewFor = (repo) => all().find((r) => r.checkout === checkoutKey(repo)) ?? null;
+/** What a review is kept under: a checkout's own work, or a pull request reviewed from it. */
+export const keyFor = (repo, number) => (number === undefined ? checkoutKey(repo) : JSON.stringify([forgeKey(repo), "pr", number]));
+
+/** This checkout's latest, or that of pull request `number`, or null. */
+export const reviewFor = (repo, number) => all().find((r) => r.checkout === keyFor(repo, number)) ?? null;
 
 /** False if another review has taken its place. */
 function update(id, change) {
@@ -83,21 +87,36 @@ export async function readNow(repo, { what }) {
  * throws if it's no longer wanted: asked as it's queued and as its tab opens.
  */
 export async function startReview({ repo, branch, choice, what, look, space, check }) {
-  const demo = isDemo();
-  const busy = "Another agent is still starting. Try again in a moment.";
-  if (!demo && pendingLaunch()) throw new Error(busy);
+  const demo = isDemo(); // As it was when asked for: leaving the simulation meanwhile starts nothing real.
+  mayStart();
   await mustBeOn(repo, branch, "Nothing was started.");
   const { status, trunk, base, commits, uncommitted } = await reviewable(repo);
   if (!status.hasHead) throw new Error("Commit something first.");
   if (what === "branch" && !trunk) throw new Error("There's no main branch to compare with. Review the uncommitted changes.");
   if (what === "branch" && !commits) throw new Error(`There are no commits since ${trunk.name} to review.`);
   if (what === "changes" && !uncommitted) throw new Error("Nothing is uncommitted, so there's nothing to review.");
-  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
-  const review = {
-    id, checkout: checkoutKey(repo), on: repo.on, branch, what, trunk, base, tip: status.head,
+  const review = newReview(choice, {
+    checkout: keyFor(repo), on: repo.on, branch, what, trunk, base, tip: status.head,
     print: what === "changes" ? (await snapshot(repo)).dirty : null,
-    name: choice.name, tab: `review: ${choice.name} ${id.slice(-4)}`, at: Date.now(), state: "open",
-  };
+  });
+  const task = (path) => reviewTask({ what, branch, trunk: trunk?.name, base, tip: review.tip, look, path });
+  return launchReviewer({ repo, branch: branch ?? status.head, choice, space, review, task, check, demo });
+}
+
+export function mayStart() {
+  if (!isDemo() && pendingLaunch()) throw new Error("Another agent is still starting. Try again in a moment.");
+}
+
+export function newReview(choice, about) {
+  const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  return { ...about, id, name: choice.name, tab: `review: ${choice.name} ${id.slice(-4)}`, at: Date.now(), state: "open" };
+}
+
+/**
+ * Keeps `review` as the latest for its key and starts `choice` on `task(path)`, the file to report to.
+ * `branch` is what must still be checked out. null in the simulation, where nothing is started.
+ */
+export async function launchReviewer({ repo, branch, choice, space, review, task, check, demo }) {
   if (demo) {
     setShared(DEMO_REVIEWS, keepReview(listed(DEMO_REVIEWS), { ...review, demo: true }));
     return null;
@@ -106,21 +125,20 @@ export async function startReview({ repo, branch, choice, what, look, space, che
   review.folder = await sh(MAKE_FOLDER, [], { on: repo.on });
   // Another launch can have been asked for while this one was being readied.
   try {
-    if (pendingLaunch()) throw new Error(busy);
+    mayStart();
     check?.();
   } catch (e) {
     await discard(review);
     throw e;
   }
-  const task = reviewTask({ what, branch, trunk: trunk?.name, base, tip: review.tip, look, path: `${review.folder}/${FILE}` });
-  const before = reviewFor(repo);
+  const before = listed(REVIEWS).find((r) => r.checkout === review.checkout) ?? null;
   setShared(REVIEWS, keepReview(listed(REVIEWS), review));
   markReviewer(review.tab);
   return enqueue({
-    repo, branch: branch ?? status.head, choice, task, space, next: null, name: review.tab, focus: false, check,
+    repo, branch, choice, task: task(`${review.folder}/${FILE}`), space, next: null, name: review.tab, focus: false, check,
     ended: (error) => {
       if (!error) return;
-      const others = listed(REVIEWS).filter((r) => r.id !== id);
+      const others = listed(REVIEWS).filter((r) => r.id !== review.id);
       setShared(REVIEWS, before ? keepReview(others, before) : others);
       discard(review).catch(() => {}); // An empty folder left behind does no harm.
     },
@@ -236,6 +254,13 @@ const DEMO_FINDINGS = {
     { path: "src/receipt.js", line: 1, severity: "should-fix", title: "The receipt is only a number", detail: "It leaves out what was bought and the total." },
     { path: "notes.txt", line: 1, severity: "nit", title: "Note left in the checkout", detail: "Move it to an issue, or ignore the file." },
   ],
+  pr152: [
+    { path: "src/cart.js", line: 6, severity: "should-fix", title: "A cart that was never saved loads as null", detail: "Return an empty list instead." },
+  ],
+  pr149: [
+    { path: "src/receipt.js", line: 3, severity: "nit", title: "The currency is fixed", detail: "Take it from the order." },
+  ],
 };
 
-const demoFindings = ({ what }) => ({ summary: "A sample review. Nothing was started.", findings: DEMO_FINDINGS[what] });
+// The simulation's pull requests have their number at the start of their commit.
+const demoFindings = ({ what, tip }) => ({ summary: "A sample review. Nothing was started.", findings: DEMO_FINDINGS[what === "pr" ? `pr${parseInt(tip, 10)}` : what] });

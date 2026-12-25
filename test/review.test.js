@@ -407,3 +407,12 @@ test("the simulation's reviews don't push out real ones", async (t) => {
   assert.equal(reviewFor(r.repo), null);
   assert.deepEqual(shared("command-chair.reviews"), real);
 });
+
+test("leaving the simulation while its review is being readied starts nothing real", async (t) => {
+  const r = await repository(t);
+  setShared("command-chair.demo", 0);
+  t.after(() => setShared("command-chair.demo", null));
+  const started = startReview({ repo: r.repo, branch: "feat/x", choice, what: "branch", look: "", space: "s" });
+  setShared("command-chair.demo", null);
+  assert.equal(await started, null);
+});
