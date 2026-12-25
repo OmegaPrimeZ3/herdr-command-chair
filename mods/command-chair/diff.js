@@ -3,9 +3,9 @@
 
 import { div, uniform_list } from "gpui-kit";
 import { VirtualListScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-base";
-import { closeOverlay, props, settings, theme } from "herdr";
+import { props, settings, theme } from "herdr";
 import { parseDiff } from "./difftext.js";
-import { MONO, emptyNote, fileLabel, iconButton, notice } from "./kit.js";
+import { MONO, emptyNote, fileLabel, notice, closeButton } from "./kit.js";
 import { CLEAR, tint } from "./looks.js";
 import { NotesBar } from "./notesbar.js";
 import { readDiff } from "./repo.js";
@@ -88,7 +88,7 @@ export class DiffRole {
     return h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
       .child(div().flex_1().min_w(0).truncate().text_size(13).font_semibold().text_color(t.foreground).child(title))
       .children(this.headerButtons(t))
-      .child(iconButton("diff-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay)));
+      .child(closeButton("diff-close", overlay));
   }
 
   content(t) {

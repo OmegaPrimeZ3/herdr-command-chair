@@ -6,9 +6,10 @@
 
 import { active } from "./checkmodel.js";
 import { findingName } from "./reviewmodel.js";
+import { plural } from "./words.js";
 
 export const DEFAULTS = { on: false, checks: true, review: false, reviewer: null, rounds: 3, fix: "blockers" };
-export const MOST_ROUNDS = 5;
+const MOST_ROUNDS = 5;
 export const STALL_MS = 60 * 60000;
 /** How long an agent or a worktree can be missing: right after a restart nothing is listed yet. */
 export const GONE_MS = 20000;
@@ -43,7 +44,7 @@ export function refusal({ on, checks, review, reviewer }, command) {
 /** "checks, then review, up to 3 rounds" */
 export function planText({ checks, review, rounds }) {
   const steps = [checks && "checks", review && "review"].filter(Boolean).join(", then ");
-  return `${steps}, up to ${rounds} ${rounds === 1 ? "round" : "rounds"}`;
+  return `${steps}, up to ${plural(rounds, "round")}`;
 }
 
 export function newRun({ id, repo, branch, issue, title, tab, tip, conf }, now) {
@@ -69,7 +70,7 @@ const asked = (seen, now) => ({ sentAt: now, sentPrint: seen.print, changedAt: n
 
 /** One more return to the agent, or the end when there have been enough. */
 function sendBack(run, seen, now, action, more) {
-  if (run.round >= run.conf.rounds) return stop(`Still failing after ${run.round} ${run.round === 1 ? "round" : "rounds"}.`);
+  if (run.round >= run.conf.rounds) return stop(`Still failing after ${plural(run.round, "round")}.`);
   return { ...action, patch: { ...asked(seen, now), step: "fix", round: run.round + 1, askedCommit: false, reviewId: null, checkName: null, rechecks: 0, ...more } };
 }
 
