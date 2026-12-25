@@ -2,6 +2,7 @@
 
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
+import { openOverlay } from "herdr";
 import { conflictTask } from "./handofftext.js";
 import { art, counted, emptyNote, field, fileLabel, heading, iconButton, textButton } from "./kit.js";
 import { abortMerge, finishMerge } from "./merge.js";
@@ -70,11 +71,18 @@ export class ChangesTab {
         .child(textButton(t, "git-commit", s.staged.length === 1 ? "Commit 1 file" : `Commit ${s.staged.length} files`, (_e, cx) => this.commit(cx), { primary: true, disabled }))] : []);
   }
 
+  openConflict(path) {
+    openOverlay({
+      mod: "command-chair", kind: "dialog", width: 0.8, height: 0.8,
+      props: { role: "conflict", repo: this.panel.repo, path },
+    });
+  }
+
   /** In place of the commit box while a merge waits on conflicts. */
   mergeBox(t, s) {
     const { panel } = this;
     const left = conflictsIn(s).length;
-    const text = left ? "Fix the files under Conflicts, or have an agent do it. Press + on each to mark it resolved." : "No conflicts left.";
+    const text = left ? "Click each file under Conflicts to fix it, or have an agent do it. Press + on one fixed elsewhere." : "No conflicts left.";
     return v_flex().flex_none().mx(8).mb(8).p(8).gap(6).rounded(6).bg(t.raised).text_size(12)
       .child(div().truncate().font_semibold().text_color(t.foreground).child(panel.merging.message.split("\n")[0]))
       .child(div().text_color(t.muted).child(text))
@@ -108,7 +116,7 @@ export class ChangesTab {
   file(t, file, staged, move, verb) {
     const { panel } = this;
     return h_flex().id(`git-${staged}-${file.path}`).flex_none().h(26).pl(12).pr(6).gap(8).items_center().cursor_pointer()
-      .hover((el) => el.bg(t.hover)).on_click(() => panel.diff(file.path, { file, staged }))
+      .hover((el) => el.bg(t.hover)).on_click(() => (file.mark === "U" ? this.openConflict(file.path) : panel.diff(file.path, { file, staged })))
       .children(fileLabel(t, file, 170))
       .child(iconButton(`git-move-${staged}-${file.path}`, art(staged ? "minus" : "plus"), verb, false, (_e, cx) => {
         cx.stop_propagation();

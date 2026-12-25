@@ -120,8 +120,15 @@ to both and is kept for the space. Click its name to pick another.
 - With a message there is always a merge commit. Without one, Git just moves the branch
   forward when it can.
 - It won't start with uncommitted changes, since aborting could lose them.
-- On a conflict, press **Ask its agent to fix**, or fix the files in a terminal. Then press **+** on each, then **Finish merge**. A
-  file that still has conflict markers can't be marked resolved. **Abort** goes back to before.
+- On a conflict, click each file under **Conflicts** to fix it, or press **Ask its agent to fix**. Then press
+  **Finish merge**. **Abort** goes back to before.
+- A conflicted file shows each conflict with both sides next to each other, under their branches' names. Take one,
+  the other or both, and change your mind until you press **Save and mark resolved**. **Save** writes only what
+  you've chosen, and leaves the rest for later. If the file has changed since it was read, nothing is written.
+- **Settle the whole file…** keeps one side's version, or deletes it. That's also what you get when one side deleted
+  the file, or it's an image or other binary.
+- Single conflicts can't be saved in a repository on another machine, or in a file that isn't UTF-8 or is over 1 MB.
+- For files fixed in a terminal, press **+** on each. One that still has conflict markers can't be marked resolved.
 
 ### One worktree per issue
 
@@ -235,6 +242,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `handoff.js`, `handofftext.js` | Giving an agent an issue or a job |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
 | `merge.js`, `mergeform.js` | Merging, and its form |
+| `conflict.js`, `conflictfile.js` | The dialog for a conflicted file; reading and settling one |
+| `conflicttext.js` | Finds the conflicts in a text, and puts it back together. Pure |
 | `stash.js` | Putting work aside |
 | `branchpicker.js` | The list of branches to switch to or merge |
 | `pullrequest.js`, `prform.js`, `messagefields.js` | The branch's pull request, and its form |
