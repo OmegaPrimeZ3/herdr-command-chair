@@ -13,6 +13,8 @@ const PAST = {
   qa: "-47 w7 e2 w2 d1 -1",
   "lead-2": "w11 d4 w9 b6 w21 i3 w6",
   migrator: "-6 w8 b3 w16 d7 -20",
+  "lead-4": "-36 w14 d2 i6 -2",
+  links: "-38 w6 e4 w7 d3 -2",
   "lead-3": "-9 w22 d12 i17",
 };
 
