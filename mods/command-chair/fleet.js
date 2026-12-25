@@ -187,6 +187,13 @@ export function waiting(fleet) {
   return fleet.filter((b) => b.status === "blocked").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
 }
 
+/** The others waiting: the next after `id` first, in the order of waiting(), going round. */
+export function waitingAfter(fleet, id) {
+  const all = waiting(fleet);
+  const at = all.findIndex((b) => b.id === id);
+  return [...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))];
+}
+
 /** How many have each status. One that hit an error has stopped too, so it counts as done. */
 export function countByStatus(fleet) {
   const counts = { working: 0, blocked: 0, done: 0, idle: 0, unknown: 0 };

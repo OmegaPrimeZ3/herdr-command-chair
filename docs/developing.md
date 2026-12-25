@@ -99,7 +99,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `fingerprint.js` | A checkout's commit, branch and uncommitted work, to tell whether it has moved |
 | `outbox.js` | The map's queue of sends to each agent and notices for failures after closing |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
-| `reply.js` | The bar over a waiting agent's terminal |
+| `reply.js` | The bar over a waiting agent's terminal, and going on to the next |
 | `gitmodel.js` | Reads what they print. Pure |
 | `waitinglist.js` | Pull requests waiting for your review: reading and listing them |
 | `prdiff.js`, `finishreview.js` | One's diff and its comments; the last look before the review is sent |

@@ -52,7 +52,10 @@
 - **Come back to a summary.** After 3 minutes or more in another app, the log says who needs you, who hit
   an error, who finished and who exited meanwhile. Click a line to go there.
 - **Answer from the map.** Click a red beacon, or the alert in the title bar, and that agent's
-  live terminal opens over whatever you're doing. It closes once the agent has its answer.
+  live terminal opens over whatever you're doing. It closes once the agent has its answer. With
+  others waiting, the bar says how many, and **Next** goes to the next, in the order they've waited.
+  After an answer it offers **Next** for 4 seconds before closing, and never moves on by itself. Keys
+  typed then reach no agent; if the same one asks again, click its terminal to answer.
 - **Start an agent** with the circled plus in the title bar. Search installed agents and
   `hc` templates, enter a task, and choose a new tab here or a new space with its own
   worktree. The branch takes its name from the task, such as `task/fix-login`, with a
