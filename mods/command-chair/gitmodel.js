@@ -37,13 +37,25 @@ function readChange(status, entry) {
   if (unstaged !== ".") status.unstaged.push({ path, mark: unstaged });
 }
 
-/** `git worktree list --porcelain` as [{ path, branch }], without ones whose folder is gone. */
+/** How many files are uncommitted. One can be both staged and changed again since. */
+export const changedCount = (status) => new Set([...status.staged, ...status.unstaged].map((f) => f.path)).size;
+
+/**
+ * `git worktree list --porcelain` as [{ path, branch, head, main, locked }], without
+ * ones whose folder is gone. `head` is null before the first commit.
+ */
 export function parseWorktrees(text) {
-  return text.split("\n\n").flatMap((block) => {
+  return text.split("\n\n").flatMap((block, i) => {
     const lines = block.split("\n");
     const after = (word) => lines.find((l) => l.startsWith(`${word} `))?.slice(word.length + 1);
-    if (!after("worktree") || lines.some((l) => l.startsWith("prunable"))) return [];
-    return [{ path: after("worktree"), branch: after("branch")?.replace("refs/heads/", "") ?? null }];
+    if (!after("worktree") || lines.some((l) => l === "bare" || l.startsWith("prunable"))) return [];
+    return [{
+      path: after("worktree"),
+      branch: after("branch")?.replace("refs/heads/", "") ?? null,
+      head: /[^0]/.test(after("HEAD") ?? "") ? after("HEAD") : null,
+      main: i === 0, // Git lists it first.
+      locked: lines.some((l) => /^locked( |$)/.test(l)),
+    }];
   });
 }
 

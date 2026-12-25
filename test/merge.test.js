@@ -237,6 +237,8 @@ test("the simulation's repository has something to show in every tab, and a remo
   t.after(() => rmSync(home, { recursive: true }));
   const { demoRoot, makeDemoRepo } = await import("../mods/command-chair/demorepo.js");
   const { forgeFor } = await import("../mods/command-chair/forges/index.js");
+  const { listWorktrees } = await import("../mods/command-chair/worktrees.js");
+  const { readWorktrees } = await import("../mods/command-chair/worktreestate.js");
   await makeDemoRepo();
   await makeDemoRepo(); // Again, over the last one.
   const repo = await repoGit.findRepo({ tries: [demoRoot()], on: null });
@@ -245,6 +247,8 @@ test("the simulation's repository has something to show in every tab, and a remo
   assert.deepEqual([status.branch, status.staged.length, status.unstaged.length, status.trunk.name], ["feat/checkout", 1, 2, "main"]);
   assert.equal((await readStashes(repo)).length, 1);
   assert.equal((await forgeFor(repo).branchPr(repo, "feat/checkout")).number, 140);
+  const trees = await readWorktrees(repo, await listWorktrees(repo));
+  assert.deepEqual(trees.map((w) => [w.branch, w.main, w.progress]), [["feat/checkout", true, "open"], ["issue/117/refund-to-the-cent", false, "merged"]]);
   await repoGit.commit(repo, "More");
   await repoGit.push(repo, status.upstream);
   assert.equal((await repoGit.readRepo(repo)).ahead, 0);

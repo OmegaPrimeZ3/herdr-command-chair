@@ -3,7 +3,7 @@
 import { appHome, openOverlay, readTextFile, run, spaces } from "herdr";
 import { parseWorktrees } from "./gitmodel.js";
 import { branchFor, issueKeyOf } from "./issuebranch.js";
-import { NETWORK_MS, git, must } from "./repo.js";
+import { NETWORK_MS, READ, git, must } from "./repo.js";
 
 const CHECKOUT_MS = 600000;
 // Skips what the main checkout lacks, and never replaces a file.
@@ -16,11 +16,14 @@ for f; do
 done`;
 
 // The checkout on screen can be a worktree that gets removed; the main one stays.
-const inMain = (repo, args, timeout) => git({ ...repo, root: repo.main }, args, timeout);
+export const inMain = (repo, args, timeout) => git({ ...repo, root: repo.main }, args, timeout);
 
-/** The repository's issue worktrees: [{ path, branch, key }]. */
+/** Every checkout of the repository, the main one first, as parseWorktrees() gives them. */
+export const listWorktrees = async (repo) => parseWorktrees(await inMain(repo, [...READ, "worktree", "list", "--porcelain"]));
+
+/** The repository's issue worktrees, each with its issue's `key`. */
 export async function issueWorktrees(repo) {
-  return parseWorktrees(await inMain(repo, ["worktree", "list", "--porcelain"]))
+  return (await listWorktrees(repo))
     .map((w) => ({ ...w, key: issueKeyOf(w.branch) }))
     .filter((w) => w.key);
 }

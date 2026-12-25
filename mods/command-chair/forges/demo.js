@@ -1,7 +1,7 @@
 // The simulation's pull requests, in memory.
 
 const pr = (number, title, more) => ({
-  number, title, url: "https://example.com/", state: "OPEN", closedAt: null, isDraft: false, reviewDecision: "", statusCheckRollup: [], reviews: [], ...more,
+  number, title, url: "https://example.com/", state: "OPEN", headRefOid: null, closedAt: null, isDraft: false, reviewDecision: "", statusCheckRollup: [], reviews: [], ...more,
 });
 const byBranch = new Map([
   ["feat/checkout", pr(140, "Pay on one page", { statusCheckRollup: [{ name: "Unit tests", conclusion: "FAILURE" }, { name: "Lint", conclusion: "SUCCESS" }] })],
