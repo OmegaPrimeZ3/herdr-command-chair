@@ -56,7 +56,8 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.message` | Opens the message box with the selected agent ticked |
-| `command-chair.fit` | Lets the map size itself again after you dragged it |
+| `command-chair.half` | Splits the height evenly between the map and the terminals |
+| `command-chair.fit` | Keeps the map only as tall as its agents need |
 | `command-chair.git` | Shows or hides Git |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
@@ -70,9 +71,9 @@ They have no keys by default. To add some, put this in `~/.config/herdr-app/keys
 
 ### Making room
 
-- **The map sizes itself.** It's a strip with a few agents and grows as more start or launch
-  helpers. It shrinks back after two quiet minutes. Drag its edge and it keeps your size
-  until you run `command-chair.fit`.
+- **The map and the terminals share the height evenly.** Drag the line between them to change
+  it, and run `command-chair.half` to go back. With `command-chair.fit` the map is a strip that
+  grows as agents start or launch helpers, and shrinks back after two quiet minutes.
 - **Click a panel's title to fold it.** Git and Issues share a column, so folding one opens
   the other. Agents always stays open.
 - **Agents** are listed by who needs you: blocked, finished, working, then idle.
