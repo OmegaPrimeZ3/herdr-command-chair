@@ -24,6 +24,7 @@ import * as git from "./repo.js";
 import { openReview, reviewRow } from "./reviewview.js";
 import { stash } from "./stash.js";
 import { StashTab } from "./stashtab.js";
+import { WaitingList } from "./waitinglist.js";
 import { WorktreeOverview } from "./worktreeoverview.js";
 
 const READ_MS = 4000;
@@ -69,6 +70,7 @@ export class GitPanel extends RepoPanel {
       onCancel: cancel,
     });
     this.overview = new WorktreeOverview(this, cancel);
+    this.waiting = new WaitingList({ onBack: cancel });
     this.tab = "changes";
     super.init(cx);
   }
@@ -97,6 +99,7 @@ export class GitPanel extends RepoPanel {
     this.refresh(cx, READ_MS, (repo) => reader.read(repo, this.opened === "worktrees"));
     if (this.opened === "worktrees") this.overview.tick(cx);
     this.pullRequest.tick(cx, this.repo, this.status);
+    this.waiting.tick(cx, this.repo);
     if (this.status) readAvatars(cx, this.repo, this.status.log);
   }
 
@@ -122,7 +125,7 @@ export class GitPanel extends RepoPanel {
     else this.act(cx, "Pulling", git.pull);
   }
 
-  /** Opens "branches", "merge", "pr", "worktrees" or "more", or closes it. `from` is a branch to merge right away. */
+  /** Opens "branches", "merge", "pr", "worktrees", "waiting" or "more", or closes it. `from` is a branch to merge right away. */
   open(cx, what, from) {
     if (this.opened === what && !from) {
       this.close();
@@ -130,7 +133,7 @@ export class GitPanel extends RepoPanel {
       return;
     }
     const { repo, status } = this;
-    if (["pr", "worktrees", "more"].includes(what)) {
+    if (["pr", "worktrees", "waiting", "more"].includes(what)) {
       this.opened = what;
       if (what === "pr") this.prForm.show(cx, repo, status);
       if (what === "worktrees") this.overview.open(cx);
@@ -189,6 +192,7 @@ export class GitPanel extends RepoPanel {
     if (this.opened === "merge" && !this.merging) return [this.mergeForm.render(t, this.busy)];
     if (this.opened === "pr") return [this.prForm.render(t, this.busy)];
     if (this.opened === "worktrees") return [this.overview.render(t)];
+    if (this.opened === "waiting") return [this.waiting.render(t, this.repo)];
     return this.tabbed(t, s);
   }
 
@@ -254,6 +258,9 @@ export class GitPanel extends RepoPanel {
         ? [item("review", `Review what's new since ${s.trunk.name}`, () => this.diff(`${s.branch ?? "This commit"}, since ${s.trunk.name}`, { since: s.trunk.ref }))]
         : [])
       .children(s.hasHead ? [item("reviewed", "Have it reviewed…", () => openReview(this.repo, true))] : [])
+      .children(this.waiting.offered(this.repo)
+        ? [item("waiting", counted(t, "Waiting for your review", this.waiting.count(this.repo)), (cx) => this.open(cx, "waiting"))]
+        : [])
       .children(this.pullRequest.canCreate(s) ? [item("pr", `Create a ${forgeFor(this.repo).noun}…`, (cx) => this.open(cx, "pr"))] : [])
       .child(item("worktrees", counted(t, "Worktrees", this.worktrees.length), (cx) => this.open(cx, "worktrees")))
       .children(dirty ? [item("stash", name ? `Stash changes as "${name}"` : "Stash changes", (cx) => this.stash(cx))] : []);

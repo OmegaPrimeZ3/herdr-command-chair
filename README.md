@@ -39,6 +39,8 @@ The map expanded, with `command-chair.expand`:
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **Have another agent review the branch.** Its findings come back as a list, and the ones you tick
   go to the agent that did the work.
+- **See who's waiting for your review,** read a pull request's diff, comment on its lines, have an
+  agent read it first, and send it all as one review.
 - **The first time, the map explains itself.** With no agent running it offers to start one or to
   watch the simulation, and names what's missing (`git`, `gh` and its login, a coding agent) with the
   command that gets it, on the machine of the space you're in. It goes once an agent runs, or with **Don't show again**.
@@ -208,7 +210,8 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   or pull request message. The commits listed in one are brought up to date when you open it again.
 - An action goes on when you leave its repository. If it fails there, a notification says so.
 - The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
-  review, having another agent review it, pull request, worktrees and stash.
+  review, having another agent review it, pull requests waiting for your review, pull request,
+  worktrees and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
 - A diff of several files lists them on the left, with lines added and removed. Click one to
@@ -362,6 +365,35 @@ and the age of its last commit.
   goes there. Only you close it.
 - Each checkout keeps its latest review, also through a restart, for the newest 20 checkouts.
   Starting another stops waiting for the one before.
+
+### Reviewing other people's pull requests
+
+**Waiting for your review** in the **…** menu shows how many of the repository's open pull requests
+ask for you, and lists them: title, author, how long it's been open, lines added and removed,
+and the state of its checks. With more than 50 it says **50+** and lists the first 50. The list is read at most every 5 minutes, while Git is shown and the
+window is active. **Refresh** reads it now.
+
+- Click one to read its diff, at the commit it had when you clicked. Comment on its lines as in any
+  diff. The comments are kept, also through a restart, until they've been sent. They, the summary and
+  an agent's review belong to the repository on GitHub, so they don't follow a checkout whose
+  `origin` changes.
+- **Finish the review…** shows every comment, a box for a summary and the verdict: **Comment**,
+  **Ask for changes** or **Approve**. None is chosen for you. **Send** posts it all as one review,
+  public under your name. While it's being sent, also after closing and reopening, nothing else
+  can be. If GitHub's answer is lost, the review is looked for on the pull request before **Send** is
+  offered again. A summary is needed unless you approve. It's handed to `gh` in a file
+  in `data/command-chair/`, removed right after.
+- If it, or the branch it goes into, has changed since you opened it, nothing is sent. Close it and open it again. A comment
+  whose line has changed says so, and has to be edited or removed before sending.
+- **Have an agent review it first…** starts an agent in your checkout. Its commits are fetched and
+  **not checked out**, so the author's files, instructions and hooks don't run or become the agent's
+  own. It's told that everything in them is other people's words. Tick the findings you agree with
+  and press **Add as comments**. They're ordinary comments, to edit or remove. Nothing is sent by
+  itself. A finding about a line the diff doesn't show can't be a comment.
+- A pull request's title and diff are only ever shown as plain text.
+- GitHub takes reviews from here. On GitLab, with a token, merge requests that name you as reviewer
+  are listed and their diffs shown, without size or checks, and you review them on their pages.
+- The simulation has two waiting, and sends nothing.
 
 ### Finishing a branch
 
@@ -518,6 +550,11 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
+| `waitinglist.js` | Pull requests waiting for your review: reading and listing them |
+| `prdiff.js`, `finishreview.js` | One's diff and its comments; the last look before the review is sent |
+| `prreviewview.js`, `prreview.js` | An agent's review of one: choosing and showing it; fetching its commits and starting it |
+| `prsending.js` | Which reviews are on their way, so none is sent twice |
+| `prreviewmodel.js` | What's said of one, whether a review can be sent and what goes in it. Pure |
 | `looks.js` | The four looks' colors, and putting one on the layout. Pure |
 | `looksmenu.js` | The **Looks** dialog |
 | `kit.js` | Shared drawing pieces |

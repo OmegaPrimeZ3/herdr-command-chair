@@ -22,6 +22,24 @@
 //                                 what a limit left out, or is null
 //   checkLog(repo, check)         the last 200 lines of one of those checks' log, as text
 //
+// Reviewing other people's is optional too. A forge without `waiting` shows nothing of it,
+// and one without `sendReview` only shows the diffs:
+//   waiting(repo)                 the open ones asking for the person's review, the latest first:
+//                                 [{ number, title, author, url, createdAt, additions, deletions,
+//                                 checks, draft, head, base, baseRef }], 51 at most. `head` is its
+//                                 last commit and `base` that of the branch `baseRef` it goes into,
+//                                 as full hashes. `additions`,
+//                                 `deletions` and `checks` (as statusCheckRollup below) are null
+//                                 where the forge doesn't say. null when it can't be asked
+//   prDiff(repo, pr)              its diff at `pr.head`, as text
+//   sendReview(repo, pr, review)  { verdict: "approve" | "changes" | "comment", body,
+//                                 comments: [{ path, line, side: "new" | "old", text }] } in one
+//                                 call naming `pr.head`. Refused if it, `pr.base` or
+//                                 `pr.baseRef` has moved
+//                                 The error has `lost` set when it may have arrived all the same
+//   findReview(repo, pr, review)  whether the person's review like that one is on it
+//   headRef(pr)                   the ref to fetch its commits by
+//
 // A pull request has the fields GitHub's command line gives: { number, title, url,
 // state: "OPEN" | "MERGED" | "CLOSED", updatedAt, headRefOid, baseRefName, closedAt, isDraft,
 // reviewDecision, reviews: [{ state, submittedAt }],
