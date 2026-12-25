@@ -17,6 +17,7 @@ import { LaunchRole } from "./launch.js";
 import { MessageRole } from "./message.js";
 import { PanelFrame } from "./panelframe.js";
 import { ReplyRole } from "./reply.js";
+import { ReviewRole } from "./reviewview.js";
 import { RosterRole } from "./roster.js";
 import { TimelineRole } from "./timeline.js";
 import { VitalsRole } from "./vitals.js";
@@ -36,6 +37,7 @@ const ROLES = {
   launch: () => new LaunchRole(),
   message: () => new MessageRole(),
   reply: () => new ReplyRole(),
+  review: () => new ReviewRole(),
   roster: () => new RosterRole(),
   timeline: () => new TimelineRole(),
   vitals: () => new VitalsRole(),

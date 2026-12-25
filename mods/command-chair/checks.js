@@ -4,7 +4,8 @@ import { checking, hc, notify, panes, setShared, shared, window as win } from "h
 import { active, enqueue, finishedIssue, nextRuns, old, output, timedOut } from "./checkmodel.js";
 import { demoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
-import { findRepo, must, place } from "./repo.js";
+import { snapshot as fingerprint } from "./fingerprint.js";
+import { findRepo, place } from "./repo.js";
 import { issueKeyOf } from "./issuebranch.js";
 import { readSetting } from "./reposettings.js";
 
@@ -17,28 +18,9 @@ const runs = () => shared(key()) ?? [];
 export const checkFor = (repo) => runs().find(r => r.root === repo.root && r.on == repo.on);
 export const settingsFor = (repo) => readSetting(CHECK_SETTINGS, repo) ?? { command: isDemo() ? "npm test" : "", auto: false };
 
-// Include staged blobs and up to 100 small changed files. Never write objects
-// or run clean filters to fingerprint a working file.
-const STAMP = `
-set -eo pipefail
-git rev-parse --verify -q HEAD || echo unborn
-git symbolic-ref --short -q HEAD || echo
-{
-  git --no-optional-locks status --porcelain -z -uall
-  git diff --cached --raw --no-abbrev --no-ext-diff
-  files=()
-  while IFS= read -r -d '' file; do
-    if [ "\${#files[@]}" -lt 100 ] && [ -f "$file" ] && [ ! -L "$file" ] && [ "$(wc -c < "$file")" -lt 1048576 ]; then
-      files+=("$file")
-    fi
-  done < <(git ls-files -z -mo --exclude-standard)
-  if [ "\${#files[@]}" -gt 0 ]; then git hash-object --no-filters -- "\${files[@]}"; fi
-} | git hash-object --stdin`;
-
 export async function snapshot({ root, on }) {
   if (on || (isDemo() && root !== demoRoot())) throw new Error("Open a checkout on this computer.");
-  const [tip, branch, dirty] = (await must("bash", ["-c", STAMP], { cwd: root })).trim().split("\n");
-  return { tip, branch: branch || null, dirty };
+  return fingerprint({ root, on });
 }
 
 function update(job, fields) {
