@@ -5,13 +5,13 @@
 import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { nextCommand, settings, theme, window as win } from "herdr";
-import { LABEL_AT, chart, fitHeight } from "./chart.js";
+import { LABEL_AT, chart, clashLeft, fitHeight } from "./chart.js";
 import { CheckWatcher, onFinished } from "./checks.js";
 import { collisions, readCollisions } from "./collisions.js";
 import { runCommand } from "./commands.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
-import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
+import { collisionLabel, diffFleet, tripFor } from "./fleet.js";
 import { runPending } from "./launcher.js";
 import { currentLook, tint } from "./looks.js";
 import { MapKeys } from "./mapkeys.js";
@@ -22,7 +22,7 @@ import { MONO, art, programIcon, stateMark, statusColor } from "./kit.js";
 import { shownView, takeAsked } from "./stage.js";
 import {
   currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
-  openSpace, panelShows, record, startFitting, toggleExpanded,
+  openSpace, panelShows, record, startFitting,
 } from "./state.js";
 import { timelineLog } from "./timelinelog.js";
 import { Welcome } from "./welcome.js";
@@ -248,7 +248,7 @@ export class MapRole {
     const all = c.files ? c.files.slice(0, 12).join("\n") + (c.files.length > 12 ? `\nand ${c.files.length - 12} more` : "") : "Both are working in this checkout";
     return [
       this.line(from, to, w, h, 2, t.blocked, 0.7),
-      h_flex().absolute().left((from.x + to.x) / 2 - width / 2).top((from.y + to.y) / 2 - 11).w(width).justify_center()
+      h_flex().absolute().left(clashLeft(from, to, width, w)).top((from.y + to.y) / 2 - 11).w(width).justify_center()
         .child(div().id(`collision-${c.a}-${c.b}`).max_w(width).truncate().px(8).py(3).rounded(5).bg(t.popover).border(1).border_color(t.blocked)
           .text_size(11).text_color(t.blocked).tooltip(all).child(collisionLabel(c))),
     ];

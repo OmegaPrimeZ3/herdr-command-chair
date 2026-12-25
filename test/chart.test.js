@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { LABEL_AT, chart, grid, neighbour } from "../mods/command-chair/chart.js";
+import { LABEL_AT, chart, clashLeft, grid, neighbour } from "../mods/command-chair/chart.js";
 
 const lead = (id, space) => ({ id, space, root: id, depth: 0 });
 const helper = (id, root, space) => ({ id, space, root, depth: 1 });
@@ -63,4 +63,10 @@ test("a helper's label is as wide as its share of the orbit", () => {
   const width = (n) => chart([{ id: "s" }], [lead("l", "s"), ...Array.from({ length: n }, (_, i) => helper(`h${i}`, "l", "s"))], 900, 400).places.get("h0").label.width;
   assert.equal(width(2), 160);
   assert.ok(width(12) < 110);
+});
+
+test("the label of a clash stays off the words under the upper body", () => {
+  assert.equal(clashLeft({ x: 100, y: 200 }, { x: 500, y: 220 }, 130, 900), 235);
+  assert.equal(clashLeft({ x: 300, y: 100 }, { x: 300, y: 300 }, 130, 900), 375);
+  assert.equal(clashLeft({ x: 850, y: 100 }, { x: 850, y: 300 }, 130, 900), 645, "on the other side at the edge");
 });
