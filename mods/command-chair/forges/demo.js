@@ -72,7 +72,8 @@ export const demo = {
   checkLog: async () => LOG,
   waiting: async () => WAITING,
   prDiff: async (_repo, { number }) => DIFFS[number],
-  sendReview: async () => { throw new Error("The simulation doesn't send reviews. Nothing left this computer."); },
-  findReview: async () => false,
+  sendReview: async () => {
+    throw Object.assign(new Error("The simulation doesn't send reviews. Nothing left this computer."), { refused: true });
+  },
   headRef: ({ number }) => `refs/pull/${number}/head`,
 };

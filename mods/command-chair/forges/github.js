@@ -20,30 +20,36 @@ const checkOf = (c, isRequired) => ({ name: c.name || c.context, conclusion: c.c
 
 const WAITING = "number,title,author,url,createdAt,additions,deletions,statusCheckRollup,isDraft,headRefOid,baseRefOid,baseRefName";
 const EVENTS = { approve: "APPROVE", changes: "REQUEST_CHANGES", comment: "COMMENT" };
-const STATES = { approve: "APPROVED", changes: "CHANGES_REQUESTED", comment: "COMMENTED" };
+/** An error that means nothing was sent: only then may it be sent again without asking. */
+const refused = (message) => Object.assign(new Error(message), { refused: true });
 
-/** Every page of a list, as one. */
-const allOf = async (endpoint) => (await ghJson(["api", endpoint, "--paginate", "--slurp"])).flat();
-const sameText = (a, b) => (a ?? "").replaceAll("\r\n", "\n").trim() === (b ?? "").replaceAll("\r\n", "\n").trim();
-const sameTexts = (a, b) => a.length === b.length && JSON.stringify(a.map((t) => t.replaceAll("\r\n", "\n").trim()).sort()) === JSON.stringify(b.map((t) => t.replaceAll("\r\n", "\n").trim()).sort());
-
-/** Posts JSON from a file, so nothing a person wrote is on a command line. */
+/**
+ * Posts JSON from a file, so nothing a person wrote is on a command line. Gives the id of what was
+ * made. An error not `refused` leaves it unknown whether it arrived.
+ */
 async function post(endpoint, data) {
   const folder = `${appHome()}/data/command-chair`;
   const path = `${folder}/post-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.json`;
-  await exec("mkdir", ["-p", folder]);
-  await writeTextFile(path, JSON.stringify(data), null);
   try {
-    // Unless GitHub itself said no, it may have arrived.
-    const lost = (why) => Object.assign(new Error(`No answer from GitHub. ${why}`), { lost: true });
-    const r = await exec("gh", ["api", endpoint, "--method", "POST", "--input", path], { timeout: 60000 }).catch((e) => {
-      throw lost(e?.message ?? e);
-    });
-    if (r.code === 0) return;
-    if (!/\(HTTP 4\d\d\)/.test(r.stderr)) throw lost(r.stderr.trim());
-    throw new Error(`GitHub didn't take it. ${reason(r.stdout) || r.stderr.trim()}`);
+    await exec("mkdir", ["-p", folder]);
+    await writeTextFile(path, JSON.stringify(data), null);
+  } catch (e) {
+    throw refused(`Couldn't write it out, so nothing was sent. ${e?.message ?? e}`);
+  }
+  try {
+    const r = await exec("gh", ["api", endpoint, "--method", "POST", "--input", path], { timeout: 60000 });
+    if (r.code !== 0) {
+      const why = reason(r.stdout) || r.stderr.trim();
+      // Only GitHub saying no is a refusal: after a 502 or a time-out it may be there.
+      if (/\(HTTP 4\d\d\)/.test(r.stderr)) throw refused(`GitHub didn't take it. ${why}`);
+      throw new Error(`No answer from GitHub. ${why}`);
+    }
+    const { id } = JSON.parse(r.stdout);
+    if (!id) throw new Error("GitHub's answer didn't say it was sent.");
+    return id;
   } finally {
-    await exec("rm", ["-f", "--", path]);
+    // Whatever happens to the file, what happened to the review stays.
+    await exec("rm", ["-f", "--", path]).catch(() => {});
   }
 }
 
@@ -149,23 +155,14 @@ export const github = {
   // `gh pr diff` gives whatever it is by now; this is of the commits named.
   prDiff: ({ remote }, { base, head }) => gh(["api", `repos/${remote.path}/compare/${base}...${head}`, "-H", "Accept: application/vnd.github.diff"]),
   async sendReview({ remote }, { number, head, base, baseRef }, { verdict, body, comments }) {
-    const now = await ghJson(["pr", "view", String(number), "--repo", remote.path, "--json", "headRefOid,baseRefOid,baseRefName"]);
-    if (now.headRefOid !== head) throw new Error("It has new commits since you read it, so nothing was sent. Close this and open it again. Your comments are kept.");
-    if (now.baseRefName !== baseRef || now.baseRefOid !== base) throw new Error("The branch it goes into has changed since you read it, so nothing was sent. Close this and open it again. Your comments are kept.");
-    await post(`repos/${remote.path}/pulls/${number}/reviews`, {
+    const now = await ghJson(["pr", "view", String(number), "--repo", remote.path, "--json", "headRefOid,baseRefOid,baseRefName"])
+      .catch((e) => { throw refused(e.message); });
+    if (now.headRefOid !== head) throw refused("It has new commits since you read it, so nothing was sent. Close this and open it again. Your comments are kept.");
+    if (now.baseRefName !== baseRef || now.baseRefOid !== base) throw refused("The branch it goes into has changed since you read it, so nothing was sent. Close this and open it again. Your comments are kept.");
+    return post(`repos/${remote.path}/pulls/${number}/reviews`, {
       commit_id: head, event: EVENTS[verdict], body,
       comments: comments.map(({ path, line, side, text }) => ({ path, line, side: side === "old" ? "LEFT" : "RIGHT", body: text })),
     });
-  },
-  async findReview({ remote }, { number, head }, { verdict, body, comments }) {
-    const reviews = `repos/${remote.path}/pulls/${number}/reviews`;
-    const { login } = await ghJson(["api", "user"]);
-    const alike = (await allOf(reviews)).filter((r) => r.user?.login === login && r.commit_id === head && r.state === STATES[verdict] && sameText(r.body, body));
-    for (const { id } of alike) {
-      const there = await allOf(`${reviews}/${id}/comments`);
-      if (sameTexts(there.map((c) => c.body), comments.map((c) => c.text))) return true;
-    }
-    return false;
   },
   headRef: ({ number }) => `refs/pull/${number}/head`,
   async feedback(repo, pr) {

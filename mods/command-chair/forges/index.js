@@ -39,8 +39,8 @@
 //                                 comments: [{ path, line, side: "new" | "old", text }] } in one
 //                                 call naming `pr.head`. Refused if it, `pr.base` or
 //                                 `pr.baseRef` has moved
-//                                 The error has `lost` set when it may have arrived all the same
-//   findReview(repo, pr, review)  whether the person's review like that one is on it
+//                                 Resolves with the review's id. An error with `refused` set
+//                                 means it wasn't sent; after any other it may have been
 //   headRef(pr)                   the ref to fetch its commits by
 //
 // A pull request has the fields GitHub's command line gives: { number, title, url,

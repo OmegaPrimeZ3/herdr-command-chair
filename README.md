@@ -470,8 +470,9 @@ window is active. **Refresh** reads it now.
 - **Finish the review…** shows every comment, a box for a summary and the verdict: **Comment**,
   **Ask for changes** or **Approve**. None is chosen for you. **Send** posts it all as one review,
   public under your name. While it's being sent, also after closing and reopening, nothing else
-  can be. If GitHub's answer is lost, the review is looked for on the pull request before **Send** is
-  offered again. A summary is needed unless you approve. It's handed to `gh` in a file
+  can be. If GitHub's answer doesn't say whether it arrived (no answer, the app quit, or 2 minutes
+  passed), look at the pull request and say **It was sent** or **It wasn't, send again**. Until then
+  nothing is sent. A summary is needed unless you approve. It's handed to `gh` in a file
   in `data/command-chair/`, removed right after.
 - If it, or the branch it goes into, has changed since you opened it, nothing is sent. Close it and open it again. A comment
   whose line has changed says so, and has to be edited or removed before sending.
@@ -654,7 +655,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `waitinglist.js` | Pull requests waiting for your review: reading and listing them |
 | `prdiff.js`, `finishreview.js` | One's diff and its comments; the last look before the review is sent |
 | `prreviewview.js`, `prreview.js` | An agent's review of one: choosing and showing it; fetching its commits and starting it |
-| `prsending.js` | Which reviews are on their way, so none is sent twice |
+| `prsending.js` | Which reviews are on their way or unanswered, so none is sent again unasked |
 | `prreviewmodel.js` | What's said of one, whether a review can be sent and what goes in it. Pure |
 | `looks.js` | The four looks' colors, and putting one on the layout. Pure |
 | `looksmenu.js` | The **Looks** dialog |

@@ -39,18 +39,16 @@ const ok = (value) => ({ code: 0, stdout: typeof value === "string" ? value : JS
 
 /** A `gh` that answers about one pull request, and remembers what was posted. */
 function fakeGh(t, { head = HEAD, refuse } = {}) {
-  const gh = { asked: [], posted: [], head, base: BASE, baseRef: "main", listed: [listed], answer: null, there: [], comments: [] };
+  const gh = { asked: [], posted: [], head, base: BASE, baseRef: "main", listed: [listed], answer: null };
   app.gh = (args) => {
     gh.asked.push(args.join(" "));
-    if (args[1] === "user") return ok({ login: "me" });
-    if (args.includes("--slurp")) return gh.there === null ? { code: 1, stdout: "", stderr: "error connecting to api.github.com" } : ok([args[1].endsWith("/comments") ? gh.comments : gh.there]);
     if (args[1] === "list") return ok(gh.listed);
     if (args[1] === "view") return ok({ headRefOid: gh.head, baseRefOid: gh.base, baseRefName: gh.baseRef });
     if (args.includes("--input")) {
       const path = args[args.indexOf("--input") + 1];
       gh.posted.push({ path, review: JSON.parse(readFileSync(path, "utf8")), endpoint: args[1] });
       if (gh.answer) return gh.answer;
-      return refuse ? { code: 1, stdout: JSON.stringify({ message: "Unprocessable Entity", errors: [refuse] }), stderr: "gh: Unprocessable Entity (HTTP 422)" } : ok({});
+      return refuse ? { code: 1, stdout: JSON.stringify({ message: "Unprocessable Entity", errors: [refuse] }), stderr: "gh: Unprocessable Entity (HTTP 422)" } : ok({ id: 99 });
     }
     return ok(DIFF);
   };
@@ -458,7 +456,10 @@ test("the age shown is since it was opened", async (t) => {
 });
 
 const LOST = { code: 1, stdout: "", stderr: "Post https://api.github.com: context deadline exceeded" };
-const theirs = (more) => ({ id: 1, user: { login: "me" }, commit_id: HEAD, state: "COMMENTED", body: "Words.", ...more });
+const KEY = JSON.stringify([JSON.stringify(["github.com", "o/r"]), 7]);
+const UNKNOWN = /isn't known if this review was sent\. Look at the pull request first\./;
+const kept = () => shared("command-chair.prsending")?.[KEY];
+const summaries = () => shared("command-chair.prsummaries")?.[KEY];
 
 /** A dialog at the finishing form, with a comment and a summary, ready to send. */
 async function ready() {
@@ -473,107 +474,170 @@ const tick = async (d) => {
   d.cx.timers.forEach((work) => work(d.cx));
   await d.cx.settle();
 };
+/** Holds the POST until `release()`. */
+function holdPost(t) {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  app.before = (line) => (line.includes("--input") ? held : null);
+  t.after(() => { app.before = null; });
+  return () => release();
+}
+/** As 2 minutes going by would. */
+const age = () => setShared("command-chair.prsending", { [KEY]: { ...kept(), at: kept().at - 121000 } });
 
-test("github: tells a refusal from a lost answer, and finds a review that arrived", async (t) => {
+test("github: a send answers with the review's id, or says it was refused, or neither", async (t) => {
   const gh = fakeGh(t);
-  const sent = { verdict: "comment", body: "Words.", comments: [{ path: "a.js", line: 2, side: "new", text: "Quiet down." }] };
-  gh.answer = LOST;
-  await assert.rejects(github.sendReview(onGithub, PR, sent), (e) => e.lost === true);
+  assert.equal(await github.sendReview(onGithub, PR, review), 99);
   gh.answer = { code: 1, stdout: "{}", stderr: "gh: Unprocessable Entity (HTTP 422)" };
-  await assert.rejects(github.sendReview(onGithub, PR, sent), (e) => !e.lost);
-
-  gh.comments = [{ body: "Quiet down." }];
-  gh.there = [theirs({ body: "Words." })];
-  assert.equal(await github.findReview(onGithub, PR, sent), true);
-  for (const other of [{ user: { login: "sam" } }, { commit_id: BASE }, { state: "APPROVED" }, { body: "Others." }]) {
-    gh.there = [theirs(other)];
-    assert.equal(await github.findReview(onGithub, PR, sent), false, JSON.stringify(other));
+  await assert.rejects(github.sendReview(onGithub, PR, review), (e) => e.refused === true);
+  for (const answer of [LOST, { code: 1, stdout: "", stderr: "gh: Bad Gateway (HTTP 502)" }, ok({}), ok("<html>")]) {
+    gh.answer = answer;
+    await assert.rejects(github.sendReview(onGithub, PR, review), (e) => !e.refused, JSON.stringify(answer));
   }
-  gh.there = [theirs()];
-  gh.comments = [{ body: "An earlier one." }];
-  assert.equal(await github.findReview(onGithub, PR, sent), false, "other comments make it another review");
+  gh.head = "c".repeat(40);
+  await assert.rejects(github.sendReview(onGithub, PR, review), (e) => e.refused === true, "nothing was posted");
+});
+
+test("github: failing to remove the temporary file changes nothing", async (t) => {
+  const gh = fakeGh(t);
+  app.before = (line) => {
+    if (line.startsWith("rm ")) throw new Error("rm couldn't start");
+  };
+  t.after(() => { app.before = null; });
+  assert.equal(await github.sendReview(onGithub, PR, review), 99);
+  gh.answer = { code: 1, stdout: "{}", stderr: "gh: Unprocessable Entity (HTTP 422)" };
+  await assert.rejects(github.sendReview(onGithub, PR, review), (e) => e.refused === true && /didn't take it/.test(e.message));
 });
 
 test("a dialog opened while the review is being sent shows it, can't send, and hears how it went", async (t) => {
   reset();
   const gh = fakeGh(t);
   const first = await ready();
-  let release;
-  const held = new Promise((resolve) => { release = resolve; });
-  app.before = (line) => (line.includes("--input") ? held : null);
-  t.after(() => { app.before = null; });
+  const release = holdPost(t);
   byId(first.draw(), "pr-send").press(first.cx);
   first.role.close();
 
   const second = await dialog();
   assert.match(textOf(second.draw()), /being sent/);
   await second.press("pr-finish");
-  assert.match(textOf(second.draw()), /being sent/);
   assert.equal(pressable(byId(second.draw(), "pr-send")), false);
   release();
   await first.cx.settle();
-  const third = await dialog();
   await tick(second);
   assert.match(textOf(second.draw()), /Sent/);
-  assert.doesNotMatch(textOf(third.draw()), /being sent/);
-  assert.equal(second.role.summary.value(), "");
   second.role.close();
   assert.equal(gh.posted.length, 1);
-  assert.equal((await dialog()).role.summary.value(), "");
+  assert.equal(summaries(), undefined);
 });
 
-test("after a lost answer the review is looked for, and one that arrived isn't offered again", async (t) => {
-  reset();
-  const gh = fakeGh(t);
-  Object.assign(gh, { answer: LOST, there: [theirs()], comments: [{ body: "Quiet down." }] });
-  const d = await ready();
-  await d.press("pr-send");
-  assert.match(textOf(d.draw()), /Sent/);
-  assert.equal(byId(d.draw(), "pr-send"), undefined);
-  assert.deepEqual(shared("command-chair.diffnotes"), []);
-});
-
-test("one that didn't arrive can be sent again, with nothing lost", async (t) => {
+test("with no answer nothing can send until the person says whether it arrived", async (t) => {
   reset();
   const gh = fakeGh(t);
   gh.answer = LOST;
   const d = await ready();
   await d.press("pr-send");
-  assert.match(textOf(d.draw()), /isn't on the pull request/);
-  assert.equal(shared("command-chair.diffnotes").length, 1);
-  assert.equal(d.role.summary.value(), "Words.");
+  for (const dlg of [d, await dialog()]) {
+    if (dlg !== d) await dlg.press("pr-finish");
+    assert.match(textOf(dlg.draw()), UNKNOWN);
+    assert.equal(pressable(byId(dlg.draw(), "pr-send")), false);
+    for (const id of ["pr-unknown-page", "pr-was-sent", "pr-was-not"]) assert.ok(pressable(byId(dlg.draw(), id)), id);
+  }
+  assert.equal(gh.asked.filter((a) => /reviews.*--paginate|api user/.test(a)).length, 0, "nothing is looked up");
+
   gh.answer = null;
+  await d.press("pr-was-not");
+  assert.equal(gh.posted.length, 1, "nothing is sent by saying so");
+  assert.equal(d.role.summary.value(), "Words.");
+  assert.equal(shared("command-chair.diffnotes").length, 1);
   await d.press("pr-send");
   assert.equal(gh.posted.length, 2);
   assert.match(textOf(d.draw()), /Sent/);
 });
 
-test("while it can't be looked for, nothing can be sent", async (t) => {
+test("saying it was sent clears the draft, in every dialog", async (t) => {
   reset();
   const gh = fakeGh(t);
-  Object.assign(gh, { answer: LOST, there: null });
+  gh.answer = LOST;
   const d = await ready();
   await d.press("pr-send");
-  assert.match(textOf(d.draw()), /Couldn't look/);
-  await tick(d);
-  assert.equal(pressable(byId(d.draw(), "pr-send")), false);
-  gh.there = [];
-  await d.press("pr-look-again");
-  assert.ok(pressable(byId(d.draw(), "pr-send")));
+  const other = await dialog();
+  assert.equal(other.role.summary.value(), "Words.");
+  await d.press("pr-was-sent");
+  assert.deepEqual([shared("command-chair.diffnotes"), summaries(), d.role.summary.value()], [[], undefined, ""]);
+  await tick(other);
+  assert.equal(other.role.summary.value(), "");
+  other.role.close();
+  assert.equal(summaries(), undefined);
 });
 
-test("a send the app quit during is looked for after 2 minutes", async (t) => {
+test("a review sent elsewhere doesn't come back from a dialog that was open, ticked or not", async (t) => {
+  reset();
+  fakeGh(t);
+  const first = await dialog();
+  await first.press("pr-finish");
+  first.role.summary.set_value("An early draft.");
+  first.role.close();
+  const [ticking, closing] = [await dialog(), await dialog()];
+  const sender = await dialog();
+  await sender.press("pr-finish");
+  sender.role.summary.set_value("Words.");
+  await sender.press("pr-verdict-comment");
+  await sender.press("pr-send");
+
+  await tick(ticking);
+  assert.equal(ticking.role.summary.value(), "");
+  closing.role.close(); // Before any tick.
+  assert.equal(summaries(), undefined);
+  assert.equal((await dialog()).role.summary.value(), "");
+});
+
+test("something typed and not sent stays when a review is sent elsewhere", async (t) => {
+  reset();
+  fakeGh(t);
+  const other = await dialog();
+  await other.press("pr-finish");
+  other.role.summary.set_value("My own unsent words.");
+  const sender = await ready();
+  await sender.press("pr-send");
+  await tick(other);
+  other.role.close();
+  assert.equal(summaries(), "My own unsent words.");
+});
+
+test("a slow answer that lands after 2 minutes still settles it", async (t) => {
   reset();
   const gh = fakeGh(t);
-  Object.assign(gh, { there: [theirs()], comments: [] });
-  const key = JSON.stringify([JSON.stringify(["github.com", "o/r"]), 7]);
-  const entry = (age) => ({ [key]: { id: "x", at: Date.now() - age, status: "sending", pr: PR, review: { verdict: "comment", body: "Words.", comments: [] }, body: "Words.", items: [] } });
-  setShared("command-chair.prsending", entry(60000));
-  const early = await dialog();
-  await early.press("pr-finish");
-  assert.match(textOf(early.draw()), /being sent/);
-  assert.equal(gh.asked.filter((a) => a.includes("--slurp")).length, 0);
-  setShared("command-chair.prsending", entry(121000));
-  await tick(early);
-  assert.match(textOf(early.draw()), /Sent/);
+  const first = await ready();
+  const release = holdPost(t);
+  byId(first.draw(), "pr-send").press(first.cx);
+  age();
+  const second = await dialog();
+  await second.press("pr-finish");
+  assert.match(textOf(second.draw()), UNKNOWN);
+  release();
+  await first.cx.settle();
+  await tick(second);
+  assert.match(textOf(second.draw()), /Sent/);
+  assert.deepEqual([kept().status, summaries(), shared("command-chair.diffnotes"), gh.posted.length], ["sent", undefined, [], 1]);
+});
+
+test("a slow answer never undoes a newer send", async (t) => {
+  reset();
+  const gh = fakeGh(t);
+  const first = await ready();
+  const release = holdPost(t);
+  byId(first.draw(), "pr-send").press(first.cx);
+  age();
+  const second = await dialog();
+  await second.press("pr-finish");
+  await second.press("pr-was-not");
+  app.before = null;
+  gh.answer = LOST;
+  await second.press("pr-verdict-comment");
+  await second.press("pr-send");
+  const newer = kept().id;
+  gh.answer = null;
+  release();
+  await first.cx.settle();
+  assert.deepEqual([kept().id, kept().status], [newer, "unknown"]);
 });

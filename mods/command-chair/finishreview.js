@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { setShared, shared } from "herdr";
 import { MONO, choiceRow, field, textButton } from "./kit.js";
-import { VERDICTS, finishProblem, forgeKey, reviewOf } from "./prreviewmodel.js";
+import { VERDICTS, finishProblem, forgeKey, reviewOf, webUrl } from "./prreviewmodel.js";
 import { keepSending, phaseOf, sendingFor } from "./prsending.js";
 
 const SUMMARIES = "command-chair.prsummaries"; // By pull request, so closing the dialog loses nothing.
@@ -15,9 +15,12 @@ export class FinishReview {
   /** `dialog` is the PrDiffRole it's drawn in. */
   constructor(dialog) {
     this.dialog = dialog;
-    Object.assign(this, { verdict: null, sent: false, said: null, following: null, looking: false, lookProblem: null, seen: null });
+    Object.assign(this, { verdict: null, sent: false, said: null, following: null, seen: null });
     this.summary = TextareaState.new({ placeholder: "Summary", rows: 5 });
-    this.summary.set_value(shared(SUMMARIES)?.[this.key()] ?? "");
+    this.loaded = shared(SUMMARIES)?.[this.key()] ?? ""; // What was in the box when last read or saved.
+    this.summary.set_value(this.loaded);
+    // The last one sent that this dialog has taken into account.
+    this.applied = phaseOf(sendingFor(this.key())) === "sent" ? sendingFor(this.key()).id : null;
     this.summary.on("change", (_e, cx) => cx.notify());
   }
 
@@ -27,7 +30,16 @@ export class FinishReview {
   }
 
   /** Not on each key press: it redraws every pane. */
-  keep(text = this.summary.value()) {
+  keep() {
+    this.takeSent(); // Or what has been sent would be saved again.
+    const text = this.summary.value();
+    // One left as it was mustn't overwrite what another dialog has saved since.
+    if (text === this.loaded) return;
+    this.loaded = text;
+    this.write(text);
+  }
+
+  write(text) {
     const others = Object.entries(shared(SUMMARIES) ?? {}).filter(([key]) => key !== this.key());
     if (!text && others.length === Object.keys(shared(SUMMARIES) ?? {}).length) return;
     setShared(SUMMARIES, Object.fromEntries([...others, ...(text ? [[this.key(), text]] : [])].slice(-MAX_SUMMARIES)));
@@ -37,82 +49,90 @@ export class FinishReview {
     return phaseOf(sendingFor(this.key()));
   }
 
-  /** Whether one is on its way, or may be: nothing else is sent meanwhile. */
+  /** Whether one is on its way, or may have arrived: nothing else is sent meanwhile. */
   get busy() {
-    return ["sending", "lost"].includes(this.phase());
+    return ["sending", "unknown"].includes(this.phase());
   }
 
   send(cx) {
     if (this.busy) return;
     const { asked, forge, notes } = this.dialog;
     const body = this.summary.value();
-    const { number, head, base, baseRef } = asked.what.pr;
+    const review = reviewOf(this.verdict, body, notes.shown);
     const entry = {
-      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, at: Date.now(), status: "sending",
-      pr: { number, head, base, baseRef }, review: reviewOf(this.verdict, body, notes.shown), body,
+      id: `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, at: Date.now(), status: "sending", body,
       items: notes.shown.map(({ note: { id, comment } }) => ({ note: { id, comment } })),
     };
     const key = this.key();
-    Object.assign(this, { said: null, lookProblem: null, following: entry.id });
+    Object.assign(this, { said: null, following: entry.id });
     this.keep();
     this.summary.blur(); // It isn't drawn while this is under way.
     keepSending(key, entry);
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        await forge.sendReview(asked.repo, entry.pr, entry.review);
-        this.arrived(key, entry);
+        await forge.sendReview(asked.repo, asked.what.pr, review);
+        this.settle(key, entry, "sent");
       } catch (e) {
-        const said = String(e?.message ?? e).slice(0, 600);
-        keepSending(key, { ...entry, status: e?.lost ? "lost" : "refused", said });
+        this.settle(key, entry, e?.refused ? "refused" : "unknown", String(e?.message ?? e).slice(0, 600));
       }
       this.watch(cx);
       cx.notify();
     });
+  }
+
+  /**
+   * Keeps how a send ended. An answer can come late: a newer send is left as it is,
+   * and only an arrival changes what has been settled since.
+   */
+  settle(key, entry, status, said) {
+    if (status === "sent") this.drop(key, entry);
+    const now = sendingFor(key);
+    if (now?.id !== entry.id) return;
+    if (status === "sent" || now.status === "sending" || now.status === "unknown") keepSending(key, { ...entry, status, said });
   }
 
   /** Drops what was sent. Something typed or saved since stays. */
-  arrived(key, entry) {
+  drop(key, entry) {
     this.dialog.notes.drop(entry.items);
-    if (shared(SUMMARIES)?.[key] === entry.body) this.keep("");
-    keepSending(key, { ...entry, status: "sent" });
+    if (shared(SUMMARIES)?.[key] === entry.body) this.write("");
   }
 
-  /** Asks the forge whether one with no answer is there, before anything can be sent again. */
-  look(cx) {
+  /** The person has looked at the pull request and says what they found. */
+  answer(cx, arrived) {
     const key = this.key();
     const entry = sendingFor(key);
-    if (this.looking || phaseOf(entry) !== "lost") return;
-    Object.assign(this, { looking: true, lookProblem: null, following: entry.id });
+    if (phaseOf(entry) !== "unknown") return;
+    this.following = entry.id;
+    this.settle(key, entry, arrived ? "sent" : "refused", arrived ? undefined : "Check it over, then press Send.");
+    this.watch(cx);
     cx.notify();
-    cx.spawn(async (cx) => {
-      try {
-        const there = await this.dialog.forge.findReview(this.dialog.asked.repo, entry.pr, entry.review);
-        if (sendingFor(key)?.id === entry.id) {
-          if (there) this.arrived(key, entry);
-          else keepSending(key, { ...entry, status: "refused", said: "It isn't on the pull request, so it wasn't sent. You can send it again." });
-        }
-      } catch (e) {
-        this.lookProblem = `Couldn't look for it on the pull request. ${String(e?.message ?? e).slice(0, 300)}`;
-      }
-      this.looking = false;
-      this.watch(cx);
-      cx.notify();
-    });
+  }
+
+  /** Empties the box of a review that has been sent, from whichever dialog. */
+  takeSent() {
+    const entry = sendingFor(this.key());
+    if (entry?.status !== "sent" || entry.id === this.applied) return;
+    this.applied = entry.id;
+    const value = this.summary.value();
+    const stale = value === entry.body || value === this.loaded;
+    if (stale) {
+      this.summary.set_value("");
+      this.loaded = "";
+    }
+    // Something else typed here stays on screen, unless this is the dialog that was waiting for it.
+    Object.assign(this, { verdict: null, said: "Your review was sent.", sent: stale || this.following === entry.id });
   }
 
   /** Call every second or so: takes up what another dialog, or time, has changed. */
   watch(cx) {
     const entry = sendingFor(this.key());
     const phase = phaseOf(entry);
-    if (entry && phase !== "sent" && phase !== "refused") this.following = entry.id;
-    else if (entry && entry.id === this.following) {
-      this.following = null;
-      this.sent = phase === "sent";
-      this.said = entry.said ?? null;
-      if (this.sent && this.summary.value() === entry.body) this.summary.set_value("");
+    if (this.busy) this.following = entry.id;
+    else if (phase === "refused" && entry.id === this.following) {
+      Object.assign(this, { following: null, said: entry.said ?? null });
     }
-    if (phase === "lost" && !this.lookProblem) this.look(cx);
+    this.takeSent();
     if (`${entry?.id} ${phase}` !== this.seen) cx.notify();
     this.seen = `${entry?.id} ${phase}`;
   }
@@ -120,9 +140,21 @@ export class FinishReview {
   /** What's said of one on its way, or of how it ended, or null. */
   status() {
     const phase = this.phase();
-    if (phase !== "sending" && phase !== "lost") return this.sent ? "Your review was sent." : this.said;
     if (phase === "sending") return "Your review is being sent…";
-    return this.lookProblem ?? "The answer was lost. Looking for your review on the pull request…";
+    if (phase === "unknown") return "It isn't known if this review was sent. Look at the pull request first.";
+    return this.said;
+  }
+
+  /** The message and the ways out of not knowing. */
+  unknown(t) {
+    const url = webUrl(this.dialog.asked.what.pr.url);
+    const button = (id, label, go) => textButton(t, id, label, go);
+    return v_flex().flex_none().gap(8).p(8).rounded(6).bg(t.raised)
+      .child(div().text_size(12).whitespace_normal().text_color(t.blocked).child(this.status()))
+      .child(h_flex().flex_wrap().gap(8)
+        .children(url ? [button("pr-unknown-page", "Open its page", (_e, cx) => cx.open_url(url))] : [])
+        .child(button("pr-was-sent", "It was sent", (_e, cx) => this.answer(cx, true)))
+        .child(button("pr-was-not", "It wasn't, send again", (_e, cx) => this.answer(cx, false))));
   }
 
   /** The elements under the dialog's header. */
@@ -145,6 +177,7 @@ export class FinishReview {
     const problem = finishProblem({ verdict: this.verdict, body: this.summary.value(), stale, writing: notes.isDirty() });
     const count = notes.shown.length;
     const body = v_flex().id("pr-finish-form").flex_1().min_h(0).overflow_y_scrollbar().p(12).gap(8)
+      .children(this.phase() === "unknown" ? [this.unknown(t)] : [])
       .child(text(`This will be public on ${forge.name}, under your name.`, t.foreground))
       .children(truncated ? [text("The diff was too long to show in full. Read the rest on its page.", t.blocked)] : [])
       .child(text(count ? `${count} comment${count === 1 ? "" : "s"} on lines` : "No comments on lines."))
@@ -156,11 +189,11 @@ export class FinishReview {
         this.said = null;
         cx.notify();
       }, { disabled: busy })));
-    const status = this.status();
-    const again = this.phase() === "lost" && this.lookProblem
-      ? [textButton(t, "pr-look-again", "Look again", (_e, cx) => this.look(cx), { disabled: this.looking })] : [];
-    return [body, footer(status ?? this.said ?? problem ?? "", this.lookProblem || this.said ? t.blocked : t.muted, ...again,
-      textButton(t, "pr-send", this.phase() === "sending" ? "Sending…" : "Send", (_e, cx) => this.send(cx), { primary: true, disabled: busy || Boolean(problem) }))];
+    const sending = this.phase() === "sending";
+    // When it isn't known, that's said at the top, with its buttons.
+    const said = busy ? (sending ? this.status() : "") : this.said ?? problem ?? "";
+    return [body, footer(said, this.said && !busy ? t.blocked : t.muted,
+      textButton(t, "pr-send", sending ? "Sending…" : "Send", (_e, cx) => this.send(cx), { primary: true, disabled: busy || Boolean(problem) }))];
   }
 
   comment(t, { note, at, line }) {
