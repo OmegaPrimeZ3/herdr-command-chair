@@ -42,10 +42,6 @@ herdr-app do layout.switch --name command-chair
 Run `tools/install.sh` again after pulling or editing: Herdr only reloads real files
 inside its own folder, so the script copies them there.
 
-This used to be called Mothership. If you installed it then, install it again as above, change
-`mothership` to `command-chair` in your `keys.json`, and delete `layouts/mothership.json`,
-`layouts/mothership.png` and `mods/mothership/`. Settings and tokens have to be entered again.
-
 To remove it, switch to another layout, then delete `layouts/command-chair.json` and
 `mods/command-chair/` from `~/.config/herdr-app`.
 
