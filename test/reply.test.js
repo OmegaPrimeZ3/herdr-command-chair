@@ -22,9 +22,11 @@ function bar(t, ...asking) {
   const opened = [];
   app.launch = { openOverlay: (spec) => opened.push(spec.layout.children[0].content.props.body) };
   t.after(() => Object.assign(app, { launch: null, closed: null, terminals: [], agents: [], props: {} }));
-  const keyboard = { taken: 0 };
+  const keyboard = { taken: 0, here: false };
   let tick;
-  const cx = { notify() {}, timer: { every: (_ms, work) => { tick = work; } }, focus_handle: () => ({ focus: () => { keyboard.taken += 1; } }) };
+  let redraws = 0;
+  const keys = { focus: () => { keyboard.taken += 1; keyboard.here = true; }, is_focused: () => keyboard.here };
+  const cx = { notify() { redraws += 1; }, timer: { every: (_ms, work) => { tick = work; } }, focus_handle: () => keys };
   const view = new ReplyRole();
   view.init(cx);
   return {
@@ -35,6 +37,8 @@ function bar(t, ...asking) {
         tick(cx);
       }
     },
+    redraws: () => redraws,
+    clickTerminal: () => { keyboard.here = false; },
     words: () => textOf(view.render()),
     press: (id) => byId(view.render(), id).press(cx),
   };
@@ -72,6 +76,34 @@ test("a new question after that says where to answer it, and it stays open", (t)
   b.wait("t2");
   b.pass(600);
   assert.match(b.words(), /Answered\. 1 more waiting\./);
+});
+
+test("the words go once the terminal is clicked", (t) => {
+  const b = bar(t, "t1", "t2");
+  b.wait("t2");
+  b.pass(600);
+  b.wait("t1", "t2");
+  b.pass(100);
+  assert.match(b.words(), /Click the terminal to answer\./);
+  const before = b.redraws();
+  b.clickTerminal();
+  b.pass(500);
+  assert.doesNotMatch(b.words(), /Click the terminal/);
+  assert.equal(b.redraws(), before + 1, "drawn again once, not on every tick");
+  assert.deepEqual(app.closed, []);
+  b.wait("t2");
+  b.pass(600);
+  assert.equal(b.keyboard.taken, 2, "the next offer takes the keyboard again");
+});
+
+test("they never show if the terminal was clicked before the new question", (t) => {
+  const b = bar(t, "t1", "t2");
+  b.wait("t2");
+  b.pass(600);
+  b.clickTerminal();
+  b.pass(100);
+  b.wait("t1", "t2");
+  assert.doesNotMatch(b.words(), /Click the terminal/);
 });
 
 test("with no others it closes as soon as the answer is in", (t) => {

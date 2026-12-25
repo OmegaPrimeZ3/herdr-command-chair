@@ -19,7 +19,7 @@ export class ReplyRole {
   init(cx) {
     this.answeredAt = null;
     this.offeredAt = null; // When "Answered" was first shown.
-    this.holding = false; // Whether the bar has taken the keyboard from the terminal.
+    this.holding = false; // Whether the bar has the keyboard, taken from the terminal.
     this.keys = cx.focus_handle();
     cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
   }
@@ -27,6 +27,10 @@ export class ReplyRole {
   watch(cx) {
     const { body, overlay } = props();
     const fleet = currentFleet();
+    if (this.holding && !this.keys.is_focused()) {
+      this.holding = false;
+      cx.notify();
+    }
     if (fleet.find((b) => b.id === body)?.status === "blocked") {
       if (this.offeredAt) cx.notify();
       this.answeredAt = this.offeredAt = null;
