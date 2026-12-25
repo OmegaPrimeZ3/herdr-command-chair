@@ -665,3 +665,94 @@ test("a floating terminal uses the active space folder and machine for launch", 
   openLaunch();
   assert.deepEqual(app.props.where, { tries: ["/sample"], on: "remote" });
 });
+
+test("Saved in Start an agent appends a repository instruction without starting", async t => {
+  const { box, cx, started } = await launchBox(t);
+  const home = process.env.HERDR_APP_HOME;
+  process.env.HERDR_APP_HOME = folder(t);
+  t.after(() => {
+    if (home === undefined) delete process.env.HERDR_APP_HOME;
+    else process.env.HERDR_APP_HOME = home;
+  });
+  const dir = join(box.menu.repo.root, ".command-chair/instructions");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, "check.md"), "# Local\nCheck locally.");
+  const press = id => byId(box.render(), "instructions-" + id).press(cx);
+  press("open");
+  await cx.settle();
+  assert.equal(byId(box.render(), "instructions-delete-0"), undefined);
+  press("insert-0");
+  assert.equal(box.text.value(), "Check tests\n\nCheck locally.");
+  assert.deepEqual(started, []);
+});
+
+test("Saved in a simulated message can save, edit, rename and delete without running anything", async t => {
+  folder(t);
+  setShared("command-chair.demo", 0);
+  t.after(() => setShared("command-chair.demo", null));
+  const box = new MessageRole();
+  const cx = context();
+  box.init(cx);
+  const press = async id => {
+    byId(box.render(), "instructions-" + id).press(cx);
+    await cx.settle();
+  };
+  box.text.type("Keep me", cx);
+  await press("open");
+  await press("new");
+  box.picker.name.type("Personal", cx);
+  await press("save");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Personal", cx);
+  await press("edit-0");
+  assert.equal(box.text.value(), "Keep me");
+  box.text.type("", cx);
+  await press("edit-0");
+  assert.equal(box.text.value(), "Keep me");
+  box.text.type("Updated", cx);
+  await press("update");
+  assert.equal(box.text.value(), "");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Updated", cx);
+  await press("edit-0");
+  await press("cancel");
+  assert.equal(box.text.value(), "");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Updated", cx);
+  await press("edit-0");
+  box.text.type("Keep my changes", cx);
+  await press("cancel");
+  assert.equal(box.text.value(), "Keep my changes");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Updated", cx);
+  await press("rename-0");
+  box.picker.name.type("Changed", cx);
+  await press("save");
+  await press("open");
+  await press("manage");
+  box.picker.search.type("Changed", cx);
+  await press("delete-0");
+  await press("confirm");
+  assert.equal(box.picker.items.some(i => i.name === "Changed"), false);
+  assert.deepEqual(app.ran, []);
+});
+
+test("Message uses the recipient's checkout and machine, falling back to the active space", async t => {
+  folder(t);
+  const { openMessage } = await import(mod + "state.js");
+  app.launch = { openOverlay: ({ props }) => { app.props = props; } };
+  t.after(() => { delete app.launch; app.props = {}; });
+  app.spaces = [{ id: "a", active: true, folder: "/A" }, { id: "b", machine: "remote" }];
+  app.focused = { pane: "p1", cwd: "/A" };
+  app.agents = [{ address: "t2", space: "b" }];
+  app.panes = [{ terminal: "t2", cwd: "/B" }];
+  openMessage("t2");
+  assert.deepEqual(app.props.where, { tries: ["/B"], on: "remote" });
+  app.focused = { terminal: "floating", pane: null };
+  openMessage(null);
+  assert.deepEqual(app.props.where, { tries: ["/A"], on: null });
+});

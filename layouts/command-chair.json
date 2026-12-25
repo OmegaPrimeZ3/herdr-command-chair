@@ -175,6 +175,17 @@
                           "role": "board"
                         }
                       }
+                    },
+                    {
+                      "id": "timeline",
+                      "type": "block",
+                      "background": "canvas",
+                      "content": {
+                        "mod": "command-chair",
+                        "props": {
+                          "role": "timeline"
+                        }
+                      }
                     }
                   ]
                 }

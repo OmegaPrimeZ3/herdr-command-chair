@@ -183,13 +183,28 @@ export function openLooks() {
   openOverlay({ mod: "command-chair", kind: "dialog", width: 560, height: 300, props: { role: "looks" } });
 }
 
+function dialogPlace(space) {
+  return place() ?? { tries: space?.folder ? [space.folder] : [], on: space?.machine ?? null };
+}
+
 export function openLaunch() {
   const space = spaces().find(s => s.active);
-  const where = place() ?? { tries: space?.folder ? [space.folder] : [], on: space?.machine ?? null };
+  const where = dialogPlace(space);
   openOverlay({
     mod: "command-chair", kind: "dialog", modal: true, width: 620, height: 520,
     props: { role: "launch", where, space: space?.id },
   });
+}
+
+function messagePlace(id) {
+  if (isDemo()) return null;
+  const cwd = id && panes().find(p => p.terminal === id)?.cwd;
+  if (cwd) {
+    const agent = agents().find(a => a.address === id);
+    const space = spaces().find(s => s.id === agent?.space);
+    if (space) return { tries: [cwd], on: space.machine ?? null };
+  }
+  return dialogPlace(spaces().find(s => s.active));
 }
 
 /** The message box, with this agent ticked if it can be sent one. */
@@ -197,7 +212,7 @@ export function openMessage(id) {
   openOverlay({
     // Modal, so a stray click doesn't close it before it says who got the message.
     mod: "command-chair", kind: "dialog", modal: true, width: 520, height: 360,
-    props: { role: "message", terminal: id },
+    props: { role: "message", terminal: id, where: messagePlace(id) },
   });
 }
 

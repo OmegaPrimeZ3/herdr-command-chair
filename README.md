@@ -17,6 +17,7 @@ The map expanded, with `command-chair.expand`:
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
+- **A timeline in place of the map** shows who worked when, who waited for you and for how long.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **See who's running out of room.** How full an agent's context is and the tokens it has used,
   for Claude Code and Codex.
@@ -36,6 +37,8 @@ The map expanded, with `command-chair.expand`:
   pull, push and merge, read any diff, send an agent comments on its lines, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
+- **Have another agent review the branch.** Its findings come back as a list, and the ones you tick
+  go to the agent that did the work.
 - **The first time, the map explains itself.** With no agent running it offers to start one or to
   watch the simulation, and names what's missing (`git`, `gh` and its login, a coding agent) with the
   command that gets it, on the machine of the space you're in. It goes once an agent runs, or with **Don't show again**.
@@ -70,10 +73,11 @@ These are in the title bar and the command palette (search "Command Chair"):
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.board` | Shows the board in place of the map, or the map again |
+| `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
-| `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
-| `command-chair.message` | Opens the message box with the selected agent ticked |
+| `command-chair.launch` | Starts an agent or template here or in a new worktree, with **Saved** for reusable instructions |
+| `command-chair.message` | Opens the message box with the selected agent ticked and **Saved** beside the draft |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
 | `command-chair.git` | Shows or hides Git, including the local checks under the branch |
@@ -101,6 +105,25 @@ welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
   theme stay as they are. It survives restarts. Running `tools/install.sh` again puts Deep space back.
 - Text keeps a contrast of at least 4.5:1 in all four, and the states differ in lightness as well as
   hue, for red-green color blindness.
+
+### Saved instructions
+
+In **Message agents** or **Start an agent**, open **Saved** and type to search names and text.
+Click a name to add its text after a blank line at the end of your draft. Read and edit it
+before pressing **Send** or **Start**. Repository instructions come first, marked with the
+repository's name. **Message agents** uses the original recipient's checkout when available.
+Otherwise both dialogs use the current repository. Edit repository instructions there.
+
+- **Save what's typed…** keeps the whole draft under a name. **Manage** shows what can be done with
+  each: to change a personal instruction,
+  start with an empty box, press **Edit**, change the text and press **Save changes**.
+  **Rename** changes the heading in place. **Delete** asks first.
+- Personal instructions live in `data/command-chair/instructions/` under Herdr's home.
+  Six are added on first use. Delete any you don't want and they stay gone.
+- To share instructions, put them in `.command-chair/instructions/` in the checkout.
+  Each file starts with `# Name` on its own line, followed by the instruction.
+  Reopen **Saved** to see changes. Each folder supplies up to 100 `.md` files of at most
+  20 KB each. Links are skipped. The simulation uses samples and saves no files.
 
 ### On the map with the keyboard
 
@@ -134,7 +157,8 @@ the window is active. Only numbers, ids and folders are read out of them, no con
 
 ## The board
 
-The columns icon in the title bar, or `command-chair.board`, shows the board where the map was.
+The title bar has three icons, for the map, the board and the timeline, with the shown one lit.
+The columns icon, or `command-chair.board`, shows the board where the map was.
 The choice is kept over restarts, and making room works the same for both. It's about the same
 repository as Git and Issues. Each open issue is a card, in the first column that fits:
 
@@ -156,6 +180,21 @@ repository as Git and Issues. Each open issue is a card, in the first column tha
   worktrees every 15 seconds. A column draws 100 cards at most. A tracker lists 50 issues at most,
   Shortcut 25, and To do says when the list was cut.
 
+## The timeline
+
+The bars icon in the title bar, or `command-chair.timeline`, shows a row for each agent over the
+last 15 minutes, hour, 4 hours or day, with helpers under who launched them.
+
+- Each stretch is in its status color. Point at one for what it was, how long and since when.
+- The line on top says how long you were waited for in all, and the longest single wait, both
+  within the time shown.
+- Click a name to go to that agent. One that has exited is dimmed.
+- A faint stretch wasn't recorded: the app was closed or the computer asleep. After a restart it
+  can start up to a minute early.
+- It's kept for a day, 2,000 stretches at most, in
+  `~/.config/herdr-app/data/command-chair/timeline.json`. It holds agents' names, programs,
+  statuses and times. It only records while this layout is the one shown.
+
 ## Git and issues
 
 Git and Issues are separate panels, one above the other on the right. Drag the line between
@@ -169,7 +208,7 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   or pull request message. The commits listed in one are brought up to date when you open it again.
 - An action goes on when you leave its repository. If it fails there, a notification says so.
 - The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
-  review, pull request, worktrees and stash.
+  review, having another agent review it, pull request, worktrees and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
 - A diff of several files lists them on the left, with lines added and removed. Click one to
@@ -224,7 +263,7 @@ out of the command and its output. In Git, press **Run** under the branch or **S
 - Git shows the result and its age. In Agents, point at the turning mark, green check or red
   cross to see the same thing. A change to the commit or files after checks finish marks the result **Old**.
   Files written during the run, such as a test report, count as part of the result.
-  Edits that leave Git's status unchanged are checked by content for up to 100 small files.
+  Edits that leave Git's status unchanged are noticed by content, or by time in files of 100 MB or more.
 - **Show output** opens the last 400 lines. After a failure, **Ask its agent to fix** sends the
   command, exit code and last 60 lines to the branch's agent. Review the output first.
 - One check runs per checkout and two in all. The rest wait. Quitting cancels waiting
@@ -300,6 +339,29 @@ and the age of its last commit.
   A new branch without commits isn't marked.
 - **Open** goes to its space, or makes one. **Remove…** opens Herdr's own dialog. The main
   checkout and locked worktrees have no **Remove…**.
+
+### A second opinion
+
+**Have it reviewed…** in the **…** menu starts another agent on the branch checked out.
+
+- Pick an installed agent or an `hc` template. One that runs a different program than the agent on
+  the branch is suggested first, and review templates before the rest.
+- Have it look at the branch's commits since the default branch, or at the uncommitted changes, and
+  say what to look for if you like. It starts in a new tab in this checkout, and you stay where you are.
+- It's told to change nothing and commit nothing, and to write its findings to one file in a new
+  temporary folder outside the repository. While it's at it, that file is looked for every 5 seconds.
+  It's deleted once read, with the folder. One that isn't in the set form, is over 200 KB or has over
+  50 findings is refused and left where it is.
+- A line under the branch says who is reviewing, or how many findings there are. It opens the list,
+  worst first, blockers ticked. Click a finding's file to see its diff.
+- **Send** gives the ticked ones to the agent on the branch, or to a new one, as opinions to check.
+  Nothing is sent otherwise. The reviewer is never taken for the agent on the branch.
+- A review says which commit it was about, and that it's **old** once the branch moves, or the
+  uncommitted changes it looked at do. If that happens while you read it, nothing is sent.
+- If the reviewer stops or its terminal closes without findings, you're told. **Open its terminal**
+  goes there. Only you close it.
+- Each checkout keeps its latest review, also through a restart, for the newest 20 checkouts.
+  Starting another stops waiting for the one before.
 
 ### Finishing a branch
 
@@ -396,8 +458,12 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `repofinder.js` | Which repository the panels and the board are about |
 | `board.js`, `boardread.js` | The board; reading its worktrees |
 | `boardmodel.js` | Which column each card is in. Pure |
-| `stage.js` | Whether the map or the board is shown |
-| `commands.js` | The commands both of those answer |
+| `stage.js` | Whether the map, the board or the timeline is shown |
+| `commands.js` | The commands all three answer |
+| `timeline.js` | The timeline |
+| `timelinemodel.js` | Who was in what state when, and what a range of it shows. Pure |
+| `timelinelog.js` | Recording it, and keeping it in a file |
+| `demotimeline.js` | The simulation's past hour. Pure |
 | `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
@@ -443,6 +509,12 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `prlookup.js` | Pull requests of worktree branches, not asked for too often |
 | `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
 | `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
+| `instructionpicker.js`, `instructions.js` | The Saved menu in both dialogs and its Markdown files |
+| `instructionsmodel.js` | Starter instructions, file names, parsing, search, order and insertion. Pure |
+| `review.js`, `reviewview.js` | A second agent's review: starting and following it; its dialog and the line in Git |
+| `reviewmodel.js` | What the reviewer is told and may write back, whom to suggest, what's old. Pure |
+| `reviewers.js` | Which terminals hold reviewers, so none is given work |
+| `fingerprint.js` | A checkout's commit, branch and uncommitted work, to tell whether it has moved |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
@@ -454,6 +526,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`, and for
-context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. It reaches the
+context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Reviews also use `mktemp`, `rm`, `rmdir`,
+`xargs` and `readlink`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.

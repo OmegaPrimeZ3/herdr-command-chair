@@ -6,8 +6,10 @@ import { checking, openOverlay, run, spaces, theme, window as win } from "herdr"
 import { countByStatus, waiting } from "./fleet.js";
 import { art, iconButton, own, stateMark } from "./kit.js";
 import { CLEAR } from "./looks.js";
-import { boardShown, toggleBoard, wakeMap } from "./stage.js";
+import { shownView, showView, wakeMap } from "./stage.js";
 import { currentFleet, panelShows, isExpanded, motionOn, openKeys, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
+
+const VIEWS = [["map", "map", "Map"], ["board", "board", "Board"], ["timeline", "timeline", "Timeline"]];
 
 export class BarRole {
   init(cx) {
@@ -39,7 +41,7 @@ export class BarRole {
       )
       .children(this.alert(t, fleet))
       .child(this.counts(t, fleet))
-      .child(iconButton("command-chair-board", art("board"), boardShown() ? "Show the map" : "Show the board", boardShown(), toggleBoard))
+      .child(this.views())
       .child(iconButton("command-chair-launch", art("launch"), "Start an agent", false, openLaunch))
       .child(iconButton("command-chair-git", art("branch"), "Git", panelShows("git"), () => togglePanel("git")))
       .child(iconButton("command-chair-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
@@ -47,6 +49,14 @@ export class BarRole {
       .child(iconButton("command-chair-expand", art(isExpanded() ? "shrink" : "expand"),
         isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded))
       .child(iconButton("command-chair-help", art("help"), "Commands and keys", false, openKeys));
+  }
+
+  /** What's above the terminals: one of three, the shown one lit. */
+  views() {
+    const shown = shownView();
+    return h_flex().flex_none().gap(2).items_center().children(
+      VIEWS.map(([view, icon, hint]) => iconButton(`command-chair-view-${view}`, art(icon), hint, shown === view, () => showView(view))),
+    );
   }
 
   tab(t, tab, space) {

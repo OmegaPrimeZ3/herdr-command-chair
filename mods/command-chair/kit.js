@@ -124,6 +124,13 @@ export function checkbox(t, id, label, on, onClick, { disabled } = {}) {
   return disabled ? box : box.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(onClick);
 }
 
+/** One of several to pick from, with what it is under its name. */
+export function choiceRow(t, id, label, detail, on, onClick, options) {
+  const body = v_flex().flex_1().min_w(0).child(div().truncate().child(label));
+  if (detail) body.child(div().text_size(11).text_color(t.muted).whitespace_normal().max_h(32).overflow_hidden().tooltip(detail).child(detail));
+  return checkbox(t, id, body, on, onClick, options).py(5);
+}
+
 /** An icon with a number beside it, when there is one. */
 export function countButton(t, id, name, count, hint, onClick, disabled) {
   const color = disabled ? t.input : count ? t.accent : t.muted;

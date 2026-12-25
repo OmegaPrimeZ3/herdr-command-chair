@@ -7,7 +7,7 @@ import { theme } from "herdr";
 import { AwayCard } from "./awaycard.js";
 import { isFolded, toggleFold } from "./folding.js";
 import { MONO, emptyNote, panel, stateMark } from "./kit.js";
-import { byAgent } from "./logbook.js";
+import { byAgent, clock } from "./logbook.js";
 import { currentFleet, logEntries, openBody } from "./state.js";
 
 const KINDS = {
@@ -18,11 +18,6 @@ const KINDS = {
   finish: { color: "done", mark: "done", text: (e) => (e.parent ? `finished for ${e.parent}` : "finished") },
   leave: { color: "dim", mark: "idle", text: () => "exited" },
 };
-
-function clock(at) {
-  const d = new Date(at);
-  return [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
-}
 
 export class LogRole {
   init(cx) {

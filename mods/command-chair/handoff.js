@@ -6,6 +6,7 @@ import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, r
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
 import { briefName, briefText, taskFor } from "./handofftext.js";
+import { isReviewer } from "./reviewers.js";
 import { hcError } from "./messaging.js";
 import { mustBeOn, repoKey } from "./repo.js";
 import { withSetup } from "./setupscript.js";
@@ -120,9 +121,12 @@ export function issueAgents(repo, worktrees) {
   return worktrees.flatMap(({ key, path, branch }) => agentsOn({ ...repo, root: path }, branch).map(({ status }) => ({ key, status })));
 }
 
+/** Those who may be given work. */
+const writersOn = (repo, branch) => agentsOn(repo, branch).filter((a) => !isReviewer(a));
+
 /** The one working on `branch` in this checkout: the selected one if it is, else the first. */
 export function agentOn(repo, branch) {
-  const here = agentsOn(repo, branch);
+  const here = writersOn(repo, branch);
   return here.find((a) => a.address === focused()?.terminal) ?? here[0] ?? null;
 }
 
@@ -135,12 +139,13 @@ async function worksIn(repo, { address }) {
 
 /**
  * Gives a job to that agent, or to a new one in a tab named `name`. With `to`, an
- * address or null for a new one, only if that's still who would get it.
+ * address or null for a new one, only if that's still who would get it. `check` throws
+ * if anything else has changed, and is asked last.
  */
-export async function assign(repo, branch, name, task, { to } = {}) {
+export async function assign(repo, branch, name, task, { to, check } = {}) {
   const first = agentOn(repo, branch);
   let agent = null;
-  for (const a of first ? new Set([first, ...agentsOn(repo, branch)]) : []) {
+  for (const a of first ? new Set([first, ...writersOn(repo, branch)]) : []) {
     if (await worksIn(repo, a)) {
       agent = a;
       break;
@@ -148,6 +153,7 @@ export async function assign(repo, branch, name, task, { to } = {}) {
   }
   const argv = agent ? null : await usualAgent(repo.on);
   // Looking took a moment, in which another branch can have been checked out.
+  await check?.();
   await mustBeOn(repo, branch, "Nothing was sent.");
   if (to !== undefined && [agent, agentOn(repo, branch)].some((a) => (a?.address ?? null) !== to)) {
     throw new Error("The agent on this branch isn't the one the button named. Nothing was sent. Look again, then send.");
