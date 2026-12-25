@@ -76,3 +76,7 @@ install again.
 - **[The manual](docs/manual.md)**: every command, view and setting, and the limits.
 - **[Working on it](docs/developing.md)**: how it's built, tests, and what each file is for.
 - **[The recipe](RECIPE.md)**: what an agent needs to build one like it.
+
+## License
+
+[MIT](LICENSE)
