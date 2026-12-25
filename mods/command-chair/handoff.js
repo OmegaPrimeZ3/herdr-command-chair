@@ -5,6 +5,7 @@
 import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, run, writeTextFile } from "herdr";
 import { isDemo } from "./demoswitch.js";
 import { briefText, taskFor } from "./handofftext.js";
+import { hcError } from "./messaging.js";
 import { withSetup } from "./setupscript.js";
 import { newSpace, worktreeFor } from "./worktrees.js";
 import { setupFor } from "./worktreesetup.js";
@@ -42,10 +43,12 @@ async function usualAgent(on) {
   return agent.run;
 }
 
-async function send(agent, text) {
+/** Types `text` at an agent. Never forced: `hc` refuses while it's asking something, which this could answer. */
+export async function send(address, text) {
   refuseInDemo();
-  const r = await hc(["send", agent.address, text]);
-  if (r.code !== 0) throw new Error(r.stderr.trim());
+  // After `--`, text that starts with a dash isn't read as an option.
+  const r = await hc(["send", "--", address, text]);
+  if (r.code !== 0) throw new Error(hcError(r.stderr));
 }
 
 /** A new space on the issue's worktree, set up first if it's new, with an agent. */
@@ -58,7 +61,7 @@ export async function startAgent(source, repo, issue) {
 }
 
 export async function sendToAgent(agent, source, repo, issue) {
-  await send(agent, await taskOf(source, repo, issue));
+  await send(agent.address, await taskOf(source, repo, issue));
 }
 
 /** The agent working on `branch` in this checkout: the selected one if it is, else the first. */
@@ -74,6 +77,6 @@ export function agentOn(repo, branch) {
 /** Gives a job to that agent, or to a new one in a tab named `name`. */
 export async function assign(repo, branch, name, task) {
   const agent = agentOn(repo, branch);
-  if (agent) await send(agent, task);
+  if (agent) await send(agent.address, task);
   else run("tab.new", { name, folder: repo.root, argv: await usualAgent(repo.on), task });
 }
