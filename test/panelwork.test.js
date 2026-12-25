@@ -1240,13 +1240,31 @@ test("the same text in a reopened message goes to the newly chosen recipient", a
   assert.equal(shared("command-chair.draft"), null);
 });
 
-test("overlapping recipients keep the refused message open and its draft intact", async t => {
+test("whoever it's already on its way to is left out, and nobody gets it twice", async t => {
   const { cx, second } = continueMessage(t);
   second.toggle("t1", cx);
   byId(second.render(), "message-send").press(cx);
   await cx.settle();
-  assert.deepEqual(app.closed, []);
-  assert.equal(shared("command-chair.draft"), "Continue");
-  assert.match(textOf(second.render()), /Already sending/);
+  assert.deepEqual(app.sent, [["t1", "Continue"], ["t2", "Continue"]]);
+  assert.equal(shared("command-chair.draft"), null);
+});
+
+test("a box reopened for one of several shows that it's being sent", async t => {
+  folder(t);
+  app.sent = [];
+  app.agents = ["t1", "t2"].map((address) => ({ address, status: "idle" }));
+  app.props = { terminal: "t1", overlay: "o" };
+  const cx = context();
+  const box = new MessageRole();
+  box.init(cx);
+  box.text.type("Continue", cx);
+  box.toggle("t2", cx);
+  byId(box.render(), "message-send").press({ ...cx, spawn() {} });
+  box.close();
+  const reopened = new MessageRole();
+  reopened.init(cx);
+  assert.equal(byId(reopened.render(), "message-text"), undefined);
+  assert.match(textOf(reopened.render()), /Sending/);
+  await cx.settle();
   assert.deepEqual(app.sent, [["t1", "Continue"], ["t2", "Continue"]]);
 });

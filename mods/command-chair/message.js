@@ -10,10 +10,12 @@ import { findRepo } from "./repo.js";
 import { send } from "./handoff.js";
 import { appendInstruction } from "./instructionsmodel.js";
 import { MONO, STATUS_LABEL, checkbox, emptyNote, field, iconButton, stateMark, statusColor, textButton } from "./kit.js";
-import { deliver, listed, messageKey, missed, summary, whyNot } from "./messaging.js";
+import { deliver, listed, missed, summary, whyNot } from "./messaging.js";
 import { currentFleet } from "./state.js";
 
-const pending = new Map(); // By message and recipients.
+const pending = new Set(); // The messages on their way, each { text, to }.
+/** The one with this text that `id` is getting. */
+const underWay = (text, id) => [...pending].find((batch) => batch.text === text && batch.to.some((b) => b.id === id));
 let draftOwner; // Only the latest send can clear the shared draft.
 const DRAFT = "command-chair.draft";
 const SAVE_MS = 1000; // Saving redraws every pane, so not on each key.
@@ -46,7 +48,7 @@ export class MessageRole {
       this.empty = empty; // Only the Send button depends on it.
       cx.notify();
     });
-    const batch = !this.picker.demo && pending.get(messageKey(text, this.ticked));
+    const batch = !this.picker.demo && underWay(text, terminal);
     if (batch) this.follow(batch, cx, true);
     else this.text.focus();
     cx.timer.every(SAVE_MS, () => this.save());
@@ -71,19 +73,20 @@ export class MessageRole {
     cx.notify();
   }
 
-  send(to, cx) {
+  send(chosen, cx) {
     if (this.sendingTo) return;
     this.save();
     const text = this.text.value();
     const demo = this.picker.demo || isDemo();
-    const key = messageKey(text, to.map(b => b.id));
-    if (!demo && pending.has(key)) {
-      this.follow(pending.get(key), cx, true);
+    // Nobody gets it twice: those it's on its way to are left out.
+    const to = demo ? chosen : chosen.filter((b) => !underWay(text, b.id));
+    if (!to.length) {
+      this.follow(underWay(text, chosen[0].id), cx, true);
       return cx.notify();
     }
     const batch = { text, to };
     if (!demo) {
-      pending.set(key, batch);
+      pending.add(batch);
       draftOwner = batch;
       if (shared(DRAFT) == null) setShared(DRAFT, text);
     }
@@ -91,9 +94,11 @@ export class MessageRole {
       ...job, owner: batch, demo, key: JSON.stringify([job.to, text]),
     }), results => {
       if (demo) return;
-      pending.delete(key);
+      pending.delete(batch);
       if (draftOwner !== batch) return;
-      draftOwner = null;
+      // The draft stays while it's still on its way to someone else.
+      draftOwner = [...pending].find((other) => other.text === text) ?? null;
+      if (draftOwner) return;
       if (!missed(results).length && shared(DRAFT) === text) setShared(DRAFT, null);
     });
     this.follow(batch, cx, false);

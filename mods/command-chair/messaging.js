@@ -36,9 +36,6 @@ export function nextSends(queue) {
   return ready;
 }
 
-/** Recipient order can change as agents move in the list. */
-export const messageKey = (text, ids) => JSON.stringify([text, [...ids].sort()]);
-
 /** Each recipient gets a job. The last one keeps the result for the whole message. */
 export function deliver(bodies, send, post, keep) {
   const results = [];
