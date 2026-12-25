@@ -1,0 +1,72 @@
+// The roster: every agent under its space, helpers under their lead.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { setAgentOrder, theme } from "herdr";
+import { elapsed } from "./fleet.js";
+import { MONO, STATUS_LABEL, dot, emptyNote, panel, statusColor } from "./kit.js";
+import { currentFleet, currentSpaces, focusedId, isDemo, openBody, openSpace } from "./state.js";
+
+const CLOCK_MS = 30000;
+
+export class RosterRole {
+  init(cx) {
+    cx.timer.every(CLOCK_MS, (cx) => cx.notify());
+  }
+
+  render() {
+    const t = theme();
+    const fleet = currentFleet();
+    const here = focusedId(fleet);
+    const groups = currentSpaces().map((space) => ({ space, crew: fleet.filter((b) => b.space === space.id) }));
+    // Next and previous agent follow the order shown here.
+    if (!isDemo()) setAgentOrder(groups.flatMap((g) => g.crew).filter((b) => b.hasPane).map((b) => b.id));
+    return panel("Agents", String(fleet.length),
+      v_flex().id("orrery-roster").flex_1().min_h(0).overflow_y_scrollbar().py(6)
+        .children(groups.flatMap(({ space, crew }) => [
+          this.heading(t, space),
+          ...crew.map((b) => this.row(t, b, b.id === here)),
+          ...(crew.length ? [] : [emptyNote("No agents. Start one with the + above.")]),
+        ])));
+  }
+
+  heading(t, space) {
+    return div()
+      .id(`orrery-space-${space.id}`)
+      .flex_none()
+      .px(12)
+      .pt(8)
+      .pb(4)
+      .truncate()
+      .cursor_pointer()
+      .text_size(12)
+      .font_semibold()
+      .text_color(space.active ? t.accent : t.muted)
+      .hover((s) => s.text_color(t.foreground))
+      .on_click(() => openSpace(space))
+      .child(space.name);
+  }
+
+  row(t, b, isHere) {
+    return h_flex()
+      .id(`orrery-row-${b.id}`)
+      .flex_none()
+      .pl(12 + Math.min(b.depth, 3) * 14)
+      .pr(12)
+      .py(5)
+      .gap(9)
+      .items_center()
+      .cursor_pointer()
+      .bg(isHere ? t.selected : "#00000000")
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => openBody(b))
+      .child(dot(statusColor(t, b.status), 8))
+      .child(
+        v_flex().flex_1().min_w(0)
+          .child(div().truncate().text_size(13).text_color(t.foreground).child(b.name))
+          .child(div().truncate().text_size(11).text_color(b.status === "blocked" ? t.blocked : t.dim)
+            .child(b.activity || STATUS_LABEL[b.status])),
+      )
+      .child(div().flex_none().text_size(11).font_family(MONO).text_color(t.dim).child(elapsed(b.since, Date.now())));
+  }
+}

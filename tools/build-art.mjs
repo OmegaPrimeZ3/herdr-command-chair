@@ -1,0 +1,46 @@
+// Draws the mod's art. Everything but the sky is a mask that Herdr tints with
+// a theme color, so one file serves every status. Run with `npm run art`.
+import { writeFileSync } from "node:fs";
+
+const OUT = new URL("../mods/orrery/art/", import.meta.url);
+const save = (name, svg) => writeFileSync(new URL(`${name}.svg`, OUT), `${svg.trim()}\n`);
+const mask = (size, body) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}" fill="none">${body}</svg>`;
+
+// A fixed seed keeps the sky the same on every build.
+let seed = 20261224;
+const random = () => {
+  seed = (seed * 1664525 + 1013904223) % 4294967296;
+  return seed / 4294967296;
+};
+
+function sky(w, h, count) {
+  const stars = Array.from({ length: count }, () => {
+    const bright = random() > 0.93;
+    const r = bright ? 1.3 : 0.45 + random() * 0.4;
+    const color = random() > 0.75 ? "#8fd8ff" : "#dfe8ff";
+    return `<circle cx="${(random() * w).toFixed(1)}" cy="${(random() * h).toFixed(1)}" r="${r.toFixed(2)}" fill="${color}" fill-opacity="${(bright ? 0.8 : 0.15 + random() * 0.4).toFixed(2)}"/>`;
+  }).join("");
+  const cloud = (id, x, y, r, color, alpha) =>
+    `<radialGradient id="${id}" gradientUnits="userSpaceOnUse" cx="${x}" cy="${y}" r="${r}"><stop offset="0" stop-color="${color}" stop-opacity="${alpha}"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}">
+<defs>${cloud("a", w * 0.24, h * 0.3, 620, "#1b4b8f", 0.34)}${cloud("b", w * 0.68, h * 0.6, 720, "#3b2a86", 0.3)}${cloud("c", w * 0.48, h * 0.12, 460, "#0c6b7d", 0.24)}</defs>
+<rect width="${w}" height="${h}" fill="#050914"/><rect width="${w}" height="${h}" fill="url(#a)"/><rect width="${w}" height="${h}" fill="url(#b)"/><rect width="${w}" height="${h}" fill="url(#c)"/>
+${stars}</svg>`;
+}
+
+save("sky", sky(2560, 1440, 620));
+
+save("glow", mask(128, `<defs><radialGradient id="g"><stop offset="0" stop-color="#000" stop-opacity="0.75"/><stop offset="0.35" stop-color="#000" stop-opacity="0.32"/><stop offset="0.7" stop-color="#000" stop-opacity="0.08"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><circle cx="64" cy="64" r="64" fill="url(#g)"/>`));
+
+// Two sweeps and a fine tick ring: reads as machinery when it turns.
+save("ring", mask(128, `<circle cx="64" cy="64" r="60" stroke="#000" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="1.5 7.925"/><path d="M64 10a54 54 0 0 1 54 54" stroke="#000" stroke-width="3" stroke-linecap="round"/><path d="M64 118a54 54 0 0 1-46.8-27" stroke="#000" stroke-width="3" stroke-linecap="round"/>`));
+
+save("reticle", mask(128, `<g stroke="#000" stroke-width="3.5" stroke-linecap="round"><path d="M6 28V14a8 8 0 0 1 8-8h14"/><path d="M100 6h14a8 8 0 0 1 8 8v14"/><path d="M122 100v14a8 8 0 0 1-8 8h-14"/><path d="M28 122H14a8 8 0 0 1-8-8v-14"/></g>`));
+
+const icon = (body) => mask(24, `<g stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</g>`);
+save("expand", icon(`<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>`));
+save("shrink", icon(`<path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/>`));
+save("pause", icon(`<path d="M9 5v14M15 5v14"/>`));
+save("play", icon(`<path d="M7 5l12 7-12 7z"/>`));
+save("logo", icon(`<circle cx="12" cy="12" r="2.5"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/>`));

@@ -1,0 +1,125 @@
+// The fleet: which agents exist, who launched whom, and what changed.
+// Pure functions with no Herdr imports, so `npm test` can run them in Node.
+
+const STATUSES = new Set(["working", "blocked", "done", "idle"]);
+const RUNNING = new Set(["working", "blocked"]);
+
+/** A status word the UI can color. Programs that report nothing are "unknown". */
+function statusOf(word) {
+  return STATUSES.has(word) ? word : "unknown";
+}
+
+function fromAgent(a, terminal) {
+  return {
+    id: a.address,
+    name: a.pane_name || a.title || a.program?.name || a.address,
+    status: statusOf(a.status),
+    since: a.since,
+    activity: terminal?.report?.msg ?? "",
+    program: a.program ?? null,
+    space: a.space,
+    parent: terminal?.parent ?? null,
+    hasPane: true,
+  };
+}
+
+function fromHelper(t, parent) {
+  return {
+    id: t.address,
+    name: t.name || t.template || t.title || t.address,
+    status: statusOf(t.status),
+    since: t.status_ms ?? t.created_ms ?? null,
+    activity: t.report?.msg ?? "",
+    program: t.program ?? null,
+    space: parent.space,
+    parent: parent.id,
+    hasPane: false,
+  };
+}
+
+/**
+ * Every agent as a body, parents before their helpers. A body's `root` is the
+ * lead at the top of its chain and `depth` its distance from it.
+ */
+export function buildFleet(agents, terminals) {
+  const byAddress = new Map(terminals.map((t) => [t.address, t]));
+  const found = new Map(agents.map((a) => [a.address, fromAgent(a, byAddress.get(a.address))]));
+
+  // Helpers have no pane, so only terminals() lists them. Repeat until no
+  // terminal is adopted, since a helper can come before its parent.
+  let adopted = true;
+  while (adopted) {
+    adopted = false;
+    for (const t of terminals) {
+      if (found.has(t.address) || !found.has(t.parent) || (t.state && t.state !== "live")) continue;
+      found.set(t.address, fromHelper(t, found.get(t.parent)));
+      adopted = true;
+    }
+  }
+
+  const childrenOf = new Map();
+  const roots = [];
+  for (const body of found.values()) {
+    if (!found.has(body.parent)) {
+      body.parent = null;
+      roots.push(body);
+      continue;
+    }
+    if (!childrenOf.has(body.parent)) childrenOf.set(body.parent, []);
+    childrenOf.get(body.parent).push(body);
+  }
+
+  const ordered = [];
+  const visit = (body, root, depth) => {
+    ordered.push({ ...body, root, depth });
+    for (const child of childrenOf.get(body.id) ?? []) visit(child, root, depth + 1);
+  };
+  for (const root of roots) visit(root, root.id, 0);
+  return ordered;
+}
+
+/** What happened between two fleets, in Herdr's facts only. */
+export function diffFleet(before, after) {
+  const old = new Map(before.map((b) => [b.id, b]));
+  const now = new Set(after.map((b) => b.id));
+  const events = [];
+  for (const b of after) {
+    const was = old.get(b.id);
+    if (!was) events.push({ kind: "launch", body: b });
+    else if (was.status === b.status) continue;
+    else if (b.status === "blocked") events.push({ kind: "blocked", body: b });
+    else if (b.status === "working") events.push({ kind: "start", body: b });
+    // done -> idle only means someone looked at it.
+    else if (RUNNING.has(was.status)) events.push({ kind: "finish", body: b });
+  }
+  for (const b of before) if (!now.has(b.id)) events.push({ kind: "leave", body: b });
+  return events;
+}
+
+/**
+ * The trip an event makes between a lead and its helper, or null for none.
+ * Many helpers report nothing and simply exit, so leaving before a finish was
+ * seen is a return trip too.
+ */
+export function tripFor({ kind, body }) {
+  if (!body.parent) return null;
+  if (kind === "launch") return { from: body.parent, to: body.id };
+  const returned = kind === "finish" || (kind === "leave" && (RUNNING.has(body.status) || body.status === "unknown"));
+  return returned ? { from: body.id, to: body.parent } : null;
+}
+
+export function countByStatus(fleet) {
+  const counts = { working: 0, blocked: 0, done: 0, idle: 0, unknown: 0 };
+  for (const b of fleet) counts[b.status] += 1;
+  return counts;
+}
+
+/** "now", "4m", "2h", "3d". Empty when the start is unknown. */
+export function elapsed(since, now) {
+  if (since == null) return "";
+  const minutes = Math.floor(Math.max(0, now - since) / 60000);
+  if (minutes < 1) return "now";
+  if (minutes < 60) return `${minutes}m`;
+  if (minutes < 1440) return `${Math.floor(minutes / 60)}h`;
+  return `${Math.floor(minutes / 1440)}d`;
+}

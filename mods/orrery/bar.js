@@ -1,0 +1,96 @@
+// The title bar: the shown space's tabs, the alert, and the map's switches.
+
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { openOverlay, run, spaces, theme, window as win } from "herdr";
+import { countByStatus } from "./fleet.js";
+import { art, dot, iconButton, own, statusColor } from "./kit.js";
+import { currentFleet, isExpanded, motionOn, openBody, toggleExpanded, toggleMotion } from "./state.js";
+
+export class BarRole {
+  render() {
+    const t = theme();
+    const w = win() ?? {};
+    const fleet = currentFleet();
+    const space = spaces().find((s) => s.active);
+    const macButtons = w.platform === "macos" && w.titlebar === "none" && !w.fullscreen;
+    return h_flex()
+      .size_full()
+      .pl(macButtons ? 84 : 14)
+      .pr(10)
+      .gap(12)
+      .items_center()
+      .child(
+        h_flex().flex_none().gap(8).items_center()
+          .child(svg(art("logo")).size(18).text_color(t.accent))
+          .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Orrery")),
+      )
+      .child(
+        h_flex().flex_1().min_w(0).gap(4).items_center()
+          .children((space?.tabs ?? []).map((tab) => this.tab(t, tab, space)))
+          .child(iconButton("orrery-new", "mods/workspace-chrome/plus.svg", "New tab", false,
+            () => openOverlay({ mod: "new-menu", kind: "popup", width: 250, height: 512 }))),
+      )
+      .children(this.alert(t, fleet))
+      .child(this.counts(t, fleet))
+      .child(iconButton("orrery-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
+      .child(iconButton("orrery-expand", art(isExpanded() ? "shrink" : "expand"),
+        isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded));
+  }
+
+  tab(t, tab, space) {
+    return own(h_flex())
+      .id(`orrery-tab-${tab.id}`)
+      .h(28)
+      .max_w(200)
+      .px(12)
+      .gap(7)
+      .items_center()
+      .rounded(6)
+      .cursor_pointer()
+      .text_size(13)
+      .bg(tab.active ? t.selected : "#00000000")
+      .text_color(tab.active ? t.foreground : t.muted)
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => run("tab.select", { id: tab.id }))
+      .on_mouse_down("right", () =>
+        openOverlay({ mod: "menu", kind: "popup", width: 200, props: { tab: "tab", target: { id: tab.id, space: space.id } } }))
+      .children(tab.status ? [dot(statusColor(t, tab.status))] : [])
+      .child(div().truncate().child(tab.name));
+  }
+
+  /** Takes you to the agent that has waited longest. */
+  alert(t, fleet) {
+    const waiting = fleet.filter((b) => b.status === "blocked").sort((a, b) => (a.since ?? 0) - (b.since ?? 0));
+    if (waiting.length === 0) return [];
+    const button = own(h_flex())
+      .id("orrery-alert")
+      .flex_none()
+      .h(28)
+      .px(12)
+      .gap(7)
+      .items_center()
+      .rounded(6)
+      .border(1)
+      .border_color(t.blocked)
+      .cursor_pointer()
+      .text_size(13)
+      .font_semibold()
+      .text_color(t.blocked)
+      .hover((s) => s.bg(t.hover))
+      .on_click(() => openBody(waiting[0]))
+      .child(dot(t.blocked))
+      .child(waiting.length === 1 ? "1 agent needs you" : `${waiting.length} agents need you`);
+    return [button];
+  }
+
+  counts(t, fleet) {
+    const counts = countByStatus(fleet);
+    return h_flex().flex_none().gap(12).items_center().children(
+      ["working", "done", "idle"].map((status) =>
+        h_flex().gap(6).items_center().text_size(12).text_color(t.muted)
+          .child(dot(statusColor(t, status)))
+          .child(`${counts[status]} ${status}`)),
+    );
+  }
+}

@@ -1,0 +1,241 @@
+// The map: spaces are sectors, leads are bodies, helpers orbit them. Light
+// travels out along a link on a launch and back on a finish, and at no other
+// time. This role also watches for events and writes the log.
+
+import { Background, PathBuilder, div, image, svg } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { nextCommand, settings, theme } from "herdr";
+import { chart } from "./chart.js";
+import { STEP_MS } from "./demo.js";
+import { diffFleet, tripFor } from "./fleet.js";
+import { MONO, art, programIcon, statusColor } from "./kit.js";
+import {
+  clearLog, currentFleet, currentSpaces, demoStep, focusedId, isDemo, motionOn, openBody, openSpace,
+  record, setDemoStep, toggleExpanded, toggleMotion,
+} from "./state.js";
+
+const WATCH_MS = 300;
+const FLIGHT_MS = 900;
+const TRAIL = [0, 70, 140];
+const GLIDE = { response: 520, damping: 0.86 };
+const SKY = { w: 2560, h: 1440 };
+
+export class MapRole {
+  init(cx) {
+    this.size = null;
+    this.flights = [];
+    this.flightCount = 0;
+    this.lastSpots = new Map();
+    this.seen = currentFleet();
+    this.seenDemo = isDemo();
+    cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
+    cx.timer.every(STEP_MS, () => {
+      if (isDemo()) setDemoStep(demoStep() + 1);
+    });
+    cx.spawn(async () => {
+      for (;;) this.command(await nextCommand());
+    });
+  }
+
+  command(name) {
+    if (name === "expand") toggleExpanded();
+    if (name === "motion") toggleMotion();
+    if (name === "demo") {
+      clearLog();
+      setDemoStep(isDemo() ? null : 0);
+    }
+  }
+
+  watch(cx) {
+    const fleet = currentFleet();
+    const before = this.seen;
+    // Entering or leaving the simulation swaps the fleet; nothing happened to it.
+    const swapped = this.seenDemo !== isDemo();
+    this.seen = fleet;
+    this.seenDemo = isDemo();
+    if (swapped) return;
+    const events = diffFleet(before, fleet);
+    if (events.length === 0) return;
+    record(events, fleet);
+    if (motionOn()) this.launchFlights(events, cx);
+    for (const { kind, body } of events) if (kind === "leave") this.lastSpots.delete(body.id);
+  }
+
+  launchFlights(events, cx) {
+    const flights = events.flatMap((event) => {
+      const trip = tripFor(event);
+      if (!trip) return [];
+      return [{
+        ...trip,
+        key: `flight-${(this.flightCount += 1)}`,
+        // A helper that exited is off the map by now: leave from its last spot.
+        lastSpot: this.lastSpots.get(event.body.id),
+        status: event.kind === "launch" ? "working" : "done",
+        moving: false,
+      }];
+    });
+    if (flights.length === 0) return;
+    this.flights.push(...flights);
+    cx.notify();
+    // Drawn once at the start, then given its target so the move animates.
+    cx.timer.after(60, (cx) => {
+      for (const f of flights) f.moving = true;
+      cx.notify();
+    });
+    cx.timer.after(FLIGHT_MS + 260, (cx) => {
+      this.flights = this.flights.filter((f) => !flights.includes(f));
+      cx.notify();
+    });
+  }
+
+  render() {
+    const t = theme();
+    const root = div()
+      .id("orrery-map")
+      .relative()
+      .size_full()
+      .overflow_hidden()
+      .on_size_change((size, cx) => {
+        const zoom = Number(settings()?.zoom) || 1;
+        this.size = { w: size.width / zoom, h: size.height / zoom };
+        cx.notify();
+      });
+    if (!this.size) return root;
+
+    const { w, h } = this.size;
+    const fleet = currentFleet();
+    const { sectors, places } = chart(currentSpaces(), fleet, w, h);
+    // Kept after a body goes: the map redraws before watch() sees it leave.
+    for (const [id, place] of places) this.lastSpots.set(id, place);
+    const here = focusedId(fleet);
+    return root
+      .child(image(art("sky")).absolute().left((w - SKY.w) / 2).top((h - SKY.h) / 2).w(SKY.w).h(SKY.h))
+      .children(sectors.map((s) => this.sector(t, s, fleet)))
+      .children(fleet.filter((b) => b.parent).map((b) => this.link(t, b, places, w, h)))
+      .children(fleet.map((b) => this.body(t, b, places.get(b.id), b.id === here)).filter(Boolean))
+      .children(this.flights.flatMap((f) => this.flight(t, f, places)))
+      .children(isDemo() ? [this.demoBadge(t)] : []);
+  }
+
+  sector(t, { space, box }, fleet) {
+    const empty = !fleet.some((b) => b.space === space.id);
+    return div()
+      .id(`sector-${space.id}`)
+      .absolute()
+      .left(box.x)
+      .top(box.y)
+      .w(box.w)
+      .h(box.h)
+      .rounded(8)
+      .border(1)
+      .border_color(space.active ? `${t.accent.slice(0, 7)}55` : "#9cc3ff14")
+      .cursor_pointer()
+      .hover((s) => s.bg("#9cc3ff08"))
+      .on_click(() => openSpace(space))
+      .child(
+        div().absolute().left(10).top(7).max_w(Math.max(0, box.w - 20)).truncate().text_size(12).font_semibold()
+          .text_color(space.active ? t.foreground : t.muted).child(space.name),
+      )
+      .children(empty
+        ? [div().absolute().left(0).top(box.h / 2 - 8).w(box.w).text_center().text_size(12).text_color(t.dim).child("No agents here")]
+        : []);
+  }
+
+  link(t, body, places, w, h) {
+    const from = places.get(body.parent);
+    const to = places.get(body.id);
+    if (!from || !to) return div();
+    const live = body.status === "working" || body.status === "blocked";
+    // Percentages keep the line on its bodies at any zoom.
+    const at = (p) => [`${(p.x / w) * 100}%`, `${(p.y / h) * 100}%`];
+    const path = PathBuilder.stroke(live ? 1.5 : 1).move_to(...at(from)).line_to(...at(to)).build();
+    const color = Background.solid(statusColor(t, body.status)).opacity(live ? 0.55 : 0.22);
+    return window.paint_path(path, color).absolute().left(0).top(0).size_full();
+  }
+
+  body(t, b, place, isHere) {
+    if (!place) return null;
+    const { x, y, r } = place;
+    const color = statusColor(t, b.status);
+    const motion = motionOn();
+    const live = b.status === "working" || b.status === "blocked";
+    const box = r * 5;
+    const centered = (el, size) => el.absolute().left((box - size) / 2).top((box - size) / 2).w(size).h(size);
+
+    let glow = centered(svg(art("glow")), box).text_color(color).opacity(live ? 0.9 : 0.35);
+    if (motion && live) {
+      const urgent = b.status === "blocked";
+      glow = glow.loop("opacity", { from: urgent ? 0.25 : 0.55, to: 1, period: urgent ? 900 : 2600 });
+    }
+    let ring = centered(svg(art("ring")), r * 2.7).text_color(color).opacity(live ? 1 : 0.4);
+    if (motion && b.status === "working") ring = ring.spin(b.depth ? 3600 : 6000);
+
+    const orb = centered(div(), r * 2)
+      .id(`body-${b.id}`)
+      .rounded_full()
+      .bg("#070d1cf2")
+      .border(b.depth ? 1 : 2)
+      .border_color(color)
+      .flex()
+      .items_center()
+      .justify_center()
+      .cursor_pointer()
+      .hover((s) => s.bg("#14213df2"))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        openBody(b);
+      })
+      .child(programIcon(b.program, r * 0.95, color));
+
+    let node = div().id(`node-${b.id}`).absolute().left(x - box / 2).top(y - box / 2).w(box).h(box);
+    if (motion) node = node.spring("left", GLIDE).spring("top", GLIDE);
+    return node
+      .child(glow)
+      .child(ring)
+      .children(isHere ? [centered(svg(art("reticle")), r * 3.3).text_color(t.foreground)] : [])
+      .child(orb)
+      .child(this.label(t, b, box, r));
+  }
+
+  /** Under a lead, over a helper: the link leaves a helper from below. */
+  label(t, b, box, r) {
+    const width = b.depth ? 110 : 200;
+    const top = b.depth ? box / 2 - r * 1.5 - 16 : box / 2 + r * 1.5;
+    return v_flex()
+      .absolute()
+      .left((box - width) / 2)
+      .top(top)
+      .w(width)
+      .items_center()
+      .child(div().max_w(width).truncate().text_size(b.depth ? 11 : 13).font_semibold().text_color(t.foreground).child(b.name))
+      .children(!b.depth && b.activity
+        ? [div().max_w(width).truncate().text_size(11).text_color(statusColor(t, b.status)).child(b.activity)]
+        : []);
+  }
+
+  flight(t, f, places) {
+    const from = places.get(f.from) ?? f.lastSpot;
+    const to = places.get(f.to);
+    if (!from || !to) return [];
+    const at = f.moving ? to : from;
+    return TRAIL.map((delay, i) => {
+      const size = 26 - i * 7;
+      const policy = { duration: FLIGHT_MS, delay, easing: "ease-in-out" };
+      return svg(art("glow"))
+        .id(`${f.key}-${i}`)
+        .absolute()
+        .left(at.x - size / 2)
+        .top(at.y - size / 2)
+        .w(size)
+        .h(size)
+        .text_color(i === 0 ? t.foreground : statusColor(t, f.status))
+        .transition("left", policy)
+        .transition("top", policy);
+    });
+  }
+
+  demoBadge(t) {
+    return div().absolute().right(14).top(12).px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11)
+      .font_family(MONO).text_color(t.solid_foreground ?? t.background).child("Simulation");
+  }
+}

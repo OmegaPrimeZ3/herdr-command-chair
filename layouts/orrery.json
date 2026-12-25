@@ -1,0 +1,215 @@
+{
+  "id": "root",
+  "type": "column",
+  "title": "Orrery",
+  "preview": "layouts/orrery.png",
+  "titlebar": "none",
+  "traffic_lights": [
+    14,
+    15
+  ],
+  "theme": "graphite",
+  "colors": {
+    "background": "#080d18",
+    "canvas": "#050914",
+    "chrome": "#050914",
+    "surface": "#0a101e",
+    "popover": "#0e1628",
+    "raised": "#131d33",
+    "hover": "#9cc3ff12",
+    "selected": "#16233f",
+    "border": "#1a2742",
+    "input": "#2a3b5e",
+    "foreground": "#e6eeff",
+    "terminal_foreground": "#dbe5f7",
+    "muted": "#9fb0cf",
+    "dim": "#6f81a3",
+    "accent": "#4cc9ff",
+    "selection": "#1f4a78",
+    "working": "#4cc9ff",
+    "blocked": "#ff5470",
+    "done": "#5ff0b0",
+    "idle": "#7f8fb5",
+    "unknown": "#8d7bd8"
+  },
+  "background": "chrome",
+  "children": [
+    {
+      "id": "bar",
+      "type": "block",
+      "size": {
+        "px": 44
+      },
+      "window_drag": true,
+      "content": {
+        "mod": "orrery",
+        "props": {
+          "role": "bar"
+        }
+      }
+    },
+    {
+      "id": "deck",
+      "type": "row",
+      "padding": [
+        0,
+        8
+      ],
+      "gap": 8,
+      "children": [
+        {
+          "id": "sidebar",
+          "type": "column",
+          "size": {
+            "px": 252
+          },
+          "min": 200,
+          "max": 420,
+          "gap": 8,
+          "children": [
+            {
+              "id": "roster",
+              "type": "block",
+              "background": "surface",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10,
+              "content": {
+                "mod": "orrery",
+                "props": {
+                  "role": "roster"
+                }
+              }
+            },
+            {
+              "id": "vitals",
+              "type": "block",
+              "size": {
+                "px": 204
+              },
+              "min": 120,
+              "background": "surface",
+              "border": {
+                "width": 1,
+                "color": "border"
+              },
+              "radius": 10,
+              "content": {
+                "mod": "orrery",
+                "props": {
+                  "role": "vitals"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "center",
+          "type": "column",
+          "gap": 8,
+          "children": [
+            {
+              "id": "strip",
+              "type": "row",
+              "size": {
+                "px": 320
+              },
+              "min": 180,
+              "gap": 8,
+              "children": [
+                {
+                  "id": "map-frame",
+                  "type": "row",
+                  "corners": {
+                    "radii": [
+                      11,
+                      11,
+                      11,
+                      11
+                    ],
+                    "outside": "chrome"
+                  },
+                  "children": [
+                    {
+                      "id": "map",
+                      "type": "block",
+                      "background": "canvas",
+                      "content": {
+                        "mod": "orrery",
+                        "props": {
+                          "role": "map"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "id": "log",
+                  "type": "block",
+                  "size": {
+                    "px": 260
+                  },
+                  "min": 180,
+                  "max": 420,
+                  "background": "surface",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "radius": 10,
+                  "content": {
+                    "mod": "orrery",
+                    "props": {
+                      "role": "log"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "main",
+              "type": "block",
+              "content": {
+                "tab": "active",
+                "pane": {
+                  "gap": 8,
+                  "radius": 10,
+                  "background": "background",
+                  "border": {
+                    "width": 1,
+                    "color": "border"
+                  },
+                  "focus": {
+                    "width": 1,
+                    "color": "accent"
+                  },
+                  "focus_lone": false,
+                  "lone": true,
+                  "veil": 0.15,
+                  "header": {
+                    "content": {
+                      "mod": "pane"
+                    },
+                    "height": 30
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "foot",
+      "type": "row",
+      "size": {
+        "px": 8
+      },
+      "resizable": false,
+      "children": []
+    }
+  ],
+  "resizable": false
+}

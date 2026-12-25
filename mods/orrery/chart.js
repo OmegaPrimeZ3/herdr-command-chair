@@ -1,0 +1,67 @@
+// Where everything sits on the map. Pure geometry, tested in Node.
+
+const MARGIN = 8;
+const HEADER = 22;
+
+/** Splits a box into the grid whose cells best fit `aspect` (width / height). */
+export function grid(count, box, aspect) {
+  if (count === 0) return [];
+  let best = null;
+  for (let cols = 1; cols <= count; cols += 1) {
+    const rows = Math.ceil(count / cols);
+    const fit = Math.min(box.w / cols / aspect, box.h / rows);
+    if (!best || fit > best.fit) best = { cols, rows, fit };
+  }
+  const w = box.w / best.cols;
+  const h = box.h / best.rows;
+  return Array.from({ length: count }, (_, i) => ({
+    x: box.x + (i % best.cols) * w,
+    y: box.y + Math.floor(i / best.cols) * h,
+    w,
+    h,
+  }));
+}
+
+function inset(box, by) {
+  return { x: box.x + by, y: box.y + by, w: Math.max(0, box.w - by * 2), h: Math.max(0, box.h - by * 2) };
+}
+
+/** Helpers sit on the arc over their lead, leaving the space below for its label. */
+function orbit(center, rx, ry, count) {
+  const from = 165;
+  const to = 375;
+  return Array.from({ length: count }, (_, i) => {
+    const degrees = from + ((i + 0.5) * (to - from)) / count;
+    const angle = (degrees * Math.PI) / 180;
+    // Crowded orbits alternate between two radii so neighbours don't touch.
+    const reach = count > 6 && i % 2 ? 0.66 : 1;
+    return { x: center.x + Math.cos(angle) * rx * reach, y: center.y + Math.sin(angle) * ry * reach };
+  });
+}
+
+/**
+ * Places every space as a sector, and every body in its space's sector.
+ * Returns `sectors` and `places`, a Map of body id to { x, y, r }.
+ */
+export function chart(spaces, fleet, width, height) {
+  const places = new Map();
+  const cells = grid(spaces.length, { x: 0, y: 0, w: width, h: height }, 1.7);
+  const sectors = spaces.map((space, i) => ({ space, box: inset(cells[i], MARGIN / 2) }));
+
+  for (const { space, box } of sectors) {
+    const leads = fleet.filter((b) => b.space === space.id && b.depth === 0);
+    const field = { x: box.x, y: box.y + HEADER, w: box.w, h: Math.max(0, box.h - HEADER) };
+    const slots = grid(leads.length, field, 1.3);
+    leads.forEach((lead, i) => {
+      const slot = slots[i];
+      const scale = Math.min(1.5, Math.max(0.5, Math.min(slot.w / 260, slot.h / 230)));
+      const helpers = fleet.filter((b) => b.root === lead.id && b.depth > 0);
+      const center = { x: slot.x + slot.w / 2, y: slot.y + slot.h * (helpers.length ? 0.6 : 0.45) };
+      places.set(lead.id, { ...center, r: 26 * scale });
+      const rx = Math.min(slot.w * 0.38, slot.h * 0.95);
+      const spots = orbit(center, rx, slot.h * 0.42, helpers.length);
+      helpers.forEach((helper, k) => places.set(helper.id, { ...spots[k], r: 14 * scale }));
+    });
+  }
+  return { sectors, places };
+}
