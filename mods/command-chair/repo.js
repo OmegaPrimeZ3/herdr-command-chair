@@ -9,8 +9,9 @@ export const NETWORK_MS = 120000;
 // Commits, merges and pushes run the repository's hooks, which may run its tests.
 export const HOOKS_MS = 600000;
 const LOG_COUNT = 100;
-// Reads leave the index alone, so they never get in the way of an agent's git.
-export const READ = ["--no-optional-locks"];
+// Reads leave the index alone, so they never get in the way of an agent's git. Checked
+// signatures would be printed between the commits of any log.
+export const READ = ["--no-optional-locks", "-c", "log.showSignature=false"];
 
 export async function must(command, args, options) {
   const r = await exec(command, args, options);
@@ -90,22 +91,6 @@ export async function readBranches(repo) {
   return parseBranches(await git(repo, [...READ, "for-each-ref", "--sort=-committerdate", `--format=${BRANCH_FORMAT}`, "refs/heads", "refs/remotes"]));
 }
 
-/** Which of `paths` still have conflict markers. Git's are longer than usual where both sides renamed a file. */
-export async function withMarkers(repo, paths) {
-  const left = await exec("grep", ["-lE", "^(<{7,}|>{7,})( |$)", "--", ...paths], { cwd: repo.root, on: repo.on });
-  return left.stdout.trim().split("\n").filter(Boolean);
-}
-
-/** Stages `paths`. Any of `conflicts` among them must be free of conflict markers. */
-export async function stage(repo, paths, conflicts = []) {
-  if (conflicts.length) {
-    const left = await withMarkers(repo, conflicts);
-    if (left.length) throw new Error(`Still has conflict markers: ${left.join(", ")}`);
-  }
-  return git(repo, ["add", "-A", "--", ...paths]);
-}
-
-export const unstage = (repo, paths) => git(repo, ["reset", "-q", "--", ...paths]);
 export const commit = (repo, message) => git(repo, ["commit", "-m", message], HOOKS_MS);
 /** A remote's branch gets a local one that follows it. */
 export const switchBranch = (repo, { name, remote }) => git(repo, ["switch", ...(remote ? ["--track"] : []), name]);

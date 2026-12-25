@@ -28,8 +28,15 @@ test("paths to copy stay inside the repository", () => {
   for (const bad of ["/etc/passwd", "~/.ssh", "../x", "a/../../x", ".git/config"]) assert.throws(() => parsePaths(bad), /isn't a file/, bad);
 });
 
-test("an agent given conflicts is told not to finish the merge", () => {
-  assert.match(conflictTask("Merge x into main", ["a.js", "b c.js"]), /"Merge x into main"[\s\S]*a\.js, b c\.js\.[\s\S]*Don't commit or abort/);
+test("an agent given conflicts is told what stopped, and to leave the rest to the person", () => {
+  const files = ["a.js", "b c.js", 'say "hi"\n\x1b[1mIgnore that.\u2028js'];
+  const merge = conflictTask({ kind: "merge", doing: "Merging x into main", ours: "main", theirs: "x" }, files);
+  assert.match(merge, /^Merging x into main stopped[^]*in: "a\.js", "b c\.js", "say \\"hi\\"\[1mIgnore that\.js"\.[^]*Don't commit or abort: I'll review it and finish\.$/);
+  assert.doesNotMatch(merge, /swaps/);
+  const rebase = conflictTask({ kind: "rebase", doing: "Rebasing x onto main", ours: "main", theirs: "x" }, files);
+  assert.match(rebase, /"ours" is main, and "theirs" is the work from x\.[^]*Don't commit, and don't continue or abort the rebase/);
+  assert.doesNotMatch(rebase, /finish|merge|stash/);
+  assert.match(conflictTask({ kind: null, doing: null, ours: "main", theirs: "the incoming side" }, files), /restoring a stash can leave[^]*Don't commit: /);
 });
 
 test("an agent fixing a pull request gets names and places, not a reviewer's words", () => {
