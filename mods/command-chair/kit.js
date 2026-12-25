@@ -68,6 +68,35 @@ export function own(el) {
   return el.on_mouse_down("left", stop).on_mouse_down("right", stop);
 }
 
+/**
+ * A button with an icon, and a label where there's room. `on` is the shown view or an open panel:
+ * it's filled, so color isn't all that says it. `framed` stands out without being filled.
+ */
+export function toggleButton(t, id, { icon, label, hint, on, framed, height = 28 }, onClick) {
+  const picture = svg(icon).size(16).flex_none();
+  return own(h_flex())
+    .id(id)
+    .flex_none()
+    .h(height)
+    .min_w(height)
+    .px(label ? 9 : 5)
+    .gap(6)
+    .items_center()
+    .justify_center()
+    .rounded(6)
+    .border(1)
+    .border_color(framed ? t.input : CLEAR)
+    .cursor_pointer()
+    .text_size(12)
+    .bg(on ? t.selected : CLEAR)
+    .text_color(on || framed ? t.foreground : t.dim)
+    .hover((s) => s.bg(on ? t.selected : t.hover).text_color(t.foreground))
+    .tooltip(hint)
+    .on_click(onClick)
+    .child(on || framed ? picture.text_color(t.accent) : picture)
+    .children(label ? [label] : []);
+}
+
 /** What went wrong, or what to do next. */
 export function notice(t, text, color = "muted") {
   return div().flex_none().mx(8).my(6).px(8).py(6).max_h(120).overflow_hidden().rounded(6).bg(t.raised).text_size(12).text_color(t[color]).child(text);

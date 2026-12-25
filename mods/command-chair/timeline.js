@@ -3,16 +3,18 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, nextCommand, theme } from "herdr";
+import { checking, nextCommand, setShared, shared, theme } from "herdr";
+import { rangesFold } from "./barfit.js";
 import { runAwayFromMap } from "./commands.js";
 import { isDemo } from "./demoswitch.js";
-import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, programIcon, statusColor, textButton } from "./kit.js";
+import { MONO, STATUS_LABEL, emptyNote, notice, programIcon, statusColor, textButton } from "./kit.js";
 import { clock } from "./logbook.js";
 import { shownView } from "./stage.js";
-import { currentFleet, openBody } from "./state.js";
+import { currentFleet, isExpanded, openBody, openMenu } from "./state.js";
 import { openSummary } from "./summary.js";
 import { timelineLog } from "./timelinelog.js";
-import { duration, rows, sentence, summary, ticks } from "./timelinemodel.js";
+import { RANGES, RANGE_KEY, duration, rangeOf, rows, sentence, summary, ticks } from "./timelinemodel.js";
+import { viewHeader } from "./viewheader.js";
 
 const REDRAW_MS = 5000;
 const ROW_PX = 26;
@@ -21,16 +23,8 @@ const MARK_PX = 40;
 // What the person has to see is at full strength.
 const CALM_OPACITY = 0.55;
 const GAP_OPACITY = 0.25; // Nothing was watching: faint, so it can't pass for work.
-const RANGES = [
-  { id: "15m", label: "15 min", ms: 15 * 60000 },
-  { id: "1h", label: "1 h", ms: 3600000 },
-  { id: "4h", label: "4 h", ms: 4 * 3600000 },
-  { id: "24h", label: "24 h", ms: 24 * 3600000 },
-];
-
 export class TimelineRole {
   init(cx) {
-    this.range = RANGES[1];
     this.view = null;
     this.error = null;
     if (checking()) return;
@@ -47,20 +41,23 @@ export class TimelineRole {
     });
   }
 
+  get range() {
+    return rangeOf(shared(RANGE_KEY));
+  }
+
   /** Worked out again only once it's old, so other panes' redraws cost next to nothing. */
   read(now) {
     const demo = isDemo();
-    if (!this.view || this.view.demo !== demo || now - this.view.to >= REDRAW_MS) {
+    if (!this.view || this.view.demo !== demo || this.view.range !== this.range || now - this.view.to >= REDRAW_MS) {
       const from = now - this.range.ms;
       const list = rows(timelineLog.history(now), from, now);
-      this.view = { demo, from, to: now, rows: list, sentence: sentence(summary(list)) };
+      this.view = { demo, range: this.range, from, to: now, rows: list, sentence: sentence(summary(list)) };
     }
     return this.view;
   }
 
   pick(range, cx) {
-    this.range = range;
-    this.view = null;
+    setShared(RANGE_KEY, range.id);
     cx.notify();
   }
 
@@ -79,7 +76,7 @@ export class TimelineRole {
       .child(this.header(t))
       .child(div().flex_none().px(12).pb(6).truncate().text_size(12).text_color(t.foreground).child(view.sentence))
       .children(this.error ? [notice(t, this.error)] : []);
-    if (!view.rows.length) return root.child(emptyNote(`No agent ran in the last ${this.range.label}. Start one with the + above, or pick a longer time.`));
+    if (!view.rows.length) return root.child(emptyNote(`No agent ran in the last ${this.range.label}. Press Start an agent in the title bar, or pick a longer time.`));
     const marks = ticks(view.from, view.to).map((at) => ({ at, left: this.percent(view, at) }));
     return root
       .child(this.axis(t, view, marks))
@@ -88,13 +85,22 @@ export class TimelineRole {
   }
 
   header(t) {
-    return h_flex().flex_none().h(HEADER_PX).px(12).gap(4).items_center()
-      .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child("Timeline"))
-      .children(isDemo() ? [div().flex_none().mr(8).px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11).font_family(MONO)
-        .text_color(t.solid_foreground ?? t.background).child("Simulation")] : [])
-      .child(textButton(t, "timeline-summary", "Summary", openSummary))
-      .children(RANGES.map((range) => textButton(t, `timeline-range-${range.id}`, range.label,
-        (_e, cx) => this.pick(range, cx), { quiet: true, active: range === this.range })));
+    return viewHeader(t, {
+      view: "timeline", width: this.width, onWidth: (width) => { this.width = width; },
+      tools: [
+        div().flex_1(),
+        textButton(t, "timeline-summary", "Summary", openSummary),
+        ...this.ranges(t),
+      ],
+    });
+  }
+
+  ranges(t) {
+    if (rangesFold(this.width, isExpanded())) {
+      return [textButton(t, "command-chair-timeline-range", `${this.range.label} ▾`, () => openMenu("ranges", 180))];
+    }
+    return RANGES.map((range) => textButton(t, `timeline-range-${range.id}`, range.label,
+      (_e, cx) => this.pick(range, cx), { quiet: true, active: range === this.range }));
   }
 
   percent({ from, to }, at) {

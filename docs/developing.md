@@ -16,6 +16,10 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `state.js` | Reads Herdr and runs its commands for every pane |
 | `mapkeys.js` | The map's keyboard |
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
+| `viewheader.js` | The first row of the map, board, timeline and wall: the switch between them, their tools and expand |
+| `barmenu.js` | The small menus: Settings and keys, the other tabs, the views, the timeline's ranges |
+| `barfit.js` | What the title bar and view header have room for. Pure |
+| `measured.js` | How big an element is drawn |
 | `welcome.js` | What the map says before there's an agent |
 | `readiness.js`, `readinessmodel.js` | Finding which tools are there; what to say about missing ones. The second is pure |
 | `settings.js` | The **Settings** dialog and its list of sections |
