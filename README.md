@@ -131,6 +131,12 @@ other's files or yours.
 
 - The branch starts from the remote's default branch, fetched then. Commits you haven't
   pushed aren't in it. Without an `origin` remote, it starts from the main checkout's commit.
+- **Tick several issues** in the list to start an agent on each, one after another. Their spaces
+  open in the background. One that doesn't start says why and stays ticked.
+- At most 3 agents run at once this way. The sliders icon in Issues has **Agents at once**, from 1
+  to 10 for every repository. It counts agents working or waiting in the repository's issue
+  worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
+  single issue always starts one.
 - Starting again on the same issue goes back to its worktree. If you removed the worktree,
   its branch is still there and is checked out again.
 - The branch name is the only link between an issue and its agent. An agent that switches
@@ -234,6 +240,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `pullrequest.js`, `prform.js`, `messagefields.js` | The branch's pull request, and its form |
 | `avatars.js` | Authors' pictures |
 | `collisions.js` | Agents changing the same files |
+| `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
+| `startplan.js` | Which issues can start now, and what to say about it. Pure |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
 | `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
 | `worktreeoverview.js`, `worktreestate.js` | The list of worktrees; reading how each stands |

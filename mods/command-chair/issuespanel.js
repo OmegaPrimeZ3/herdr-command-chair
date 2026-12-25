@@ -4,11 +4,14 @@
 import { div } from "gpui-kit";
 import { Input, InputState, TextView, Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
 import { theme } from "herdr";
+import { limitSetting } from "./agentlimit.js";
 import { elapsed } from "./fleet.js";
 import { selectedAgent, sendToAgent, startAgent } from "./handoff.js";
 import { matchingIssues } from "./issuesearch.js";
 import { MONO, art, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
+import { repoKey } from "./repo.js";
+import { StartSeveral } from "./startseveral.js";
 import { goToSpace } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
 import { TrackerSetup } from "./trackersetup.js";
@@ -35,10 +38,12 @@ export class IssuesPanel extends RepoPanel {
     this.reply.on("change", (_e, cx) => cx.notify());
     this.setup = new TrackerSetup((cx) => {
       this.source = sourceFor(this.repo);
+      this.several.clear();
       this.issues = null;
       this.open(cx, { view: "list" });
     });
     this.worktreeSetup = new WorktreeSetup();
+    this.starts = new Map(); // By repoKey(): its StartSeveral.
     super.init(cx);
   }
 
@@ -49,11 +54,24 @@ export class IssuesPanel extends RepoPanel {
     this.issues = null;
     this.worktrees = [];
     this.source = repo && sourceFor(repo);
+    this.several?.leave();
+    this.several = repo && this.severalFor(repo);
     this.go({ view: repo && !this.source ? "setup" : "list" });
     this.title.set_value("");
     this.body.set_value("");
     this.words = "";
     this.find.set_value("");
+  }
+
+  severalFor(repo) {
+    const key = repoKey(repo);
+    if (!this.starts.has(key)) {
+      const several = new StartSeveral(repo, (cx) => {
+        if (several === this.several) this.reload(cx);
+      });
+      this.starts.set(key, several);
+    }
+    return this.starts.get(key);
   }
 
   typed() {
@@ -117,7 +135,8 @@ export class IssuesPanel extends RepoPanel {
   settings(t) {
     return v_flex().id("issues-settings").flex_1().min_h(0).overflow_y_scrollbar().gap(12)
       .child(this.setup.render(t))
-      .child(this.worktreeSetup.render(t));
+      .child(this.worktreeSetup.render(t))
+      .child(limitSetting(t));
   }
 
   worktreeOf(issue) {
@@ -147,28 +166,31 @@ export class IssuesPanel extends RepoPanel {
   }
 
   list(t) {
+    const standing = this.several.standing(this.worktrees);
     return v_flex().flex_1().min_h(0)
       .child(h_flex().flex_none().px(8).pb(8).child(field(t, "issues-find", Input.new(this.find))))
-      .child(this.results(t));
+      .children(this.several.bar(t, this.source, standing, Boolean(this.busy)))
+      .child(this.results(t, standing.taken));
   }
 
   /** Typing narrows what's loaded at once. Enter asks the tracker. */
-  results(t) {
+  results(t, taken) {
     if (!this.issues) return this.readError ? div() : emptyNote(this.words ? `Searching for "${this.words}"…` : "Reading issues…");
     const typed = this.typed();
     const asked = typed === this.words;
     const shown = asked ? this.issues : matchingIssues(this.issues, typed);
     const none = typed ? `No open issue here matches "${typed}".` : this.mine ? "No open issues assigned to you." : "No open issues.";
     return v_flex().id("issues-list").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
-      .children(shown.map((issue) => this.row(t, issue)))
+      .children(shown.map((issue) => this.row(t, issue, taken.has(issue.key))))
       .children(shown.length ? [] : [emptyNote(none)])
       .children(asked ? [] : [h_flex().px(8).pt(4).child(textButton(t, "issues-search", `Search all of ${this.source.tracker.name}`, (_e, cx) => this.search(cx)))]);
   }
 
-  row(t, issue) {
-    const facts = [...(this.worktreeOf(issue) ? ["Has a worktree"] : []), ...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ");
-    return h_flex().id(`issue-${issue.id}`).flex_none().px(12).py(6).gap(8).items_start().cursor_pointer()
-      .hover((el) => el.bg(t.hover)).on_click((_e, cx) => this.open(cx, { view: "issue", id: issue.id }))
+  row(t, issue, taken) {
+    const facts = [...(taken ? ["Has an agent"] : this.worktreeOf(issue) ? ["Has a worktree"] : []), ...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ");
+    // The box stays outside what opens the issue, so ticking doesn't.
+    const opens = h_flex().id(`issue-${issue.id}`).flex_1().min_w(0).pr(12).py(6).gap(8).items_start().cursor_pointer()
+      .on_click((_e, cx) => this.open(cx, { view: "issue", id: issue.id }))
       .child(div().flex_none().pt(1).text_size(11).font_family(MONO).text_color(t.accent).child(issue.key))
       .child(
         v_flex().flex_1().min_w(0).gap(2)
@@ -176,6 +198,9 @@ export class IssuesPanel extends RepoPanel {
           .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : []),
       )
       .child(div().flex_none().pt(1).text_size(11).text_color(t.dim).child(elapsed(Date.parse(issue.updated), Date.now())));
+    return h_flex().id(`issue-row-${issue.id}`).flex_none().items_start().hover((el) => el.bg(t.hover))
+      .child(this.several.box(t, issue, taken))
+      .child(opens);
   }
 
   detail(t) {
@@ -201,7 +226,7 @@ export class IssuesPanel extends RepoPanel {
           .child(space
             ? textButton(t, "issue-go", "Go to its worktree", () => goToSpace(space), { primary: true })
             : textButton(t, "issue-start", "Start an agent", (_e, cx) =>
-              this.act(cx, "Starting", (repo) => startAgent(source, repo, issue)), { primary: true }))
+              this.act(cx, "Starting", (repo) => startAgent(source, repo, issue), () => this.several.note(issue)), { primary: true, disabled: Boolean(this.several.progress) }))
           .children(agent ? [textButton(t, "issue-send", "Send to selected agent", (_e, cx) =>
             this.act(cx, "Sending", (repo) => sendToAgent(agent, source, repo, issue)))] : [])
           .child(textButton(t, "issue-web", `Open in ${source.tracker.name}`, (_e, cx) => cx.open_url(issue.url)))
