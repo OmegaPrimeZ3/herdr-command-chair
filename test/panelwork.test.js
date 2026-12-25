@@ -1205,3 +1205,48 @@ test("a queued message refuses an agent that exited before delivery", async t =>
   assert.match(textOf(box.render()), /no longer|exited/);
   assert.equal(shared("command-chair.draft"), "Check this");
 });
+
+function continueMessage(t) {
+  folder(t);
+  setShared("command-chair.draft", "");
+  app.agents = ["t1", "t2"].map(address => ({ address, status: "idle" }));
+  app.sent = [];
+  app.closed = [];
+  t.after(() => { delete app.closed; app.launch = null; });
+  const cx = context();
+  const open = terminal => {
+    app.props = { terminal, overlay: terminal };
+    const box = new MessageRole();
+    box.init(cx);
+    return box;
+  };
+  const first = open("t1");
+  first.text.type("Continue", cx);
+  byId(first.render(), "message-send").press({ ...cx, spawn() {} });
+  first.text.type("", cx);
+  first.close();
+  const second = open("t2");
+  second.text.type("Continue", cx);
+  return { cx, second };
+}
+
+test("the same text in a reopened message goes to the newly chosen recipient", async t => {
+  const { cx, second } = continueMessage(t);
+  byId(second.render(), "message-send").press(cx);
+  const targets = [...second.sendingTo];
+  await cx.settle();
+  assert.deepEqual(targets, ["t2"]);
+  assert.deepEqual(app.sent, [["t1", "Continue"], ["t2", "Continue"]]);
+  assert.equal(shared("command-chair.draft"), null);
+});
+
+test("overlapping recipients keep the refused message open and its draft intact", async t => {
+  const { cx, second } = continueMessage(t);
+  second.toggle("t1", cx);
+  byId(second.render(), "message-send").press(cx);
+  await cx.settle();
+  assert.deepEqual(app.closed, []);
+  assert.equal(shared("command-chair.draft"), "Continue");
+  assert.match(textOf(second.render()), /Already sending/);
+  assert.deepEqual(app.sent, [["t1", "Continue"], ["t2", "Continue"]]);
+});

@@ -148,8 +148,8 @@ export class PrFeedback {
       }
       await mustBeOn(repo, branch, "Nothing was sent.");
       await assign(repo, branch, `Fix ${forge.mark}${pr.number}`, feedbackTask(pr, forge, of("comment"), of("check")), { to, last });
-      last();
-      for (const { key } of ticked) selected.delete(key);
-    }, [feedbackKey(pr), ticked.map(one => one.key)]);
+    }, [feedbackKey(pr), ticked.map(one => one.key)], error => {
+      if (!error) for (const { key } of ticked) selected.delete(key);
+    });
   }
 }

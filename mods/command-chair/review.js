@@ -3,7 +3,7 @@
 // the branch.
 
 import { checking, exec, readTextFile, setShared, shared, spaces } from "herdr";
-import { post } from "./outbox.js";
+import { post, runNow } from "./outbox.js";
 import { isDemo } from "./demoswitch.js";
 import { assign, refuseInDemo } from "./handoff.js";
 import { enqueue, pendingLaunch } from "./launcher.js";
@@ -224,51 +224,43 @@ export const tabOf = (review) => reviewerAt(review.tab).tab;
 
 // ---- its findings
 
-// The pipeline can ask for the same findings while a manual send waits in hc.
-const sending = new Map();
-
 export function postFindings(owner, repo, review, picked, shown, to) {
-  const options = {};
-  return post({
-    owner, to, demo: review.demo, key: review.id,
-    work(last) {
-      options.last = last;
-      return sendFindings(repo, review, picked, shown, to, options);
-    },
-    onDone(_error, unknown) {
-      if (!unknown) return;
-      if (sending.get(review.id) === options) sending.delete(review.id);
-      update(review.id, { deliveryUnknown: true });
-    },
-  });
+  return post({ owner, ...findingsJob(repo, review, picked, shown, to) });
 }
 
-/**
- * Gives `picked` to the agent on the branch. `shown` is readNow() as the button was
- * drawn over, and `to` the address it named, or null for a new agent. `more`
- * is assign()'s other options, its `check` asked along with this one's.
- */
-export async function sendFindings(repo, review, picked, shown, to, more = {}) {
-  refuseInDemo();
-  identify();
+/** A pipeline send shares the dialog's deadline and lock, even when its map disappears. */
+export function sendFindings(repo, review, picked, shown, to, more) {
+  return runNow(findingsJob(repo, review, picked, shown, to, more));
+}
+
+function findingsJob(repo, review, picked, shown, to, more = {}) {
   const check = async () => {
     const now = await readNow(repo, review);
     if (now.branch !== review.branch) throw new Error(`Another branch is checked out now, so nothing was sent. This review was of ${review.branch ?? "a detached commit"}.`);
     if (now.tip !== shown.tip || now.print !== shown.print) throw new Error("The work has changed since you read this, so nothing was sent. Look again, then send.");
     await more.check?.();
   };
-  const latest = reviewFor(repo);
-  if (sending.has(review.id)) throw Object.assign(new Error("Already sending these findings."), { later: true });
-  if (latest?.id !== review.id || latest.sent !== review.sent) throw new Error("The review changed. Look again before sending.");
-  if (more.ifIdle && latest.deliveryUnknown) throw new Error("Delivery unknown. Check the agent before sending these findings again.");
-  sending.set(review.id, more);
-  try {
-    await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { ...more, to, check });
-    if (sending.get(review.id) !== more) return;
-    update(review.id, { sent: Date.now(), deliveryUnknown: false, sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
-  } finally {
-    if (sending.get(review.id) === more) sending.delete(review.id);
-  }
+  return {
+    to, demo: review.demo, key: review.id,
+    work(ensurePending) {
+      identify();
+      const latest = reviewFor(repo);
+      if (latest?.id !== review.id || latest.sent !== review.sent) throw new Error("The review changed. Look again before sending.");
+      if (more.ifIdle && latest.deliveryUnknown) throw new Error("Delivery unknown. Check the agent before sending these findings again.");
+      const task = findingsTask(review, picked, isOld(review, shown));
+      return assign(repo, review.branch, "review findings", task, {
+        ...more, to, check,
+        last() {
+          ensurePending();
+          more.last?.();
+        },
+      });
+    },
+    onDone(error, unknown) {
+      if (unknown) update(review.id, { deliveryUnknown: true });
+      if (!error) update(review.id, { sent: Date.now(), deliveryUnknown: false, sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
+    },
+  };
 }
 
 // ---- the simulation

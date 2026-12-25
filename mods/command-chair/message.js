@@ -10,10 +10,11 @@ import { findRepo } from "./repo.js";
 import { send } from "./handoff.js";
 import { appendInstruction } from "./instructionsmodel.js";
 import { MONO, STATUS_LABEL, checkbox, emptyNote, field, iconButton, stateMark, statusColor, textButton } from "./kit.js";
-import { deliver, listed, missed, summary, whyNot } from "./messaging.js";
+import { deliver, listed, messageKey, missed, summary, whyNot } from "./messaging.js";
 import { currentFleet } from "./state.js";
 
-const pending = new Map(); // Messages still being delivered, by the text kept as a draft.
+const pending = new Map(); // By message and recipients.
+let draftOwner; // Only the latest send can clear the shared draft.
 const DRAFT = "command-chair.draft";
 const SAVE_MS = 1000; // Saving redraws every pane, so not on each key.
 
@@ -45,7 +46,7 @@ export class MessageRole {
       this.empty = empty; // Only the Send button depends on it.
       cx.notify();
     });
-    const batch = !this.picker.demo && pending.get(text);
+    const batch = !this.picker.demo && pending.get(messageKey(text, this.ticked));
     if (batch) this.follow(batch, cx, true);
     else this.text.focus();
     cx.timer.every(SAVE_MS, () => this.save());
@@ -75,17 +76,24 @@ export class MessageRole {
     this.save();
     const text = this.text.value();
     const demo = this.picker.demo || isDemo();
-    if (!demo && pending.has(text)) {
-      this.follow(pending.get(text), cx, true);
+    const key = messageKey(text, to.map(b => b.id));
+    if (!demo && pending.has(key)) {
+      this.follow(pending.get(key), cx, true);
       return cx.notify();
     }
     const batch = { text, to };
-    if (!demo) pending.set(text, batch);
+    if (!demo) {
+      pending.set(key, batch);
+      draftOwner = batch;
+      if (shared(DRAFT) == null) setShared(DRAFT, text);
+    }
     batch.done = deliver(to, id => sendNow(id, text), job => post({
       ...job, owner: batch, demo, key: JSON.stringify([job.to, text]),
     }), results => {
-      if (pending.get(text) !== batch) return;
-      pending.delete(text);
+      if (demo) return;
+      pending.delete(key);
+      if (draftOwner !== batch) return;
+      draftOwner = null;
       if (!missed(results).length && shared(DRAFT) === text) setShared(DRAFT, null);
     });
     this.follow(batch, cx, false);

@@ -239,6 +239,7 @@ export class ReviewRole {
       : `Being reviewed by ${review.name}. This fills in when it's done.`;
     const body = v_flex().id("review-result").flex_1().min_h(0).overflow_y_scrollbar().py(8).gap(2)
       .child(line(`${review.name} · ${about} · ${elapsed(review.ended ?? review.at, Date.now())}`))
+      .children(review.deliveryUnknown ? [notice(t, "Delivery unknown. Check the agent before sending again.", "blocked")] : [])
       .children(read?.old ? [line(review.what === "branch" ? "Old: the branch has moved since this review." : "Old: the work has changed since this review.", t.blocked)] : [])
       .children(review.state === "open" ? [emptyNote(open)] : [])
       .children(review.state === "failed" ? [notice(t, review.problem, "blocked")] : [])

@@ -207,3 +207,21 @@ test("a closed panel clears just the feedback that was sent", async t => {
   assert.equal(app.sent.length, 1);
   assert.deepEqual([...feedback.ticked], ["new"]);
 });
+
+test("a simulation switch during delivery keeps successful feedback sent", async t => {
+  const { setDemoStep } = await import("../mods/command-chair/demoswitch.js");
+  const { panel, feedback, press } = await card(t);
+  t.after(() => { app.launch = null; setDemoStep(null); });
+  app.launch = { hc: async args => {
+    app.sent.push(args.slice(2));
+    setDemoStep(0);
+    return { code: 0 };
+  } };
+  await press("git-pr-feedback");
+  await press("git-pr-tick-comment-0");
+  await press("git-pr-send");
+  assert.equal(app.sent.length, 1);
+  assert.equal(panel.error, null);
+  assert.equal(feedback.ticked.size, 0);
+  assert.deepEqual(app.notices, []);
+});

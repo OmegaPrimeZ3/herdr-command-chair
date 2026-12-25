@@ -471,3 +471,34 @@ test("an expired review send releases its lock and a late task cannot start an a
   await sendFindings(r.repo, review, review.findings, shown, null);
   assert.equal(app.started.filter(([, args]) => args.name === "review findings").length, 1);
 });
+
+test("a lost pipeline send warns, then allows a manual send without a late duplicate", async t => {
+  const r = await repository(t);
+  const { view } = await dialog(t, r, [finding]);
+  const review = reviewFor(r.repo);
+  let resume;
+  const wait = new Promise(resolve => { resume = resolve; });
+  let entered;
+  const reading = new Promise(resolve => { entered = resolve; });
+  app.before = () => { entered(); return wait; };
+  app.notices = [];
+  t.after(() => { app.before = null; resume(); });
+  const pipeline = sendFindings(r.repo, review, review.findings, view.read.now, null, { ifIdle: true }).catch(e => e);
+  await reading;
+  runOutbox({ spawn() {} }, Date.now() + 90001);
+  app.before = null;
+  const warning = textOf(view.render());
+  const tasks = [];
+  const cx = { notify() {}, spawn: work => tasks.push(work(cx)) };
+  byId(view.render(), "review-send").press(cx);
+  runOutbox(cx);
+  while (tasks.length) await Promise.all(tasks.splice(0));
+  const manual = reviewFor(r.repo).sent;
+  resume();
+  await pipeline;
+  assert.ok(manual, view.error);
+  assert.match(warning, /Check the agent/);
+  assert.equal(app.notices.length, 1);
+  assert.equal(app.started.filter(([, args]) => args.name === "review findings").length, 1);
+  assert.equal(reviewFor(r.repo).deliveryUnknown, false);
+});

@@ -105,11 +105,11 @@ export class RepoPanel {
   }
 
   /** Queue before act spawns the panel's (cancellable) wait for the result. */
-  send(cx, label, to, action, request = label) {
+  send(cx, label, to, action, request = label, onDone) {
     if (this.busy) return;
     const { repo } = this;
     const key = JSON.stringify([this.keyOf(repo), Array.isArray(to) ? to[0] : to, request]);
-    const result = post({ owner: this, to, key, demo: isDemoRoot(repo.main), work: last => action(repo, last) });
+    const result = post({ owner: this, to, key, onDone, demo: isDemoRoot(repo.main), work: last => action(repo, last) });
     this.act(cx, label, async () => {
       const error = await result;
       if (error) throw new Error(error);

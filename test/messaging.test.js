@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { deliver, nextSends, hcError, listed, missed, summary, whyNot } from "../mods/command-chair/messaging.js";
+import { deliver, nextSends, hcError, listed, messageKey, missed, summary, whyNot } from "../mods/command-chair/messaging.js";
 
 const body = (id, status = "idle", hasPane = true) => ({ id, status, hasPane });
 
@@ -63,4 +63,12 @@ test("an earlier send reserves each possible recipient until Git identifies its 
   assert.deepEqual(nextSends([first, diff, message, other]), [other]);
   assert.deepEqual(nextSends([diff, message, other]), [diff, other]);
   assert.deepEqual(nextSends([message]), [message]);
+});
+
+test("a message is the same only with the same text and recipients in any order", () => {
+  const key = messageKey("Continue", ["a", "b"]);
+  assert.equal(key, messageKey("Continue", new Set(["b", "a"])));
+  assert.notEqual(key, messageKey("Continue", ["a"]));
+  assert.notEqual(key, messageKey("Continue", ["a", "c"]));
+  assert.notEqual(key, messageKey("Stop", ["a", "b"]));
 });
