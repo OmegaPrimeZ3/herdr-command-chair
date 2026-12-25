@@ -210,12 +210,17 @@ export function openKeys() {
   openOverlay({ mod: "command-chair", kind: "dialog", width: 620, height: 520, props: { role: "keys" } });
 }
 
-/** Settings at a section, about `repo`, else the repository Git and Issues show. */
-export function openSettings(section, repo) {
+/** One of the small menus, at the pointer. */
+export function openMenu(kind, width, data) {
+  openOverlay({ mod: "command-chair", kind: "popup", width, props: { role: "menu", kind, ...data } });
+}
+
+/** Settings at a section, about `repo`, else the repository Git and Issues show, `where` that is. */
+export function openSettings(section, repo, where = repo ? null : place()) {
   openOverlay({
     // Modal, so a stray click doesn't close it over something typed.
     mod: "command-chair", kind: "dialog", modal: true, width: 720, height: 560,
-    props: { role: "settings", section, repo, where: repo ? null : place() },
+    props: { role: "settings", section, repo, where },
   });
 }
 

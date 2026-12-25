@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -663,6 +663,12 @@ test("a live helper starts a checkpoint and blocks restore even without a known 
   assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
   helper.status = "error";
   assert.ok(byId(dialog.render(), "checkpoint-restore-0"));
+  // Herdr gives the folder as it was typed, Git the real one.
+  symlinkSync(root, root + "-link");
+  Object.assign(helper, { status: "working", cwd: root + "-link" });
+  byId(dialog.render(), "checkpoint-refresh").press(cx);
+  await cx.settle();
+  assert.ok(!byId(dialog.render(), "checkpoint-restore-0"));
 });
 
 test("answering a question stays within the original turn", async (t) => {

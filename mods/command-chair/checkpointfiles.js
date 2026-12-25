@@ -56,6 +56,35 @@ my %before = records("then-seen");
 # The very file the checkpoint saw, untouched since. Told without reading it.
 sub same { my $is = sig($_[0]); defined $is && defined $before{$_[0]} && unchanged($is, $before{$_[0]}) }
 
+# On a disk that folds case, a name going away can be the same file as one that stays. If the one
+# that stays is how the disk spells it, nothing goes. If not, it's written again under its own name.
+if ($what eq "aliases") {
+  my %entries;
+  my $exact = sub {
+    for my $at (parents($_[0]), $_[0]) {
+      my ($in, $name) = $at =~ m{\A(?:(.*)/)?([^/]+)\z}s;
+      $in //= ".";
+      $entries{$in} //= do { opendir my $d, $in or die "Cannot read the folder $in.\n"; +{ map { $_ => 1 } readdir $d } };
+      return 0 unless $entries{$in}{$name};
+    }
+    1;
+  };
+  my @delete = records("delete");
+  my (%going, %kept);
+  push @{$going{(split / /, $seen{$_} // "none")[0]}}, $_ for @delete;
+  my $aliases = out("aliases");
+  for my $path (@delete ? map { (split /\t/, $_, 2)[1] } records("then-tree") : ()) {
+    my $is = $seen{$path} // sig($path) // next;
+    for my $gone (@{$going{(split / /, $is)[0]} // []}) {
+      if (!$exact->($path)) { print $aliases "$path\0"; last }
+      $kept{$gone} = 1 unless $exact->($gone);
+    }
+  }
+  my $delete = out("delete");
+  print $delete map { "$_\0" } grep { !$kept{$_} } @delete;
+  exit;
+}
+
 # The old index must not take in a file that nobody tracks now and whose content isn't saved.
 if ($what eq "tracked") {
   my %now = map { ((split /\t/, $_, 2)[1] => 1) } records("staged");
@@ -70,27 +99,45 @@ if ($what eq "tracked") {
   exit;
 }
 
-# The ignore files as they will be, alone in a folder.
+# The ignore files as they will be, alone in a folder. None is made when no rules change.
 if ($what eq "rules") {
-  my $shared = $ARGV[2];
-  my $rule = sub { $_[0] =~ m{(^|/)\.gitignore\z}i || $_[0] eq $shared };
+  my @shared = @ARGV[2, 3];
   my %new = map { my ($about, $path) = split /\t/, $_, 2; ($path => $about) } records("entries");
   my %gone = map { $_ => 1 } records("delete");
-  mkdir "$tmp/rules" or die "Cannot check ignore rules.\n";
-  my %all = map { $_ => 1 } grep { $rule->($_) } records("regular"), records("ignored"), keys %new;
-  for my $path (sort keys %all) {
+  my @touched = (keys %new, keys %gone);
+  # A shared file can be in the checkout under any name or link: told by where it ends up.
+  my %at;
+  for (sort { (-l $b ? 1 : 0) <=> (-l $a ? 1 : 0) } @touched) { my @s = stat $_ or next; $at{"$s[0] $s[1]"} = $_ }
+  my @changed = map { my @s = length $_ ? stat $_ : (); @s ? $at{"$s[0] $s[1]"} : undef } @shared;
+  my $rule = qr{(^|/)\.gitignore\z}i;
+  exit unless grep { defined $_ } @changed or grep { $_ =~ $rule } @touched;
+
+  my $text = sub {
+    my $path = shift;
     my $in;
     if ($new{$path}) {
       my ($mode, $sha) = split / /, $new{$path};
-      next if $mode eq "120000";
+      return "" if $mode eq "120000";
       open $in, "-|", "git", "cat-file", "blob", $sha or die "The checkpoint lacks $path.\n";
     } else {
-      next if $gone{$path} || -l $path || !open $in, "<:raw", $path;
+      return "" if $gone{$path} || !-f $path || !open $in, "<:raw", $path;
     }
-    mkdir "$tmp/rules/$_" for parents($path);
-    my $to = out("rules/$path");
-    { local $/; print $to scalar(<$in>) // "" }
+    local $/;
+    my $all = <$in> // "";
     close $in or die "Cannot check ignore rules.\n";
+    $all;
+  };
+  my $write = sub { my $to = out($_[0]); print $to $_[1]; close $to or die "Cannot check ignore rules.\n" };
+  mkdir "$tmp/$_" or die "Cannot check ignore rules.\n" for "rules", "rules/.git", "rules/.git/info";
+  for (["rules-shared", 0], ["rules/.git/info/exclude", 1]) {
+    my ($to, $i) = @$_;
+    $write->($to, $text->($changed[$i] // $shared[$i]));
+  }
+  my %all = map { $_ => 1 } grep { $_ =~ $rule } records("regular"), records("ignored"), keys %new;
+  for my $path (sort keys %all) {
+    next if !$new{$path} && -l $path;
+    mkdir "$tmp/rules/$_" for parents($path);
+    $write->("rules/$path", $text->($path));
   }
   exit;
 }
@@ -121,8 +168,10 @@ if ($what eq "modes") {
   my %was = named("then-modes");
   my %is = named("modes");
   my %writing = map { my ($about, $path) = split /\t/, $_, 2; ($path => $about) } records("entries");
+  my %alias = map { $_ => 1 } records("aliases");
   my $add = out("more");
   for my $path (sort keys %then) {
+    if ($alias{$path} && !$writing{$path}) { print $add "$then{$path}\t$path\0"; next }
     next unless exists $now{$path};
     next unless $writing{$path} || (defined $was{$path} && defined $is{$path} && $was{$path} ne $is{$path});
     next unless (split / /, $then{$path})[1] eq (split / /, $now{$path})[1];
@@ -137,14 +186,32 @@ sub stop { die "$_[0] changed while going back. Nothing more was touched.\n" }
 my %perms = named("then-modes");
 my %folder = named("then-folders");
 my %made;
+# Folders made again stay shut until all is written, or it stops.
+END { for (sort { $b cmp $a } keys %made) { chmod defined $folder{$_} ? oct($folder{$_}) : 0777 & ~umask, $_ } }
+my $parent = getppid;
+sub going { die "Going back was stopped.\n" if getppid != $parent }
+
+# Replacing one name of a file changes the change time of its other names, and nothing else.
+my %twins;
+for (keys %seen) { my @s = split / /, $seen{$_}; push @{$twins{$s[0]}}, $_ if $s[5] > 1 }
+sub lasting { join " ", (split / /, $_[0])[0, 1, 2, 4] }
+sub replaced {
+  for (@{$twins{(split / /, $_[0])[0]} // []}) {
+    my $is = sig($_);
+    $seen{$_} = $is if defined $is && defined $seen{$_} && lasting($is) eq lasting($seen{$_});
+  }
+}
 for my $path (records("delete")) {
+  going();
   my $is = sig($path);
   stop($path) unless defined $is && defined $seen{$path} && unchanged($is, $seen{$path});
   unlink $path or die "Cannot remove $path.\n";
   delete $seen{$path};
+  replaced($is);
 }
 my %emptied = map { $_ => 1 } map { parents($_) } records("delete");
 rmdir $_ for sort { $b cmp $a } keys %emptied;
+for (records("aliases")) { delete $seen{$_} unless defined sig($_) }
 
 sub clear { my $at = shift; opendir my $d, $at or return; my @in = grep { $_ ne "." && $_ ne ".." } readdir $d; closedir $d;
   clear("$at/$_") for grep { -d "$at/$_" && !-l "$at/$_" } @in; rmdir $at }
@@ -152,13 +219,14 @@ sub clear { my $at = shift; opendir my $d, $at or return; my @in = grep { $_ ne 
 open my $blobs, "<:raw", "$tmp/blobs" or die "Cannot read the checkpoint.\n";
 my $count = 0;
 for my $entry (records("entries")) {
+  going();
   my ($about, $path) = split /\t/, $entry, 2;
   my ($mode) = split / /, $about;
   my $size;
   { local $/ = "\n"; my $header = <$blobs>; ($size) = $header =~ / blob (\d+)$/ or die "The checkpoint lacks $path.\n"; }
   for my $above (parents($path)) {
     next if -d $above && !-l $above;
-    mkdir $above or die "Cannot make the folder $above.\n";
+    mkdir $above, 0700 or die "Cannot make the folder $above.\n";
     $made{$above} = 1;
   }
   clear($path) if -d $path && !-l $path;
@@ -186,6 +254,7 @@ for my $entry (records("entries")) {
     my $is = sig($path);
     unless (defined $is && unchanged($is, $expected)) { unlink $new; stop($path) }
     rename $new, $path or do { unlink $new; die "Cannot replace $path.\n" };
+    replaced($expected);
   } elsif ($mode ne "120000") {
     # Linking fails rather than writing over a newcomer.
     if (link $new, $path) { unlink $new }
@@ -193,6 +262,5 @@ for my $entry (records("entries")) {
     else { rename $new, $path or die "Cannot write $path.\n" }
   }
 }
-for (sort { $b cmp $a } keys %made) { chmod oct($folder{$_}), $_ if defined $folder{$_} }
 PL
 `;

@@ -9,9 +9,11 @@ import { demoScreen } from "./demoscreens.js";
 import { isDemo } from "./demoswitch.js";
 import { elapsed } from "./fleet.js";
 import { hidden } from "./layouttree.js";
-import { HEADER_PX, MONO, STATUS_LABEL, checkbox, emptyNote, notice, programIcon, stateMark } from "./kit.js";
+import { measured } from "./measured.js";
+import { MONO, STATUS_LABEL, checkbox, emptyNote, notice, programIcon, stateMark } from "./kit.js";
 import { shownView } from "./stage.js";
 import { currentFleet, openBody, openReply } from "./state.js";
+import { viewHeader } from "./viewheader.js";
 import { arrange, cleanScreen, counts, grid, inView, isFinished } from "./wallmodel.js";
 import { Screens } from "./wallread.js";
 
@@ -87,29 +89,25 @@ export class WallRole {
     return v_flex().id("command-chair-wall").size_full().overflow_hidden()
       .child(this.header(t, fleet))
       .children(this.error ? [notice(t, this.error)] : [])
-      .child(div().id("command-chair-wall-area").flex_1().min_h(0).mx(PAD_PX).mb(PAD_PX)
-        .on_size_change((size, cx) => {
-          const zoom = Number(settings()?.zoom) || 1;
-          this.size = { w: size.width / zoom, h: size.height / zoom };
-          cx.notify();
-        })
+      .child(measured(div().id("command-chair-wall-area").flex_1().min_h(0).mx(PAD_PX).mb(PAD_PX), (size) => { this.size = size; })
         .children(this.size ? [this.body(t, fleet, tiles)] : []));
   }
 
   header(t, fleet) {
     const hide = Boolean(shared(HIDE));
-    return h_flex().flex_none().h(HEADER_PX).px(12).gap(12).items_center()
-      .child(div().flex_none().text_size(12).font_semibold().text_color(t.muted).child("Wall"))
-      .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(12).items_center()
-        .children(counts(fleet).map(({ status, label }) =>
-          h_flex().flex_none().gap(6).items_center().text_size(12).text_color(t.muted).child(stateMark(t, status)).child(label))))
-      .children(isDemo() ? [div().flex_none().px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11).font_family(MONO)
-        .text_color(t.solid_foreground ?? t.background).child("Simulation")] : [])
-      .child(checkbox(t, "wall-hide-finished", "Hide finished", hide, () => setShared(HIDE, !hide)));
+    return viewHeader(t, {
+      view: "wall", width: this.width, onWidth: (width) => { this.width = width; },
+      tools: [
+        h_flex().flex_1().min_w(0).overflow_hidden().gap(12).items_center()
+          .children(counts(fleet).map(({ status, label }) =>
+            h_flex().flex_none().gap(6).items_center().text_size(12).text_color(t.muted).child(stateMark(t, status)).child(label))),
+        checkbox(t, "wall-hide-finished", "Hide finished", hide, () => setShared(HIDE, !hide)),
+      ],
+    });
   }
 
   body(t, fleet, tiles) {
-    if (!fleet.length) return emptyNote("No agent is running. Start one with the + above.");
+    if (!fleet.length) return emptyNote("No agent is running. Press Start an agent in the title bar.");
     if (!tiles.length) return emptyNote("Every agent has finished or is idle. Untick Hide finished to see them.");
     const g = grid(tiles.length, this.size.w, this.size.h);
     const names = new Map(fleet.map((b) => [b.id, b.name]));

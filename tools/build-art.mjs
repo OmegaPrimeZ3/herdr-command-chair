@@ -56,7 +56,7 @@ save("logo", icon(`<circle cx="12" cy="12" r="2.5"/><ellipse cx="12" cy="12" rx=
 save("branch", icon(`<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3.5-11 6"/>`));
 save("issue", icon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.5"/>`));
 save("board", icon(`<path d="M5 5v14M12 5v8M19 5v11" stroke-width="4"/>`));
-save("map", icon(`<circle cx="6" cy="17" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M8 15.5 16 8M8.5 17.2l7 .6"/>`));
+save("map", icon(`<circle cx="12" cy="12" r="2.2" fill="#000"/><circle cx="18.9" cy="6.2" r="1.5" fill="#000"/><circle cx="7.5" cy="19.8" r="1.5" fill="#000"/><path d="M14.6 3.4A9 9 0 0 0 3.4 14.8M20.9 11.2A9 9 0 0 1 12.4 21"/>`));
 save("timeline", icon(`<path d="M5 6h8M9 12h10M6 18h7" stroke-width="4"/>`));
 save("wall", icon(`<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>`));
 save("launch", icon(`<circle cx="12" cy="12" r="9"/><path d="M7 12h10M12 7v10"/>`));

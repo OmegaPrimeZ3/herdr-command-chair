@@ -23,12 +23,18 @@ merge, all in the same window. Swap the map for a board, a timeline or a wall of
 ## What you see
 
 - **Title bar**, 44px, drawn by the layout and dragging the window: the logo and "Command Chair", a pill
-  for each tab, a red "1 agent needs you" when one waits, counts by state, then icon buttons for the
-  view (map, board, timeline, wall), finding anything, starting an agent, Git, issues, expanding,
-  settings and help. Where the system draws no window buttons, they come last.
+  for each tab (those that don't fit behind "n more"), a filled red "1 agent needs you" when one waits,
+  counts by state above zero with errors by themselves, Find, a framed "Start an agent", "Git" and
+  "Issues" switches filled while their panel shows, and "⋯" for settings and help. A narrow bar drops
+  count words, then the name and labels, then the counts. Where the system draws no window buttons,
+  they come last.
+- **View header**, 34px on the map, board, timeline and wall: a framed switch between the four (all
+  labelled from 800px, the shown one from 640, one button with a menu below), the view's own tools, the
+  "Simulation" badge ("Sim" where tight) and expand, which reads "Show terminals" while expanded. Where
+  narrow, the timeline's ranges are one button with a menu, and under 400px the board's filters take a row below.
 - **Left column**, 252px (200 to 420): **Agents** (by space, helpers indented, each with its state, what
   it's doing and for how long), **Log** (220px), **Selected agent** (204px).
-- **Middle**, two halves of equal weight with 8px between: the view on top (at least 140px high, 11px
+- **Middle**, two halves of equal weight with 8px between: the view on top (at least 174px high, 11px
   corners), the active tab's panes below, each with a 30px header.
 - **Right column**, 312px (260 to 620): **Git** over **Issues**. Either can be hidden. Panels in both
   side columns fold to their 36px header.
@@ -70,7 +76,7 @@ merge, all in the same window. Swap the map for a board, a timeline or a wall of
   `sidebar` (roster, log, vitals), `center` and `side` (git, issues). In `center`, the row `strip` clips
   the corners of a `stack` named `stage` with the views as children, over the block `main` with the active tab.
 - One mod, `command-chair`, drawing every block by its `role` prop: `bar`, `roster`, `log`, `vitals`,
-  `map`, `board`, `timeline`, `wall`, `git`, `issues`; and in overlays `reply`, `message`, `launch`, `find`,
+  `map`, `board`, `timeline`, `wall`, `git`, `issues`; and in overlays `menu`, `reply`, `message`, `launch`, `find`,
   `settings`, `diff`, `conflict`, `review`, `prdiff`, `checks`, `feedback`, `summary`, `keys`. The shipped `pane` mod draws pane headers.
 - From `herdr`: `agents()`, `terminals()` (helpers, and the true state of one with an error), `panes()`,
   `spaces()`, `focused()`, `layout()`, `shared()`/`setShared()`, `run()`, `openOverlay()`, `exec()`, `hc()`,

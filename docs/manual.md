@@ -56,7 +56,7 @@
   others waiting, the bar says how many, and **Next** goes to the next, in the order they've waited.
   After an answer it offers **Next** for 4 seconds before closing, and never moves on by itself. Keys
   typed then reach no agent; if the same one asks again, click its terminal to answer.
-- **Start an agent** with the circled plus in the title bar. Search installed agents and
+- **Start an agent** with the button of that name in the title bar. Search installed agents and
   `hc` templates, enter a task, and choose a new tab here or a new space with its own
   worktree. The branch takes its name from the task, such as `task/fix-login`, with a
   number if needed. It starts from the same base and gets the same setup as an issue
@@ -106,11 +106,25 @@ To remove it, switch to another layout, then run `tools/install.sh --remove`. Yo
 
 ## Controls
 
-These are in the title bar and the command palette (search "Command Chair"):
+The title bar has the shown space's tabs, the alert when an agent waits, how many agents are in each
+state, **Find anything**, **Start an agent**, the **Git** and **Issues** switches and **⋯**, which opens
+**Settings** and **Commands and keys**. A filled switch is an open panel.
+
+- Tabs that don't fit are behind **more**, which has the most urgent mark of those it holds.
+- Only counts above zero show. Errors are counted by themselves, apart from **done**.
+- A narrow bar drops words before anything else: first the count words (point at the counts to read
+  them), then the name and button labels, and under 900px the counts. The alert stays.
+
+The top of the map, board, timeline and wall is the view's own header: a switch between the four, what
+belongs to that view, and the button that fills the window with it. In a narrow one the switch is a
+single button that lists the four, the timeline's ranges are one button too, and a very narrow board
+puts its filters on a row below.
+
+These are in the command palette (search "Command Chair"), and most have a button in one of those two:
 
 | Command | What it does |
 |---|---|
-| `command-chair.expand` | Fills the window with the map, or brings the terminals back |
+| `command-chair.expand` | Fills the window with the view, or brings the terminals back |
 | `command-chair.board` | Shows the board with the issue queue and merge warnings, or the map again |
 | `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
 | `command-chair.summary` | Opens a summary of this repository’s work to copy as Markdown |
@@ -124,10 +138,10 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch, and **Checkpoints…** in its **…** menu |
 | `command-chair.issues` | Shows or hides Issues, where you can start or queue several agents |
 | `command-chair.motion` | Turns animation off or on |
-| `command-chair.settings` | Opens **Settings**, also behind the gear in the title bar |
+| `command-chair.settings` | Opens **Settings**, also behind **⋯** in the title bar |
 | `command-chair.looks` | Opens **Settings** at **Look and agents**, also behind **Looks** in **Commands and keys** |
 | `command-chair.find` | Opens **Find anything**, also behind the magnifier in the title bar. Suggested key: `cmd-k` |
-| `command-chair.help` | Opens **Commands and keys**, also behind the **?** in the title bar |
+| `command-chair.help` | Opens **Commands and keys**, also behind **⋯** in the title bar |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
 
 They have no keys by default. **Commands and keys** lists each with the key you gave it, or copies a
@@ -169,7 +183,7 @@ and **Escape** closes it. A click and a right-click do the same.
 
 ### Settings
 
-The gear in the title bar, or `command-chair.settings`, opens one dialog with a section for each:
+**⋯** in the title bar, or `command-chair.settings`, opens one dialog with a section for each:
 
 | Section | For | What's in it |
 |---|---|---|
@@ -249,8 +263,8 @@ the window is active. Only numbers, ids and folders are read out of them, no con
 
 ## The board
 
-The title bar has four icons, for the map, the board, the timeline and the wall, with the shown one lit.
-The columns icon, or `command-chair.board`, shows the board where the map was.
+Every view's header has a switch for the map, the board, the timeline and the wall, with the shown one filled.
+**Board** there, or `command-chair.board`, shows the board where the map was.
 The choice is kept over restarts, and making room works the same for both. It's about the same
 repository as Git and Issues. Each open issue is a card, in the first column that fits:
 
@@ -284,7 +298,7 @@ repository as Git and Issues. Each open issue is a card, in the first column tha
 
 ## The timeline
 
-The bars icon in the title bar, or `command-chair.timeline`, shows a row for each agent over the
+**Timeline** in the view's header, or `command-chair.timeline`, shows a row for each agent over the
 last 15 minutes, hour, 4 hours or day, with helpers under who launched them.
 
 - Each stretch is in its status color. Point at one for what it was, how long and since when.
@@ -318,7 +332,7 @@ in their current state.
 
 ## The wall
 
-The squares icon in the title bar, or `command-chair.wall`, shows a tile for each agent: its name,
+**Wall** in the view's header, or `command-chair.wall`, shows a tile for each agent: its name,
 state, how long, what it's doing, and the last lines of its screen.
 
 - Those waiting for you come first, with a red border, then errors, working, finished and idle.
@@ -404,7 +418,7 @@ is staged, as Git objects in the repository.
 - A checkpoint holds the exact bytes and permissions of every tracked file, and of every new
   file Git doesn't ignore at that moment. Line ending settings, attributes and filters are not
   applied, so none of your filter programs run. LFS files are saved whole, not as pointers.
-- A new file that others can't read, or in a folder they can't enter, is never stored. It's
+- A new file that only you can read, or in a folder only you can enter, is never stored. It's
   named with those left out. Listing and comparing store nothing.
 - Going back only touches files that differ. It deletes a file only if it was just saved in
   **Before restore**, and never one that is ignored now or was when the checkpoint was made. If
@@ -416,6 +430,8 @@ is staged, as Git objects in the repository.
   isn't saved. Move that file aside first.
 - What's staged, the commit and the branch are checked again once Git's index is locked. If
   something was staged in the meantime, nothing is touched.
+- Looking stops after 20 seconds. Going back has 10 minutes, since stopping halfway would leave
+  some files as they were.
 - Each file is replaced by a new one, never written in place, so its other hard links keep the
   old content. If a file changes while going back, it stops there and names it: what was put
   back stays, and **Before restore** holds the rest.

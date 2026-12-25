@@ -1,6 +1,6 @@
 // The map starts one background snapshot per checkout. The switch belongs to the repository.
 
-import { agents, panes, terminals } from "herdr";
+import { agents, exec, panes, terminals } from "herdr";
 import { checkpoint } from "./checkpoint.js";
 import { starts } from "./checkpointmodel.js";
 import { isDemo } from "./demoswitch.js";
@@ -28,6 +28,24 @@ export async function exclusive(repo, action) {
 
 const machine = (address) => address.includes("/") ? address.split("/")[0] : null;
 
+// Herdr gives a folder as it was typed, maybe through a link. Git gives a checkout's real one.
+const real = new Map();
+const placed = (on, folder) => JSON.stringify([on ?? null, folder]);
+
+/** checkoutAgents, once the real folder of every terminal is known. */
+export async function findAgents(repo) {
+  const on = repo.on ?? null;
+  const folders = [...new Set([...panes().map((p) => [p.terminal, p.cwd]), ...terminals().map((t) => [t.address, t.cwd])]
+    .filter(([address, cwd]) => cwd && machine(address) === on).map(([, cwd]) => cwd))];
+  if (folders.length) {
+    const { code, stdout, stderr } = await exec("bash", ["-c",
+      'for f; do (cd -- "$f" 2>/dev/null && pwd -P || printf "%s\\n" "$f"); printf "\\0"; done', "folders", ...folders], { on: repo.on });
+    if (code !== 0) throw new Error(stderr.trim() || "Cannot tell where agents work.");
+    stdout.split("\0").slice(0, -1).forEach((path, i) => real.set(placed(on, folders[i]), path.slice(0, -1)));
+  }
+  return checkoutAgents(repo);
+}
+
 // Helpers have no pane. When their folder is unknown we cannot rule this checkout out.
 export function checkoutAgents(repo) {
   const live = terminals().filter((t) => !t.state || t.state === "live");
@@ -42,7 +60,8 @@ export function checkoutAgents(repo) {
   }
   return [...found.values()].filter(({ address, cwd }) => {
     const folder = folders.get(address) || cwd;
-    return machine(address) === (repo.on ?? null) && (!folder || (folder + "/").startsWith(repo.root + "/"));
+    const at = folder && (real.get(placed(repo.on, folder)) ?? folder);
+    return machine(address) === (repo.on ?? null) && (!at || (at + "/").startsWith(repo.root + "/"));
   });
 }
 

@@ -2,7 +2,9 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-export async function exec(command, args, { cwd } = {}) {
+export const asked = []; // The options of every command, to see its time limit.
+export async function exec(command, args, { cwd, timeout } = {}) {
+  asked.push({ args, timeout });
   const r = spawnSync(command, args, { cwd, encoding: "utf8" });
   if (r.error) throw r.error; // The app rejects too when a program isn't installed.
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };

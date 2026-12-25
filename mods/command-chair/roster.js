@@ -35,7 +35,7 @@ export class RosterRole {
         .children(groups.flatMap(({ space, crew }) => [
           this.heading(t, space),
           ...crew.map((b) => this.row(t, b, b.id === here)),
-          ...(crew.length ? [] : [emptyNote("No agents. Start one with the + above.")]),
+          ...(crew.length ? [] : [emptyNote("No agents. Press Start an agent above.")]),
         ])));
   }
 

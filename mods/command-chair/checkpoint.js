@@ -6,10 +6,11 @@ import { expired, refusal, when } from "./checkpointmodel.js";
 import { must } from "./repo.js";
 
 const PREFIX = "refs/command-chair/checkpoints";
-const LIMIT = 20000;
+const LIMIT = 20000; // In the background, and to look.
+const PATIENCE = 600000; // Once someone chose to go back. Cut short, it would leave half of each.
 function remaining(deadline) {
   const ms = deadline - Date.now();
-  if (ms <= 0) throw new Error("Checkpoint stopped after 20 seconds.");
+  if (ms <= 0) throw new Error("The checkpoint timed out.");
   return ms;
 }
 const run = (repo, script, args, timeout = LIMIT) =>
@@ -316,23 +317,23 @@ export async function checkpoint(repo, agent) {
  * `names` are returned with a `token`: pass it as `agreed` to go ahead with exactly those.
  */
 export async function restore(repo, view, row, agents, agreed = "") {
-  const check = () => {
-    const reason = view.operation || refusal(view, row, agents());
+  const check = async () => {
+    const reason = view.operation || refusal(view, row, await agents());
     if (reason) throw new Error(reason);
   };
-  check();
-  const end = Date.now() + LIMIT;
+  await check();
+  const end = Date.now() + PATIENCE;
   // A dry run first: a refusal leaves no new checkpoint behind.
   const now = await read(repo, ["check", row.hash, view.key, agreed], end);
   if (now.uncovers) return now.uncovers;
-  check();
+  await check();
   if (now.id !== view.id || !now.rows.some((r) => r.ref === row.ref && r.hash === row.hash)) {
     throw new Error("The checkout changed. Open Checkpoints again.");
   }
   const at = await save(repo, now, null, end);
-  check();
+  await check();
   try {
-    await run(repo, READ, ["apply", row.hash, now.key, agreed]);
+    await run(repo, READ, ["apply", row.hash, now.key, agreed], PATIENCE);
   } catch (e) {
     throw new Error(`Before restore at ${when(at)} holds your files. ${e.message}`);
   }

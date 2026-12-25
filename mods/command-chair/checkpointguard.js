@@ -9,11 +9,16 @@ among() {
       while (!found && sub(/\\/[^\\/]*$/, "", p)) found = ((p "/") in set)
       if (found != (out == "out")) print }' "$2" "$1"
 }
+# Which of the names on stdin the ignore rules match, with any Git settings given. 1 when none is.
+# "./" keeps a name like :!a from being read as a pattern: this command has no other way.
+ignoring() {
+  lines | sed 's|^|./|' | nuls | g "$@" check-ignore --no-index -z --stdin | lines | sed 's|^\\./||' | nuls
+}
 # True when what is at $1 goes before anything is written. Also for a name that differs only in case.
 leaving() {
   local name=$1 match
   name=\${name//$'\\n'/$'\\001'}
-  if grep -qxF -e "$name" "$tmp/delete-lines"; then return 0; fi
+  if grep -qxF -e "$name" "$tmp/delete-lines" "$tmp/alias-lines"; then return 0; fi
   match=$(grep -ixF -m1 -e "$name" "$tmp/delete-lines") || return 1
   [ "./\${match//$'\\001'/$'\\n'}" -ef "./$1" ]
 }
@@ -56,7 +61,7 @@ plan() {
   local kept=() other
   while IFS= read -r -d '' record; do printf '%s\\0' "\${record#* }"; done < <(cat "$tmp/then-big" "$tmp/big") > "$tmp/large-names"
   while IFS= read -r -d '' path; do
-    if git check-ignore -q --no-index -- "$path"; then continue; fi
+    if printf '%s\\0' "$path" | ignoring >/dev/null; then continue; fi
     then=; now=
     while IFS= read -r -d '' record; do
       if [ "\${record#* }" = "$path" ]; then then=\${record%% *}; fi
@@ -80,11 +85,14 @@ plan() {
   lines < "$tmp/delete" > "$tmp/all"
   among "$tmp/all" "$tmp/then-ignored" out > "$tmp/visible"
   among "$tmp/visible" "$tmp/same-lines" out | nuls > "$tmp/delete"
-  if git check-ignore --no-index -z --stdin < "$tmp/delete" > "$tmp/matched"; then
+  if ignoring < "$tmp/delete" > "$tmp/matched"; then
     lines < "$tmp/matched" > "$tmp/matched-lines"
     lines < "$tmp/delete" > "$tmp/all"
     among "$tmp/all" "$tmp/matched-lines" out | nuls > "$tmp/delete"
   elif [ "$?" != 1 ]; then fail "Cannot check ignore rules. Check the files first."; fi
+  g ls-tree -r -z "$tree_then" > "$tmp/then-tree"
+  perl "$tmp/files.pl" aliases "$tmp"
+  lines < "$tmp/aliases" > "$tmp/alias-lines"
   lines < "$tmp/delete" > "$tmp/delete-lines"
   while IFS= read -r -d '' path; do inside "$path"; done < "$tmp/delete"
 
@@ -101,7 +109,7 @@ plan() {
     done
     printf '%s\\0' "$path"
   done < "$tmp/write-first" > "$tmp/askable"
-  if git check-ignore --no-index -z --stdin < "$tmp/askable" > "$tmp/matched"; then
+  if ignoring < "$tmp/askable" > "$tmp/matched"; then
     lines < "$tmp/matched" > "$tmp/ignored-writes"
   elif [ "$?" != 1 ]; then fail "Cannot check ignore rules. Check the files first."; fi
   awk 'FILENAME == ARGV[1] { set[$0]=1; next } { print ($0 in set) ? 1 : 0 }' "$tmp/ignored-writes" "$tmp/write-all" |
@@ -147,7 +155,6 @@ plan() {
     [ -z "$path" ] || fail "Move $path aside first. It is not saved."
   fi
 
-  g ls-tree -r -z "$tree_then" > "$tmp/then-tree"
   g ls-tree -r -z "$files" > "$tmp/now-tree"
   perl "$tmp/files.pl" modes "$tmp"
   cat "$tmp/more" >> "$tmp/entries"
@@ -158,28 +165,18 @@ plan() {
 # Files ignored now that older ignore rules would show to Git: a hash of them all in $uncovered.
 uncover() {
   uncovered=
-  local shared rules=()
-  shared=$(g config --path core.excludesFile || :)
-  cp "$tmp/delete-lines" "$tmp/touched"
-  lines < "$tmp/entries" | awk '{ print substr($0, index($0, "\\t") + 1) }' >> "$tmp/touched"
-  if [ -n "$shared" ]; then
-    shared=\${shared#"$PWD/"}
-    if grep -qxF -e "$shared" "$tmp/touched"; then rules=(-c "core.excludesFile=$tmp/rules/$shared")
-    else
-      if [[ "$shared" != /* ]]; then rules=(-c "core.excludesFile=$PWD/$shared"); fi
-      shared=
-    fi
-  fi
-  if [ -z "$shared" ] && ! grep -qiE '(^|/)\\.gitignore$' "$tmp/touched"; then return 0; fi
+  local shared folds
+  shared=$(g config --path core.excludesFile) || shared=\${XDG_CONFIG_HOME:-\${HOME:-}/.config}/git/ignore
+  perl "$tmp/files.pl" rules "$tmp" "$shared" "$common/info/exclude"
+  if [ ! -d "$tmp/rules" ]; then return 0; fi
 
-  # Git judges the names in a folder that has only the ignore files there will be.
-  perl "$tmp/files.pl" rules "$tmp" "$shared"
-  if ! (cd "$tmp/rules" && GIT_DIR="$dir" GIT_WORK_TREE="$tmp/rules" GIT_INDEX_FILE="$tmp/no-index" \\
-    g "\${rules[@]}" check-ignore --no-index -z --stdin < "$tmp/hidden" > "$tmp/still"); then
-    [ ! -s "$tmp/still" ] || fail "Cannot check ignore rules. Check the files first."
-  fi
+  # Git judges the names in an empty repository that has only the ignore files there will be.
+  folds=$(g config --type=bool core.ignorecase || echo false)
+  g init -q --template= "$tmp/rules"
+  (cd "$tmp/rules" && ignoring -c "core.excludesFile=$tmp/rules-shared" -c "core.ignorecase=$folds" < "$tmp/hidden" > "$tmp/still") || [ "$?" = 1 ] ||
+    fail "Cannot check ignore rules. Check the files first."
   lines < "$tmp/hidden" | folders | nuls > "$tmp/hidden-in"
-  g check-ignore --no-index -z --stdin < "$tmp/hidden-in" > "$tmp/hidden-folders" || [ "$?" = 1 ] ||
+  ignoring < "$tmp/hidden-in" > "$tmp/hidden-folders" || [ "$?" = 1 ] ||
     fail "Cannot check ignore rules. Check the files first."
   perl "$tmp/files.pl" uncovered "$tmp"
   if [ -s "$tmp/uncovered" ]; then uncovered=$(g hash-object --no-filters "$tmp/uncovered"); fi

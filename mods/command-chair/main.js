@@ -3,6 +3,7 @@
 import { View } from "gpui-kit";
 import { props } from "herdr";
 import { BarRole } from "./bar.js";
+import { MenuRole } from "./barmenu.js";
 import { CheckpointList } from "./checkpointlist.js";
 import { ChecksRole } from "./checkview.js";
 import { BoardRole } from "./board.js";
@@ -42,6 +43,7 @@ const ROLES = {
   keys: () => new KeysRole(),
   log: () => new LogRole(),
   map: () => new MapRole(),
+  menu: () => new MenuRole(),
   launch: () => new LaunchRole(),
   message: () => new MessageRole(),
   prdiff: () => new PrDiffRole(),

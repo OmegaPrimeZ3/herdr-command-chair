@@ -11,6 +11,7 @@ const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const { expired, starts, refusal, uncovering } = await import("../mods/command-chair/checkpointmodel.js");
 const { checkpoint, inspect, restore } = await import("../mods/command-chair/checkpoint.js");
+const { asked: commands } = await import("herdr");
 const { readDiff } = await import("../mods/command-chair/repo.js");
 
 test("starts include helpers, and only the latest twenty within a week per checkout", () => {
@@ -842,4 +843,110 @@ test("an ignore file named in the settings and kept in the checkout counts too",
   put("other", "");
   put("secret", "");
   await go(repo, ["secret"]);
+});
+
+/** Whether this disk takes two spellings for one name, as macOS does. */
+function folds(path) {
+  writeFileSync(path(".git/É"), "");
+  try { return !!statSync(path(".git/é")); } catch { return false; }
+}
+
+for (const [from, to, how] of [["É.txt", "é.txt", "mv"], ["É.txt", "é.txt", "git mv"], ["É/x", "é/x", "mv"], ["Read", "READ", "case kept"]]) {
+  for (const tracked of how === "git mv" ? [true] : [true, false]) {
+    test(`renamed in case only from ${from} by ${how}, ${tracked ? "" : "un"}tracked, comes back and undoes`, async (t) => {
+      const { repo, git, put, path } = committed(t);
+      if (!folds(path)) return t.skip("This disk tells the names apart.");
+      if (how === "case kept") git("config", "core.ignorecase", "false");
+      const top = (name) => name.split("/")[0];
+      const names = () => readdirSync(repo.root).filter((n) => n !== ".git" && n !== "a").map((n) => n.normalize("NFC"));
+      if (from.includes("/")) mkdirSync(path(top(from)));
+      put(from, "text");
+      if (tracked) { git("add", "."); git("commit", "-qm", "named"); }
+      await checkpoint(repo, "First");
+      if (how === "git mv") git("mv", "-f", from, to);
+      else renameSync(path(top(from)), path(top(to)));
+      await go(repo);
+      assert.equal(readFileSync(path(from), "utf8"), "text");
+      assert.equal(names().length, 1);
+      await go(repo);
+      assert.equal(readFileSync(path(to), "utf8"), "text");
+      assert.equal(names().length, 1);
+    });
+  }
+}
+
+for (const by of ["a link outside", "a dotted path", "Git's own place", "info/exclude"]) {
+  test(`an ignore file in the checkout, used through ${by}, is judged as it will be`, async (t) => {
+    const { repo, git, put, path } = committed(t);
+    let file = "rules";
+    if (by === "a link outside") { symlinkSync(path("rules"), path(".git/link")); git("config", "core.excludesFile", path(".git/link")); }
+    if (by === "a dotted path") git("config", "core.excludesFile", "./rules");
+    if (by === "info/exclude") { mkdirSync(path(".git/info"), { recursive: true }); rmSync(path(".git/info/exclude"), { force: true }); symlinkSync("../../rules", path(".git/info/exclude")); }
+    if (by === "Git's own place") {
+      file = "git/ignore";
+      mkdirSync(path("git"));
+      const before = process.env.XDG_CONFIG_HOME;
+      process.env.XDG_CONFIG_HOME = repo.root;
+      t.after(() => { if (before === undefined) delete process.env.XDG_CONFIG_HOME; else process.env.XDG_CONFIG_HOME = before; });
+    }
+    put(file, "*.log\n");
+    await checkpoint(repo, "First");
+    put(file, "*.log\nsecret\n");
+    put("x.log", "");
+    put("secret", "mine");
+    await go(repo, ["secret"]);
+    await go(repo);
+  });
+}
+
+test("hard links between changed files don't stop going back", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  put("c", "c");
+  git("add", ".");
+  git("commit", "-qm", "c");
+  await checkpoint(repo, "First");
+  put("a", "agent");
+  linkSync(path("a"), path("b"));
+  rmSync(path("c"));
+  linkSync(path("a"), path("c"));
+  await go(repo);
+  assert.deepEqual(["a", "c"].map((f) => readFileSync(path(f), "utf8")), ["base", "c"]);
+  assert.throws(() => statSync(path("b")));
+  await go(repo);
+  assert.deepEqual(["a", "b", "c"].map((f) => readFileSync(path(f), "utf8")), ["agent", "agent", "agent"]);
+});
+
+test("a private folder made again is shut even when going back stops", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  mkdirSync(path("p"), { mode: 0o700 });
+  put("p/s", "private");
+  put("z", "base");
+  git("add", ".");
+  git("commit", "-qm", "p");
+  await checkpoint(repo, "First");
+  rmSync(path("p"), { recursive: true });
+  put("z", "agent");
+  const view = await inspect(repo);
+  intercept(t, '*"cat-file --batch"', `printf other > '${path("z")}'`);
+  await assert.rejects(restore(repo, view, view.rows[0], idle), /z changed while going back/);
+  assert.equal(statSync(path("p")).mode & 0o777, 0o700);
+});
+
+test("writing files back gets as long as it needs", async (t) => {
+  const { repo, put } = committed(t);
+  await checkpoint(repo, "First");
+  put("a", "agent");
+  await go(repo);
+  assert.equal(commands.findLast(({ args }) => args.includes("apply")).timeout, 600000);
+});
+
+test("names like Git's own path patterns block nothing", async (t) => {
+  const { repo, put, path } = committed(t);
+  put(".gitignore", "");
+  await checkpoint(repo, "First");
+  put(".gitignore", "x\n");
+  put(":!a", "odd");
+  put("x", "");
+  await go(repo, ["x"]);
+  assert.throws(() => statSync(path(":!a")));
 });

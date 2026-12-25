@@ -5,7 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, theme } from "herdr";
 import { inspect, restore } from "./checkpoint.js";
 import { refusal, uncovering, when } from "./checkpointmodel.js";
-import { checkoutAgents, exclusive } from "./checkpoints.js";
+import { checkoutAgents, exclusive, findAgents } from "./checkpoints.js";
 import { isDemo } from "./demoswitch.js";
 import { emptyNote, iconButton, notice, textButton } from "./kit.js";
 
@@ -23,6 +23,12 @@ export class CheckpointList {
     return this.demo ? [] : checkoutAgents(this.asked.repo);
   }
 
+  async findAgents() {
+    this.agents();
+    await findAgents(this.asked.repo);
+    return this.agents();
+  }
+
   load(cx, row) {
     if (this.busy) return;
     const { repo } = this.asked;
@@ -38,8 +44,8 @@ export class CheckpointList {
         if (this.demo) {
           this.view = { skipped: [], rows: [{ at: Date.now() - 60000, agent: "Storefront", count: row ? 0 : 1 }] };
         } else {
-          if (row) this.uncovers = await exclusive(repo, () => restore(repo, this.view, row, () => this.agents(), agreed));
-          this.agents();
+          if (row) this.uncovers = await exclusive(repo, () => restore(repo, this.view, row, () => this.findAgents(), agreed));
+          await this.findAgents();
           if (this.uncovers) this.confirm = row;
           else this.view = await inspect(repo);
         }

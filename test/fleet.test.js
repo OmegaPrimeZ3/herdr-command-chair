@@ -47,11 +47,11 @@ test("an error is seen on agents, helpers and sub-agents", () => {
   assert.deepEqual(waiting(fleet).map((b) => b.id), ["t3"], "an error isn't a question");
 });
 
-test("an error sorts after who needs an answer, and counts as finished", () => {
+test("an error sorts after who needs an answer, and is counted by itself", () => {
   const fleet = ["unknown", "idle", "working", "done", "error", "blocked"].map((status) => ({ id: status, root: status, depth: 0, space: "s", status }));
   const [{ crew }] = byUrgency([{ id: "s" }], fleet);
   assert.deepEqual(crew.map((b) => b.id), ["blocked", "error", "done", "working", "idle", "unknown"]);
-  assert.deepEqual(countByStatus(fleet), { working: 1, blocked: 1, done: 2, idle: 1, unknown: 1 });
+  assert.deepEqual(countByStatus(fleet), { working: 1, blocked: 1, error: 1, done: 1, idle: 1, unknown: 1 });
 });
 
 test("hitting an error is an event of its own, once", () => {

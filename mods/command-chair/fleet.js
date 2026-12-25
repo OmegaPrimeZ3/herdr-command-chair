@@ -194,10 +194,10 @@ export function waitingAfter(fleet, id) {
   return [...all.slice(at + 1), ...all.slice(0, Math.max(at, 0))];
 }
 
-/** How many have each status. One that hit an error has stopped too, so it counts as done. */
+/** How many have each status. */
 export function countByStatus(fleet) {
-  const counts = { working: 0, blocked: 0, done: 0, idle: 0, unknown: 0 };
-  for (const b of fleet) counts[b.status === "error" ? "done" : b.status] += 1;
+  const counts = { working: 0, blocked: 0, error: 0, done: 0, idle: 0, unknown: 0 };
+  for (const b of fleet) counts[b.status] += 1;
   return counts;
 }
 
