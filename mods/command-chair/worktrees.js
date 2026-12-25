@@ -36,11 +36,20 @@ export async function filesFolder(repo) {
   return (trees.find((w) => w.branch === trunk?.name) ?? trees[0])?.path ?? repo.root;
 }
 
-/** The last committed to of the issue's branches under `refs`, whatever title each was named after, or undefined. */
+/**
+ * The last committed to of the issue's branches under `refs`, or undefined. One named after another
+ * title counts too, as issues are renamed, but not once it's merged: then it may be about another
+ * issue with this number, from before the project changed trackers.
+ */
 async function branchOf(repo, issue, refs) {
   const under = `${refs}/${branchFor(issue).split("/").slice(0, 2).join("/")}`;
-  const found = await inMain(repo, [...READ, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", under]);
-  return found.split("\n").map((ref) => ref.slice(refs.length + 1)).find((name) => issueKeyOf(name) === issue.key);
+  const trunk = await trunkOf({ ...repo, root: repo.main });
+  const list = async (...which) => (await inMain(repo, [...READ, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", ...which, under]))
+    .split("\n").map((ref) => ref.slice(refs.length + 1)).filter((name) => issueKeyOf(name) === issue.key);
+  const own = branchFor(issue);
+  const all = await list();
+  if (all.includes(own)) return own;
+  return (trunk ? await list(`--no-merged=${trunk.ref}`) : all)[0];
 }
 
 /** The arguments of `git worktree add` for the issue's branch, after its path. */

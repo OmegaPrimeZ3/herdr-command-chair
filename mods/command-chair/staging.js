@@ -40,7 +40,8 @@ export const settled = async (repo) => pathsIn(await git(repo, [...READ, "ls-fil
 async function broughtIn(repo) {
   const auto = await exec("git", ["rev-parse", "--quiet", "--verify", "AUTO_MERGE"], { cwd: repo.root, on: repo.on });
   if (auto.code !== 0) return null;
-  return split(await git(repo, [...READ, "diff-tree", "-r", "--name-only", "--no-renames", "-z", "HEAD", auto.stdout.trim()]));
+  // Git can have cleaned up what it points at.
+  return git(repo, [...READ, "diff-tree", "-r", "--name-only", "--no-renames", "-z", "HEAD", auto.stdout.trim()]).then(split, () => null);
 }
 
 /** Which of these staged `paths` came with what's under way: without them the result would leave out a side's work. */
@@ -68,14 +69,22 @@ export const withMarkers = (repo, paths) => inParts(paths, async (some) => {
   return left.stdout.trim().split("\n").filter(Boolean);
 });
 
-/** Whether conflict markers could be left. AUTO_MERGE tells of a stash too, even once its conflicts were cleared in a terminal. */
-const isUnsettled = async (repo) =>
-  Boolean(await readOperation(repo)) || (await broughtIn(repo)) !== null || (await unmerged(repo)).length > 0;
+/**
+ * Whether a file could have conflict markers left in it: any, while something is under way.
+ * Otherwise what Git last brought in, as a stash does, even once its conflicts were cleared in
+ * a terminal. A file about markers is fine then.
+ */
+async function suspects(repo) {
+  if (await readOperation(repo)) return () => true;
+  const from = new Set([...(await broughtIn(repo) ?? []), ...await unmerged(repo)]);
+  return (path) => from.has(path);
+}
 
 /** Throws if staging `paths` would stage conflict markers. */
 export async function checkMarkers(repo, paths) {
-  if (!(await isUnsettled(repo))) return;
-  const left = await withMarkers(repo, pathsOf(await inParts(paths, async (some) => (await readFiles(repo, some)).unstaged)));
+  const suspect = await suspects(repo);
+  const changed = pathsOf(await inParts(paths, async (some) => (await readFiles(repo, some)).unstaged));
+  const left = await withMarkers(repo, changed.filter(suspect));
   if (left.length) throw new Error(`Still has conflict markers: ${someOf(left)}`);
 }
 
@@ -92,7 +101,10 @@ export const add = (repo, paths) => git(repo, ["add", "-A", "--", ...paths]);
 
 export async function stage(repo, paths) {
   await checkMarkers(repo, paths);
-  await add(repo, paths);
+  await inParts(paths, async (some) => {
+    await add(repo, some);
+    return [];
+  });
 }
 
 export async function unstage(repo, paths) {

@@ -3,17 +3,18 @@
 
 import { exec, readTextFile } from "herdr";
 import { LOG_FORMAT, parseLog } from "./gitmodel.js";
-import { HOOKS_MS, NETWORK_MS, READ, git } from "./repo.js";
+import { HOOKS_MS, NETWORK_MS, READ, git, must, mustBeOn } from "./repo.js";
 import { leftOut, settled, someOf, unmerged } from "./staging.js";
 
 /** Where both sides are, to notice either moving while the message is written. */
 const tips = (repo, branch) => git(repo, [...READ, "rev-parse", "HEAD", `${branch.ref}^{commit}`, "--symbolic-full-name", "HEAD"]);
 
 /**
- * What merging `branch` would bring in, oldest first: the commits on it since it
+ * What merging `branch` into `target`, the checked out one, would bring in, oldest first: the commits on it since it
  * was split off or last merged. A remote's branch is fetched before looking.
  */
-export async function previewMerge(repo, branch) {
+export async function previewMerge(repo, branch, target) {
+  await mustBeOn(repo, target, "Cancel and open this again.");
   if (branch.remote) await git(repo, ["fetch", branch.name.split("/")[0]], NETWORK_MS);
   const at = await tips(repo, branch);
   const commits = parseLog(await git(repo, [...READ, "log", "--reverse", `--format=${LOG_FORMAT}`, `HEAD..${branch.ref}`]));
@@ -40,6 +41,9 @@ export async function merge(repo, { branch, at }, message) {
     throw e;
   }
 }
+
+// `git hook run` would do, but only since Git 2.36.
+const PRE_MERGE = `hook=$(git rev-parse --git-path hooks/pre-merge-commit) && if [ -x "$hook" ]; then "$hook"; fi`;
 
 /** What Git's own notes start with in a merge begun in a terminal. */
 async function commentMark(repo) {
@@ -70,7 +74,7 @@ export async function finishMerge(repo, { message }) {
   const left = await leftOut(repo);
   if (left.length) throw new Error(`These changed in the merge but aren't staged, so it would leave them out. Stage them first: ${someOf(left)}`);
   // `git commit` runs every other hook. Like Git, this one only runs if there were no conflicts.
-  if (!(await settled(repo)).length) await git(repo, ["hook", "run", "--ignore-missing", "pre-merge-commit"], HOOKS_MS);
+  if (!(await settled(repo)).length) await must("sh", ["-c", PRE_MERGE], { cwd: repo.root, on: repo.on, timeout: HOOKS_MS });
   await git(repo, ["commit", "--cleanup=whitespace", "-m", message], HOOKS_MS);
 }
 export const abortMerge = (repo) => git(repo, ["merge", "--abort"]);
