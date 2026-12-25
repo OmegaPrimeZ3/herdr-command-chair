@@ -5,6 +5,7 @@
 import { readMerge } from "./merge.js";
 import { readOperation, readSides } from "./operation.js";
 import { countToPush, readLog, readStatus, trunkOf } from "./repo.js";
+import { noteGit } from "./known.js";
 import { heldAmong } from "./staging.js";
 import { readStashes } from "./stash.js";
 import { listWorktrees } from "./worktrees.js";
@@ -43,6 +44,7 @@ export class GitReader {
       worktrees: last && !watching ? last.worktrees : await listWorktrees(repo),
     };
     this.last = read;
+    noteGit(repo, { status, held: read.held, worktrees: read.worktrees });
     const { toPush, held, merging, operation, trunk, stashes, worktrees } = read;
     return { status: { ...status, toPush, log, trunk }, held, merging, operation, stashes, worktrees };
   }

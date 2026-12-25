@@ -10,6 +10,7 @@ import { elapsed } from "./fleet.js";
 import { selectedAgent, sendToAgent, startAgent } from "./handoff.js";
 import { takeIssue } from "./issuefocus.js";
 import { matchingIssues } from "./issuesearch.js";
+import { noteIssues } from "./known.js";
 import { MONO, art, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { repoKey } from "./repo.js";
@@ -133,9 +134,10 @@ export class IssuesPanel extends RepoPanel {
     this.refresh(cx, READ_MS, async (repo) => {
       const client = await clientFor(source);
       const worktrees = await issueWorktrees(repo);
-      return at.view === "issue"
-        ? { worktrees, issue: await client.read(at.id) }
-        : { worktrees, issues: await client.list(mine, words) };
+      if (at.view === "issue") return { worktrees, issue: await client.read(at.id) };
+      const issues = await client.list(mine, words);
+      if (!mine && !words) noteIssues(repo, source, issues);
+      return { worktrees, issues };
     });
   }
 

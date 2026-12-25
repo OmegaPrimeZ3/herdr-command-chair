@@ -13,16 +13,16 @@ import { Forecast } from "./forecast.js";
 import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
 import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
-import { askForIssue } from "./issuefocus.js";
+import { noteIssues } from "./known.js";
 import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { PrLookup } from "./prlookup.js";
 import { repoKey } from "./repo.js";
 import { RepoFinder } from "./repofinder.js";
 import { boardShown } from "./stage.js";
-import { currentFleet, goToSpace, openBody, openReply, panelShows, togglePanel } from "./state.js";
+import { currentFleet, openBody, openReply, openWorktree, showIssue } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
-import { issueWorktrees, newSpace, removeWorktree, spaceAt } from "./worktrees.js";
+import { issueWorktrees, removeWorktree } from "./worktrees.js";
 
 const WATCH_MS = 1000;
 const ISSUES_MS = 60000;
@@ -101,7 +101,13 @@ export class BoardRole extends RepoPanel {
       listed.restart();
       listed.issues = null;
     }
-    if (source) listed.refresh(cx, ISSUES_MS, async () => ({ issues: await (await clientFor(source)).list(false, "") }));
+    if (source) {
+      listed.refresh(cx, ISSUES_MS, async () => {
+        const issues = await (await clientFor(source)).list(false, "");
+        noteIssues(repo, source, issues);
+        return { issues };
+      });
+    }
     this.refresh(cx, TREES_MS, readBoardTrees);
     this.prs.ask(cx, repo, this.trees ?? []);
     forecastTrees(cx, this, true);
@@ -157,9 +163,7 @@ export class BoardRole extends RepoPanel {
   }
 
   openSpace({ path }) {
-    const space = spaceAt(path, this.repo.on);
-    if (space) goToSpace(space);
-    else newSpace(path, this.repo.on);
+    openWorktree(path, this.repo.on);
   }
 
   start(cx, { id, key }) {
@@ -180,11 +184,6 @@ export class BoardRole extends RepoPanel {
         repo: { ...this.repo, root: tree.path }, what: { since: this.trunk?.ref ?? "HEAD", work: true },
       },
     });
-  }
-
-  showIssue(issue) {
-    askForIssue(this.repo, issue.id);
-    if (!panelShows("issues")) togglePanel("issues");
   }
 
   // ---- drawing
@@ -251,7 +250,7 @@ export class BoardRole extends RepoPanel {
         .children(key ? [div().flex_none().font_family(MONO).text_color(t.accent).child(key)] : [])
         .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(card.labels.join("  ")))] : [])
       .child(issue
-        ? title.cursor_pointer().hover((s) => s.text_color(t.accent)).tooltip("Show it in Issues").on_click(press(() => this.showIssue(issue)))
+        ? title.cursor_pointer().hover((s) => s.text_color(t.accent)).tooltip("Show it in Issues").on_click(press(() => showIssue(this.repo, issue.id)))
         : title)
       .children(agent ? [v_flex().text_size(11)
         .child(h_flex().gap(6).items_center()
