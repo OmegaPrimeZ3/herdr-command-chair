@@ -8,7 +8,9 @@ import { BRANCH_FORMAT, TRUNK_REFS, pickTrunk } from "./gitmodel.js";
 import { READ, checkoutKey, findRepo, git, readStatus } from "./repo.js";
 
 const SAVED = "command-chair.collisions";
-const EACH_TIME = 4; // How many checkouts are read at once. With more, they take turns.
+// Checkouts take turns being read, so that each is within three rounds.
+const EACH_TIME = 4;
+const ROUNDS = 3;
 
 /** [{ a, b, files }]: two agents' ids and the files both change, or null files for one checkout. */
 export const collisions = () => shared(SAVED) ?? [];
@@ -47,7 +49,7 @@ async function readSome(repos) {
   known = new Map([...repos.keys()].flatMap((key) => (known.has(key) ? [[key, known.get(key)]] : [])));
   turns += 1;
   const lastTurn = (key) => known.get(key)?.turn ?? 0;
-  const due = [...repos].sort(([a], [b]) => lastTurn(a) - lastTurn(b)).slice(0, EACH_TIME);
+  const due = [...repos].sort(([a], [b]) => lastTurn(a) - lastTurn(b)).slice(0, Math.max(EACH_TIME, Math.ceil(repos.size / ROUNDS)));
   const trunks = new Map(); // By project.
   for (const [key, { project, repo }] of due) {
     if (!trunks.has(project)) trunks.set(project, await readTrunks(repo).catch(() => ""));

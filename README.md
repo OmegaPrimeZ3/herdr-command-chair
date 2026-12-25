@@ -142,8 +142,9 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   the message box. A **Stashes** tab then lists them, to read, **Restore** or **Delete**. A
   repository's worktrees share them. Edits come back unstaged. None is restored while there are conflicts.
 - Pull only fast-forwards. When you and the remote both have new commits, it opens a merge.
-- A branch is only ever pushed to its own name, whatever `push.default` says. It goes to the remote
-  it follows, else to `remote.pushDefault`, else to `origin`. One made from `origin/main` still pulls
+- A branch is only ever pushed to its own name, whatever `push.default` says. It goes where
+  Git is set to push (`branch.<name>.pushRemote`, then `remote.pushDefault`), else to the remote it
+  follows, else to `origin`. One made from `origin/main` still pulls
   from there, and the up arrow publishes it under its own name.
 - Nothing force-pushes. Only aborting a merge and deleting a stash discard anything, and both
   ask first.

@@ -122,7 +122,17 @@ export async function readBranches(repo) {
   return parseBranches(await git(repo, [...READ, "for-each-ref", "--sort=-committerdate", `--format=${BRANCH_FORMAT}`, "refs/heads", "refs/remotes"]));
 }
 
-export const commit = (repo, message) => git(repo, ["commit", "-m", message], HOOKS_MS);
+/** Commits on `branch`, null for none. Refuses if another one was checked out since the person looked. */
+export async function commit(repo, branch, message) {
+  await mustBeOn(repo, branch, "Nothing was committed.");
+  return git(repo, ["commit", "-m", message], HOOKS_MS);
+}
+
+export async function mustBeOn(repo, branch, soWhat) {
+  const now = (await git(repo, ["branch", "--show-current"])).trim() || null;
+  if (now !== branch) throw new Error(`${now ?? "No branch"} is checked out now, not ${branch ?? "what was"}. ${soWhat}`);
+}
+
 /** A remote's branch gets a local one that follows it. */
 export const switchBranch = (repo, { name, remote }) => git(repo, ["switch", ...(remote ? ["--track"] : []), name]);
 export const createBranch = (repo, name) => git(repo, ["switch", "-c", name]);
@@ -139,16 +149,18 @@ export async function pull(repo) {
 }
 
 /**
- * The remote a branch is pushed to: the one it follows a branch of its own name on, else
- * the one set for pushing, else origin. `follows` is whether it has any upstream.
+ * The remote a branch is pushed to, as Git picks it: the one set for pushing this branch,
+ * else for pushing any, else the one it follows, else origin. `isUpstream` is whether that's
+ * also the branch it follows, and `follows` whether it follows any.
  */
 export async function pushPlace(repo, branch) {
   const format = "--format=%(upstream:remotename)%09%(upstream:remoteref)%09%(upstream)%09%(upstream:track)";
   const [from, ref, upstream, track] = (await git(repo, [...READ, "for-each-ref", format, `refs/heads/${branch}`])).replace("\n", "").split("\t");
   const follows = Boolean(upstream) && track !== "[gone]";
-  if (from && from !== "." && ref === `refs/heads/${branch}`) return { remote: from, isUpstream: true, follows };
-  const set = await exec("git", ["config", "--get", "remote.pushDefault"], { cwd: repo.root, on: repo.on });
-  return { remote: set.stdout.trim() || "origin", isUpstream: false, follows };
+  const setting = async (name) => (await exec("git", ["config", "--get", name], { cwd: repo.root, on: repo.on })).stdout.trim();
+  const followed = from && from !== "." ? from : null;
+  const remote = await setting(`branch.${branch}.pushRemote`) || await setting("remote.pushDefault") || followed || "origin";
+  return { remote, isUpstream: remote === followed && ref === `refs/heads/${branch}`, follows };
 }
 
 /** Pushes `branch` to its own name, whatever `push.default` or its upstream says. An upstream it has is kept. */

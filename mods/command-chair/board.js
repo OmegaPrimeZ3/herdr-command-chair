@@ -3,7 +3,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { checking, nextCommand, openOverlay, theme, window as win } from "herdr";
+import { checking, nextCommand, openOverlay, theme } from "herdr";
 import { cards, factsText } from "./boardmodel.js";
 import { readBoardTrees } from "./boardread.js";
 import { runCommand } from "./commands.js";
@@ -68,8 +68,8 @@ export class BoardRole extends RepoPanel {
   }
 
   watch(cx) {
-    // Hidden or in the background, nothing is read.
-    if (!boardShown() || win()?.active === false) return;
+    // Hidden, nothing is read. In the background only a repository it hasn't shown yet is: see RepoFinder.
+    if (!boardShown()) return;
     if (this.finder.watch(cx)) this.tick(cx);
     // A card stops counting as just started by the clock alone.
     const started = this.repo ? [...startedOn(this.repo)].join() : "";

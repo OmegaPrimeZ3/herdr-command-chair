@@ -30,7 +30,7 @@ export class MergeForm {
   }
 
   choose(branch, cx) {
-    const { repo } = this;
+    const { repo, target } = this;
     this.branch = branch;
     this.preview = this.error = null;
     cx.notify();
@@ -38,7 +38,7 @@ export class MergeForm {
       let preview = null;
       let error = null;
       try {
-        preview = await previewMerge(repo, branch);
+        preview = await previewMerge(repo, branch, target);
       } catch (e) {
         error = String(e?.message ?? e);
       }
