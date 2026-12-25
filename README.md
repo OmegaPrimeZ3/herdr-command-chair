@@ -57,7 +57,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.git` | Shows or hides Git |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
-| `command-chair.demo` | Runs a labelled simulation, to see the map without agents. It clears the log |
+| `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
 
 They have no keys by default. To add some, put this in `~/.config/herdr-app/keys.json`:
 
@@ -187,6 +187,7 @@ and in Shortcut the first done state.
 
 ```sh
 npm test       # the logic, in Node, with real Git repositories
+node tools/drill.mjs   # presses buttons in the simulation, to check screens
 npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 ```
 
@@ -216,7 +217,9 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
 | `kit.js` | Shared drawing pieces |
-| `demo.js` | The simulation's script |
+| `demo.js`, `demorepo.js`, `demoswitch.js` | The simulation's agents, its repository, and whether it's on |
+| `forges/` | One module per place pull requests live. `index.js` says what one must have |
+| `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security` and `bash`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose.

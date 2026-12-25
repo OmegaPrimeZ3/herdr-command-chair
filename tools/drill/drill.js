@@ -8,7 +8,7 @@ import { appHome, exec, readTextFile } from "herdr";
 import { isDemo } from "./demoswitch.js";
 
 const ORDERS = () => `${appHome()}/data/command-chair/drill`;
-const pressed = new Map(); // By id: the latest handler drawn.
+let pressed = new Map(); // By id: the latest handler drawn.
 const fields = new Map(); // By placeholder.
 const EVENT = { stop_propagation() {} };
 
@@ -26,10 +26,14 @@ export function hook() {
   }
   for (const make of [div, h_flex, v_flex]) {
     const proto = Object.getPrototypeOf(make());
-    if (!proto || proto.drilled) continue;
+    if (!proto) continue;
+    if (proto.drillPresses) {
+      pressed = proto.drillPresses; // Hooked before this module was reloaded.
+      continue;
+    }
     const { id, on_click } = proto;
     const ids = new WeakMap();
-    Object.defineProperty(proto, "drilled", { value: true });
+    Object.defineProperty(proto, "drillPresses", { value: pressed });
     proto.id = function (name) {
       const made = id.call(this, name);
       ids.set(made, name);
@@ -43,20 +47,19 @@ export function hook() {
 }
 
 export function listen(cx) {
-  let last = null;
+  let done = 0; // When the last order this copy dealt with was given.
   cx.timer.every(150, (cx) => {
     cx.spawn(async (cx) => {
       const text = await readTextFile(`${ORDERS()}/order.json`).catch(() => null);
-      if (!text || text === last) return;
-      const first = last === null;
-      last = text;
-      const { press, type, value, at } = JSON.parse(text);
-      if (first && Date.now() - at > 3000) return; // Left from before.
+      const { press, type, value, at } = text ? JSON.parse(text) : { at: 0 };
+      // What it asks for may only be drawn after the last press, so keep looking.
+      if (at <= done || Date.now() - at > 2500) return;
       let said = null;
-      if (press && pressed.has(press)) said = "pressed";
-      if (type && fields.has(type)) said = "typed";
       if (press === "?") said = [...pressed.keys()].join("\n");
-      if (said === null) return; // Another copy may have it.
+      else if (pressed.has(press)) said = "pressed";
+      else if (fields.has(type)) said = "typed";
+      if (said === null) return; // Not here yet, or another copy has it.
+      done = at;
       // Outside the simulation these are the person's own repository and agents.
       if (press !== "?" && !isDemo()) said = "refused";
       await exec("sh", ["-c", 'printf %s "$1" > "$2"', "drill", said, `${ORDERS()}/answer-${at}`]);
