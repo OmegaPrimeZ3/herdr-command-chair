@@ -10,9 +10,10 @@ import { prTask } from "./prreviewmodel.js";
 
 /** Returns the launch to wait for, or null in the simulation, where nothing is fetched or started. */
 export async function startPrReview({ repo, pr, choice, look, space }) {
+  const demo = isDemo();
   mayStart();
   let branch = null;
-  if (!isDemo()) {
+  if (!demo) {
     const ref = forgeFor(repo).headRef(pr);
     await git(repo, ["fetch", "--no-tags", "--no-write-fetch-head", "--no-recurse-submodules", "origin", ref, pr.base], NETWORK_MS);
     for (const commit of [pr.head, pr.base]) {
@@ -25,5 +26,5 @@ export async function startPrReview({ repo, pr, choice, look, space }) {
   }
   const review = newReview(choice, { checkout: keyFor(repo, pr.number), on: repo.on, what: "pr", base: pr.base, tip: pr.head });
   const task = (path) => prTask({ number: pr.number, base: pr.base, head: pr.head, look, path });
-  return launchReviewer({ repo, branch, choice, space, review, task });
+  return launchReviewer({ repo, branch, choice, space, review, task, demo });
 }

@@ -9,7 +9,7 @@ import { enqueue, pendingLaunch } from "./launcher.js";
 import { identify, markReviewer, reviewerAt } from "./reviewers.js";
 import { snapshot } from "./fingerprint.js";
 import { forgeKey } from "./prreviewmodel.js";
-import { REVIEWS, findingsTask, isOld, keepReview, parseReview, reviewTask } from "./reviewmodel.js";
+import { REVIEWS, findingName, findingsTask, isOld, keepReview, parseReview, reviewTask } from "./reviewmodel.js";
 import { READ, checkoutKey, git, mustBeOn, readStatus, trunkOf } from "./repo.js";
 
 const LOOK_MS = 5000;
@@ -78,9 +78,11 @@ export async function readNow(repo, { what }) {
 
 /**
  * Starts `choice` on a review of `branch`, as it was shown. Returns the launch
- * to wait for, or null in the simulation, where nothing is started.
+ * to wait for, or null in the simulation, where nothing is started. `check`
+ * throws if it's no longer wanted: asked as it's queued and as its tab opens.
  */
-export async function startReview({ repo, branch, choice, what, look, space }) {
+export async function startReview({ repo, branch, choice, what, look, space, check }) {
+  const demo = isDemo(); // As it was when asked for: leaving the simulation meanwhile starts nothing real.
   mayStart();
   await mustBeOn(repo, branch, "Nothing was started.");
   const { status, trunk, base, commits, uncommitted } = await reviewable(repo);
@@ -93,7 +95,7 @@ export async function startReview({ repo, branch, choice, what, look, space }) {
     print: what === "changes" ? (await snapshot(repo)).dirty : null,
   });
   const task = (path) => reviewTask({ what, branch, trunk: trunk?.name, base, tip: review.tip, look, path });
-  return launchReviewer({ repo, branch: branch ?? status.head, choice, space, review, task });
+  return launchReviewer({ repo, branch: branch ?? status.head, choice, space, review, task, check, demo });
 }
 
 export function mayStart() {
@@ -109,18 +111,26 @@ export function newReview(choice, about) {
  * Keeps `review` as the latest for its key and starts `choice` on `task(path)`, the file to report to.
  * `branch` is what must still be checked out. null in the simulation, where nothing is started.
  */
-export async function launchReviewer({ repo, branch, choice, space, review, task }) {
-  if (isDemo()) {
+export async function launchReviewer({ repo, branch, choice, space, review, task, check, demo }) {
+  if (demo) {
     setShared(REVIEWS, keepReview(all(), { ...review, demo: true }));
     return null;
   }
   refuseInDemo();
   review.folder = await sh(MAKE_FOLDER, [], { on: repo.on });
+  // Another launch can have been asked for while this one was being readied.
+  try {
+    mayStart();
+    check?.();
+  } catch (e) {
+    await discard(review);
+    throw e;
+  }
   const before = all().find((r) => r.checkout === review.checkout) ?? null;
   setShared(REVIEWS, keepReview(all(), review));
   markReviewer(review.tab);
   return enqueue({
-    repo, branch, choice, task: task(`${review.folder}/${FILE}`), space, next: null, name: review.tab, focus: false,
+    repo, branch, choice, task: task(`${review.folder}/${FILE}`), space, next: null, name: review.tab, focus: false, check,
     ended: (error) => {
       if (!error) return;
       const others = all().filter((r) => r.id !== review.id);
@@ -210,18 +220,20 @@ export const tabOf = (review) => reviewerAt(review.tab).tab;
 
 /**
  * Gives `picked` to the agent on the branch. `shown` is readNow() as the button was
- * drawn over, and `to` the address it named, or null for a new agent.
+ * drawn over, and `to` the address it named, or null for a new agent. `more`
+ * is assign()'s other options, its `check` asked along with this one's.
  */
-export async function sendFindings(repo, review, picked, shown, to) {
+export async function sendFindings(repo, review, picked, shown, to, more = {}) {
   refuseInDemo();
   identify();
   const check = async () => {
     const now = await readNow(repo, review);
     if (now.branch !== review.branch) throw new Error(`Another branch is checked out now, so nothing was sent. This review was of ${review.branch ?? "a detached commit"}.`);
     if (now.tip !== shown.tip || now.print !== shown.print) throw new Error("The work has changed since you read this, so nothing was sent. Look again, then send.");
+    await more.check?.();
   };
-  await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { to, check });
-  update(review.id, { sent: Date.now() });
+  await assign(repo, review.branch, "review findings", findingsTask(review, picked, isOld(review, shown)), { ...more, to, check });
+  update(review.id, { sent: Date.now(), sentFindings: [...(review.sentFindings ?? []), ...picked.map(findingName)] });
 }
 
 // ---- the simulation

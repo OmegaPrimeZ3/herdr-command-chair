@@ -106,6 +106,9 @@ export function findingsTask({ what, tip, name }, findings, old) {
   ].join("\n\n");
 }
 
+/** What tells a finding from another, across reviews. */
+export const findingName = (f) => `${f.path}: ${f.title}`;
+
 export const findingCount = (n) => `${n} finding${n === 1 ? "" : "s"}`;
 
 /** The line about a review. `head` is the commit checked out now. */

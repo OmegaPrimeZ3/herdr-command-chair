@@ -13,7 +13,6 @@ import { GitPanel } from "./gitpanel.js";
 import { IssuesPanel } from "./issuespanel.js";
 import { KeysRole } from "./keyslist.js";
 import { LogRole } from "./log.js";
-import { LooksRole } from "./looksmenu.js";
 import { MapRole } from "./map.js";
 import { LaunchRole } from "./launch.js";
 import { MessageRole } from "./message.js";
@@ -22,6 +21,7 @@ import { PrDiffRole } from "./prdiff.js";
 import { ReplyRole } from "./reply.js";
 import { ReviewRole } from "./reviewview.js";
 import { RosterRole } from "./roster.js";
+import { SettingsRole } from "./settings.js";
 import { SummaryRole } from "./summary.js";
 import { TimelineRole } from "./timeline.js";
 import { VitalsRole } from "./vitals.js";
@@ -39,7 +39,6 @@ const ROLES = {
   issues: () => new PanelFrame("issues", "Issues", new IssuesPanel()),
   keys: () => new KeysRole(),
   log: () => new LogRole(),
-  looks: () => new LooksRole(),
   map: () => new MapRole(),
   launch: () => new LaunchRole(),
   message: () => new MessageRole(),
@@ -47,6 +46,7 @@ const ROLES = {
   reply: () => new ReplyRole(),
   review: () => new ReviewRole(),
   roster: () => new RosterRole(),
+  settings: () => new SettingsRole(),
   summary: () => new SummaryRole(),
   timeline: () => new TimelineRole(),
   vitals: () => new VitalsRole(),

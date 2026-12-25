@@ -17,6 +17,7 @@ export async function exec(command, args, options) {
   const line = [command, ...args].join(" ");
   app.ran.push(line);
   await app.before?.(line);
+  if (command === "hc") return hc(args); // Never the real one: it types at live agents.
   if (command === "security") return { code: 44, stdout: "", stderr: "" }; // Never the real Keychain.
   if (command === "gh") return app.gh?.(args) ?? { code: 1, stdout: "", stderr: "no gh in tests" };
   return stub.exec(command, args, options);
@@ -34,7 +35,7 @@ export const window = () => ({ active: app.active, visible: app.visible });
 export const notify = (notice) => { app.notices.push(notice); };
 export const home = () => app.launch?.home ?? "/home/nobody";
 export const checking = () => app.checking;
-export const closeOverlay = (id) => { app.closed?.push(id); };
+export const closeOverlay = (id) => { app.closed?.push(id); app.launch?.closeOverlay?.(id); };
 export const keys = () => app.keys ?? [];
 export const layout = () => app.layout;
 export const terminals = () => app.terminals ?? [];
@@ -47,7 +48,7 @@ export const knownAgents = own("knownAgents", async () => [{ installed: true, ru
 export const run = own("run", (command, args) => { app.started.push([command, args]); });
 export const hc = own("hc", async (args) => {
   if (app.sendFails) return { code: 1, stdout: "", stderr: app.sendFails };
-  app.sent.push(args.slice(2));
+  app.sent.push(args.slice(args.indexOf("--") + 1));
   return { code: 0, stdout: "", stderr: "" };
 });
 export const openOverlay = own("openOverlay", unused);

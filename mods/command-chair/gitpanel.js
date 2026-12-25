@@ -20,6 +20,7 @@ import { art, countButton, counted, emptyNote, iconButton, notice, textButton } 
 import { merge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
+import { pipelineRows } from "./pipelineview.js";
 import { PrForm } from "./prform.js";
 import { createPr } from "./propose.js";
 import { PullRequest } from "./pullrequest.js";
@@ -186,6 +187,7 @@ export class GitPanel extends RepoPanel {
       .children(forecastRow(t, this, s))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(checkRows(t, this, s))
+      .children(pipelineRows(t, this.repo))
       .children(reviewRow(t, this.repo, s.head))
       .children(this.opened === "branches" ? [this.picker.render(t)] : [])
       .children(this.opened === "more" && !this.merging ? [this.menu(t, s)] : [])

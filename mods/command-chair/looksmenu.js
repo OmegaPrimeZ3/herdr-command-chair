@@ -1,10 +1,10 @@
-// The "Looks" dialog: a small live map in each look, and putting the chosen one
+// The looks to pick from: a small live map in each, and putting the chosen one
 // on this layout. Only this layout's file is changed, by Herdr.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, layout, notify, props, run, setShared, shared, theme } from "herdr";
-import { art, iconButton, stateMark, statusColor } from "./kit.js";
+import { layout, notify, run, setShared, shared } from "herdr";
+import { art, stateMark, statusColor } from "./kit.js";
 import { LOOKS, currentLook, hasMap, restyled } from "./looks.js";
 import { motionOn } from "./state.js";
 
@@ -43,36 +43,24 @@ function miniMap({ colors, map, border }) {
     .items_center().justify_center().gap(14).children(STATES.map(body));
 }
 
-export class LooksRole {
-  init() {
-    this.overlay = props().overlay;
-  }
+/** All the looks to pick from, the shown one marked. */
+export function lookCards(t) {
+  const shown = currentLook(t);
+  return h_flex().flex_wrap().px(12).gap(12).children(LOOKS.map((look) => card(t, look, look === shown)));
+}
 
-  render() {
-    const t = theme();
-    const shown = currentLook(t);
-    return v_flex().size_full().bg(t.popover)
-      .child(
-        h_flex().flex_none().h(40).pl(14).pr(8).gap(8).items_center().border_b(1).border_color(t.border)
-          .child(div().flex_1().text_size(13).font_semibold().text_color(t.foreground).child("Looks"))
-          .child(iconButton("looks-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(this.overlay))),
-      )
-      .child(h_flex().flex_wrap().p(12).gap(12).children(LOOKS.map((look) => this.card(t, look, look === shown))));
-  }
-
-  card(t, look, shown) {
-    return v_flex().id(`look-${look.id}`).w(260).p(8).gap(6).rounded(8).cursor_pointer()
-      .border(shown ? 2 : 1).border_color(shown ? t.accent : t.border)
-      .hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => {
-        choose(look);
-        cx.notify();
-      })
-      .child(miniMap(look))
-      .child(
-        h_flex().gap(8).items_center().justify_between().text_size(12)
-          .child(div().font_semibold().text_color(t.foreground).child(look.name))
-          .children(shown ? [div().text_color(t.accent).child("Shown now")] : []),
-      );
-  }
+function card(t, look, shown) {
+  return v_flex().id(`look-${look.id}`).w(250).p(8).gap(6).rounded(8).cursor_pointer()
+    .border(shown ? 2 : 1).border_color(shown ? t.accent : t.border)
+    .hover((s) => s.bg(t.hover))
+    .on_click((_e, cx) => {
+      choose(look);
+      cx.notify();
+    })
+    .child(miniMap(look))
+    .child(
+      h_flex().gap(8).items_center().justify_between().text_size(12)
+        .child(div().font_semibold().text_color(t.foreground).child(look.name))
+        .children(shown ? [div().text_color(t.accent).child("Shown now")] : []),
+    );
 }

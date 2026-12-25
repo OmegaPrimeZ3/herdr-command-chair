@@ -54,7 +54,7 @@ export async function menu(where) {
   return { list, warnings, repo, branch, branches: branches ?? [] };
 }
 
-export async function launch({ repo, branch, choice, task, next, space, name: tab, focus }) {
+export async function launch({ repo, branch, choice, task, next, space, name: tab, focus, check }) {
   refuseInDemo();
   if (choice.error) throw new Error(choice.error);
   let argv = choice.argv;
@@ -65,6 +65,7 @@ export async function launch({ repo, branch, choice, task, next, space, name: ta
   refuseInDemo();
   if (await checkout(repo) !== branch) throw new Error("The checkout changed. Reopen Start an agent.");
   refuseInDemo();
+  check?.(); // Whoever queued it may no longer want it.
   const name = tab ?? choice.name;
   if (!next) return run("tab.new", { space, folder: repo.root, name, argv, task, ...(focus === false ? { focus } : {}) });
   const { command, copy } = setupFor(repo);
