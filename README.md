@@ -17,6 +17,8 @@ The map expanded, with `command-chair.expand`:
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
+- **See who's running out of room.** How full an agent's context is and the tokens it has used,
+  for Claude Code and Codex.
 - **Come back to a summary.** After 3 minutes or more in another app, the log says who needs you, who hit
   an error, who finished and who exited meanwhile. Click a line to go there.
 - **Answer from the map.** Click a red beacon, or the alert in the title bar, and that agent's
@@ -92,6 +94,20 @@ welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 Arrows move between agents by where they are, Enter opens one, R answers one that waits, and M
 writes to it. Escape gives the keyboard back to the terminal, or brings the terminals back when
 the map is expanded.
+
+### Context and tokens
+
+**Selected agent** shows the tokens in its context and those used in its session. The numbers
+come from the logs Claude Code and Codex keep on this computer, at most every 15 seconds while
+the window is active. Only numbers, ids and folders are read out of them, no conversation text.
+
+- **How full** is shown for Codex, with a bar. At 80% the agent's row in **Agents** gets a mark.
+  Claude Code's logs don't say how big its context window is, so it has neither.
+- **Used** counts everything sent and written, including what was read from the cache, so it's
+  far more than the context. Sub-agents with a log of their own aren't counted. Contexts show
+  first; adding up big logs takes a minute or so more the first time.
+- Nothing is shown for other programs, agents on other computers, or a Codex agent whose
+  process doesn't hold its log open, as when a background service writes it.
 
 ### Making room
 
@@ -402,6 +418,9 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `feedbackmodel.js` | What the card says of them, what an agent is told, the end of a log. Pure |
 | `avatars.js` | Authors' pictures |
 | `collisions.js` | Agents changing the same files |
+| `usage.js`, `usagescripts.js` | Finding and reading agents' logs; the programs that pick the numbers out |
+| `usagemodel.js` | From those numbers to what's shown. Pure |
+| `usageview.js` | The line under the selected agent, and the mark in the list |
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
 | `startplan.js` | Which issues can start now, and what to say about it. Pure |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
@@ -419,6 +438,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `forges/` | One module per place pull requests live. `index.js` says what one must have |
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
-The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`. It reaches the
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`, and for
+context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.
