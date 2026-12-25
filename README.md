@@ -1,7 +1,9 @@
 # Command Chair
 
-**One window to run a crew of coding agents**, for the [Herdr](https://herdr.dev) app. See who's working,
-who's stuck and who needs you, and take an issue from "to do" to "merged" without leaving it.
+**An all-in-one command chair for your agents, their sub-agents, Git and issue tracking**, built for the
+[Herdr](https://herdr.dev) app. See who's working, who's stuck and which sub-agents belong to whom. Start an
+agent on an issue, answer its questions, read the diff, run your tests, then commit, open the pull request
+and merge, all in the same window.
 
 ![The map, with Git and issues beside it](layouts/command-chair.png)
 
