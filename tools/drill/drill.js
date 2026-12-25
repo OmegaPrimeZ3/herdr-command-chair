@@ -75,20 +75,30 @@ function find(id) {
 
 export function listen(cx) {
   if (props()?.overlay) return; // A dialog that listened would press what opened it, again and again.
+  let drawn = false; // Whether this pane has drawn its controls since then.
   cx.timer.every(150, (cx) => {
+    // The panels take a moment to move to the sample repository. Until then their
+    // controls, and any remembered from before, are for the person's own.
+    if (!isDemo()) pressed.since = null;
+    else if (!pressed.since) pressed.since = Date.now();
+    const settled = isDemo() && Date.now() - pressed.since > 2500;
+    if (!settled) for (const id of [...pressed.keys()]) pressed.delete(id);
+    if (settled && !drawn) cx.notify();
+    drawn = settled;
     cx.spawn(async (cx) => {
       const text = await readTextFile(`${ORDERS()}/order.json`).catch(() => null);
       const { press, type, value, at } = text ? JSON.parse(text) : { at: 0 };
       // What it asks for may only be drawn after the last press, so keep looking.
       if (at <= (pressed.done ?? 0) || Date.now() - at > 2500) return;
       let said = null;
-      if (press === "?") said = [...pressed.keys()].join("\n");
+      if (!isDemo()) said = "refused";
+      else if (press === "?") said = [...pressed.keys()].join("\n");
       else if (find(press)) said = "pressed";
       else if (fields.has(type)) said = "typed";
       if (said === null) return; // Not here yet, or another copy has it.
       pressed.done = at; // Every pane shares these, and only one of them may press.
       // Outside the simulation these are the person's own repository and agents.
-      if (press !== "?" && !isDemo()) said = "refused";
+      if (press !== "?" && !settled) said = "refused";
       await exec("sh", ["-c", 'printf %s "$1" > "$2"', "drill", said, `${ORDERS()}/answer-${at}`]);
       if (said === "pressed") find(press)(EVENT, cx);
       if (said === "typed") fields.get(type).set_value(value);

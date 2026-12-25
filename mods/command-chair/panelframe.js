@@ -30,13 +30,12 @@ export class PanelFrame {
 
   watch(cx) {
     if (!panelShows(this.id)) return;
-    if (this.key && win()?.active === false) return; // Someone looking elsewhere can wait, but not for the first look.
     const at = place();
     const key = JSON.stringify(at);
     if (key !== this.key) {
       this.key = key;
       this.locate(at, key, cx);
-    } else if (this.repo) {
+    } else if (this.repo && win()?.active !== false) { // Someone looking elsewhere can wait for news.
       this.panel.tick(cx);
     }
   }
