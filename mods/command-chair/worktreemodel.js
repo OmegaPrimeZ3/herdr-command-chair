@@ -1,6 +1,4 @@
-// Which worktrees are merged, and the order they're listed in. Pure.
-
-import { isPast } from "./gitmodel.js";
+// Telling a merged branch from a new one, and the order worktrees are listed in. Pure.
 
 /**
  * Whether a branch ever had commits of its own, from its reflog's subjects: made
@@ -9,12 +7,6 @@ import { isPast } from "./gitmodel.js";
 export function hadCommits(reflog, branch) {
   return reflog.some((entry) => /^(commit|cherry-pick|revert|am)\b/.test(entry)
     || (entry.startsWith("branch: Created from ") && entry.endsWith(`/${branch}`)));
-}
-
-/** Whether nothing is left to merge. `pr` is its branch's latest pull request, if any is known. */
-export function isMerged({ progress, at }, pr) {
-  if (progress !== "open") return progress === "merged";
-  return pr?.state === "MERGED" && !isPast(pr, at);
 }
 
 /** The main checkout, then merged ones, then the rest, each by latest commit. */

@@ -2,7 +2,7 @@
 
 import { gh, ghJson } from "../github.js";
 
-const FIELDS = "number,title,url,state,closedAt,isDraft,reviewDecision,statusCheckRollup,reviews";
+const FIELDS = "number,title,url,state,headRefOid,closedAt,isDraft,reviewDecision,statusCheckRollup,reviews";
 
 export const github = {
   name: "GitHub",

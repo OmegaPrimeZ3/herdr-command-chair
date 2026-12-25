@@ -1,6 +1,7 @@
 // How each worktree stands: what's uncommitted, what's on no remote, and
 // whether its branch has been merged.
 
+import { forgeFor } from "./forges/index.js";
 import { changedCount, parseStatus } from "./gitmodel.js";
 import { READ, git, trunkOf } from "./repo.js";
 import { hadCommits } from "./worktreemodel.js";
@@ -47,6 +48,17 @@ export async function readWorktrees(repo, trees) {
     at: at.get(tree.head) ?? null,
     progress: await progressOf(repo, tree, trunk, inTrunk),
   }));
+}
+
+/**
+ * Whether the branch's latest pull request was merged with everything committed here.
+ * Squashing leaves none of the commits in the trunk, so only the forge knows.
+ */
+export async function mergedByPr(repo, { branch, head }) {
+  const pr = await forgeFor(repo).branchPr(repo, branch);
+  if (pr?.state !== "MERGED" || !pr.headRefOid) return false;
+  // Fails too when the commit isn't known here. Then there's no telling, so it isn't merged.
+  return read(repo, "merge-base", "--is-ancestor", head, pr.headRefOid).then(() => true, () => false);
 }
 
 /** A locked worktree is listed even when its folder is gone, such as on a drive that isn't connected. */

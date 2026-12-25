@@ -142,7 +142,7 @@ then the rest by latest commit. Each shows its agent, uncommitted files, commits
 and the age of its last commit.
 
 - **Merged** means the default branch, as last fetched, has all its commits, or its latest pull
-  request was merged and nothing was committed since. That covers squash merges (GitHub only).
+  request was merged with every commit you have here. That covers squash merges (GitHub only).
   A new branch without commits isn't marked.
 - **Open** goes to its space, or makes one. **Remove…** opens Herdr's own dialog. The main
   checkout and locked worktrees have no **Remove…**.
@@ -227,7 +227,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
 | `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
 | `worktreeoverview.js`, `worktreestate.js` | The list of worktrees; reading how each stands |
-| `worktreemodel.js` | Which worktrees are merged, and their order. Pure |
+| `worktreemodel.js` | Telling merged branches from new ones; the order of worktrees. Pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
 | `kit.js` | Shared drawing pieces |

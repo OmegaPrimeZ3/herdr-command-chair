@@ -1,16 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hadCommits, inOrder, isMerged } from "../mods/command-chair/worktreemodel.js";
+import { hadCommits, inOrder } from "../mods/command-chair/worktreemodel.js";
 
 const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const { listWorktrees } = await import("../mods/command-chair/worktrees.js");
-const { eachOf, readWorktrees } = await import("../mods/command-chair/worktreestate.js");
+const { eachOf, mergedByPr, readWorktrees } = await import("../mods/command-chair/worktreestate.js");
 
 /** A repository on `main`, in a folder with a space in its name. `tree` adds a worktree on a new branch. */
 function setup(t) {
@@ -75,12 +75,6 @@ test("each worktree says what is uncommitted, what is on no remote, and whether 
     ["squashed", "squashed", "open", 0, 1],
   ]);
   for (const [name, w] of found) assert.ok(Math.abs(Date.now() - w.at) < 60000, name);
-
-  // Only the pull request knows about a squash.
-  const closedAt = new Date(found.get("squashed").at).toISOString();
-  assert.equal(isMerged(found.get("squashed"), { state: "MERGED", closedAt }), true);
-  assert.equal(isMerged(found.get("squashed"), null), false);
-  assert.equal(isMerged(found.get("just started"), { state: "MERGED", closedAt }), false, "an older branch by its name was merged");
 });
 
 test("a deleted folder is left out, unless its worktree is locked", async (t) => {
@@ -134,12 +128,33 @@ test("a branch had commits if one was made on it, or it came with the remote's",
   assert.equal(hadCommits(["pull: Fast-forward", "branch: Created from origin/main"], "feat/x"), false);
 });
 
-test("a pull request merged before the latest commit doesn't count", () => {
-  const pr = { state: "MERGED", closedAt: "2026-01-02T00:00:00Z" };
-  const tree = (day) => ({ progress: "open", at: Date.parse(`2026-01-0${day}T00:00:00Z`) });
-  assert.equal(isMerged(tree(1), pr), true);
-  assert.equal(isMerged(tree(3), pr), false);
-  assert.equal(isMerged(tree(1), { ...pr, state: "CLOSED" }), false);
+test("a squash merge counts only if the pull request had every commit here", async (t) => {
+  const { dir, git, gitIn, save, tree } = setup(t);
+  const path = process.env.PATH;
+  t.after(() => { process.env.PATH = path; });
+  writeFileSync(join(dir, "gh"), `#!/bin/sh\ncase "$*" in *headRefOid*) cat "${dir}/pr.json";; *) exit 1;; esac\n`);
+  chmodSync(join(dir, "gh"), 0o755);
+  process.env.PATH = `${dir}:${path}`;
+  const at = tree("squashed");
+  save(at, "one.txt");
+  const early = gitIn(at, "rev-parse", "HEAD");
+  save(at, "two.txt");
+  const last = gitIn(at, "rev-parse", "HEAD");
+  git("merge", "-q", "--squash", "squashed");
+  git("commit", "-qm", "Squashed");
+  const repo = { root: join(dir, "my repo"), main: join(dir, "my repo"), on: null, remote: { host: "github.com", path: "o/r" } };
+  const merged = (head, pr) => {
+    writeFileSync(join(dir, "pr.json"), JSON.stringify(pr ? [{ state: "MERGED", headRefOid: last, closedAt: "2100-01-01T00:00:00Z", ...pr }] : []));
+    return mergedByPr(repo, { branch: "squashed", head });
+  };
+  assert.equal(await merged(last, {}), true, "the same commit");
+  assert.equal(await merged(early, {}), true, "behind it");
+  assert.equal(await merged(last, { headRefOid: "1".repeat(40) }), false, "a commit not known here");
+  assert.equal(await merged(last, { headRefOid: undefined }), false);
+  assert.equal(await merged(last, { state: "CLOSED" }), false);
+  assert.equal(await merged(last, null), false, "no pull request");
+  save(at, "late.txt");
+  assert.equal(await merged(gitIn(at, "rev-parse", "HEAD"), {}), false, "a commit on top, made before the merge");
 });
 
 test("the main checkout comes first, then merged ones, then the latest", () => {
