@@ -6,6 +6,7 @@ import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, r
 import { isDemo } from "./demoswitch.js";
 import { briefName, briefText, taskFor } from "./handofftext.js";
 import { hcError } from "./messaging.js";
+import { mustBeOn } from "./repo.js";
 import { withSetup } from "./setupscript.js";
 import { newSpace, spaceAt, worktreeFor } from "./worktrees.js";
 import { setupFor } from "./worktreesetup.js";
@@ -92,9 +93,26 @@ export function agentOn(repo, branch) {
   return here.find((a) => a.address === focused()?.terminal) ?? here[0] ?? null;
 }
 
+/** Whether that agent's folder is this checkout's, not a repository of its own inside it. */
+async function worksIn(repo, { address }) {
+  const { cwd } = panes().find((p) => p.terminal === address);
+  const top = await exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on: repo.on }).catch(() => null);
+  return top?.code === 0 && top.stdout.replace(/\r?\n$/, "") === repo.root;
+}
+
 /** Gives a job to that agent, or to a new one in a tab named `name`. */
 export async function assign(repo, branch, name, task) {
-  const agent = agentOn(repo, branch);
+  const first = agentOn(repo, branch);
+  let agent = null;
+  for (const a of first ? new Set([first, ...agentsOn(repo, branch)]) : []) {
+    if (await worksIn(repo, a)) {
+      agent = a;
+      break;
+    }
+  }
+  const argv = agent ? null : await usualAgent(repo.on);
+  // Looking took a moment, in which another branch can have been checked out.
+  await mustBeOn(repo, branch, "Nothing was sent.");
   if (agent) await send(agent.address, task);
-  else run("tab.new", { name, folder: repo.root, argv: await usualAgent(repo.on), task });
+  else run("tab.new", { name, folder: repo.root, argv, task });
 }

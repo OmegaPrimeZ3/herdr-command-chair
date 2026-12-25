@@ -7,6 +7,9 @@ export const app = {
   ran: [], // Every program started, as one line each.
   saved: [], // The keys given to setShared().
   notices: [],
+  sent: [], // What was typed at agents, as [address, text].
+  sendFails: null, // What `hc send` says, to refuse.
+  started: [], // What run() was asked to do.
   before: null, // (line) => a promise to wait for before that program runs.
 };
 export async function exec(command, args, options) {
@@ -34,9 +37,16 @@ export const closeOverlay = () => {};
 export const layout = () => ({});
 export const terminals = () => [];
 export const theme = () => ({});
+export const settings = () => ({});
 const unused = () => { throw new Error("Not in tests."); };
-export const hc = (...args) => (app.launch?.hc ?? unused)(...args);
-export const knownAgents = (...args) => (app.launch?.knownAgents ?? unused)(...args);
-export const run = (...args) => (app.launch?.run ?? unused)(...args);
-export const openOverlay = (...args) => (app.launch?.openOverlay ?? unused)(...args);
-export { unused as nextCommand, unused as settings, unused as watchFolder };
+/** A test can put its own in place in `app.launch`. */
+const own = (name, usual) => (...args) => (app.launch?.[name] ?? usual)(...args);
+export const knownAgents = own("knownAgents", async () => [{ installed: true, run: ["agent"] }]);
+export const run = own("run", (command, args) => { app.started.push([command, args]); });
+export const hc = own("hc", async (args) => {
+  if (app.sendFails) return { code: 1, stdout: "", stderr: app.sendFails };
+  app.sent.push(args.slice(2));
+  return { code: 0, stdout: "", stderr: "" };
+});
+export const openOverlay = own("openOverlay", unused);
+export { unused as nextCommand, unused as watchFolder };
