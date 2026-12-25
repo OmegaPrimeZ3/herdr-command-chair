@@ -26,10 +26,9 @@ export function nextRuns(runs) {
 }
 
 export function checkLabel(r) {
-  if (!r) return "Checks";
   const age = elapsed(r.endedAt ?? r.startedAt, Date.now());
   const word = r.reason || r.result[0].toUpperCase() + r.result.slice(1);
-  return [r.old && "Old", word, age].filter(Boolean).join(" · ");
+  return [word, age, r.old && "files changed since"].filter(Boolean).join(" · ");
 }
 
 export function output(text) {

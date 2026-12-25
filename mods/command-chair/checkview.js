@@ -6,7 +6,7 @@ import { active, checkLabel, fixTask, old } from "./checkmodel.js";
 import { CHECK_SETTINGS, agentCheck, checkFor, requestCheck, settingsFor, snapshot, stopCheck } from "./checks.js";
 import { isDemo } from "./demoswitch.js";
 import { agentOn, send } from "./handoff.js";
-import { MONO, art, checkbox, field, iconButton, textButton } from "./kit.js";
+import { MONO, art, checkbox, dot, field, iconButton, textButton } from "./kit.js";
 import { saveSetting } from "./reposettings.js";
 
 export class CheckSetup {
@@ -69,16 +69,22 @@ export function checkRows(t, panel, s) {
   const { command } = settingsFor(repo);
   if (repo.on || (!command && !active(r))) return [];
   const shown = r && r.command !== command && !active(r) ? null : r;
-  const row = h_flex().flex_none().px(10).items_center().gap(4)
-    .child(div().flex_1().min_w(0).truncate().tooltip(shown?.command ?? command).text_color(color(t, shown)).text_size(12).child(checkLabel(shown)))
-    .child(active(r) ? textButton(t, "checks-stop", "Stop", () => stopCheck(r), { disabled: r.stop })
-      : textButton(t, "checks-run", "Run", (_e, cx) => panel.act(cx, "Running checks", () => requestCheck(repo, s.branch)), { disabled: Boolean(panel.busy) }));
-  if (!shown || active(r)) return [row];
-  row.child(textButton(t, "checks-output", "Show output", () => openOverlay({
+  const tone = color(t, shown);
+  const small = (id, label, go, options) => textButton(t, id, label, go, { quiet: true, ...options }).h(24).px(7).text_size(11);
+  const row = h_flex().flex_none().pl(16).pr(8).pb(6).items_center().gap(2)
+    .child(dot(shown ? tone : t.dim, 6))
+    .child(div().flex_1().min_w(0).truncate().pl(6).tooltip(shown?.command ?? command).text_color(tone).text_size(12)
+      .child(shown ? `Checks ${checkLabel(shown).toLowerCase()}` : "Checks not run yet"));
+  const run = active(r) ? small("checks-stop", "Stop", () => stopCheck(r), { disabled: r.stop })
+    : small("checks-run", shown ? "Run again" : "Run", (_e, cx) => panel.act(cx, "Running checks", () => requestCheck(repo, s.branch)), { disabled: Boolean(panel.busy) });
+  if (!shown || active(r)) return [row.child(run)];
+  const output = small("checks-output", "Output", () => openOverlay({
     mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8, props: { role: "checks", run: r },
-  }), { quiet: true }));
+  }));
+  row.child(output).child(run);
   if (r.result !== "failed" || r.old || r.code == null) return [row];
-  if (isDemo()) return [row, textButton(t, "checks-ask", "Ask its agent to fix", () => requestCheck(repo, s.branch, false, true))];
+  const askRow = (go, options) => h_flex().flex_none().pl(14).pb(6).child(small("checks-ask", "Ask its agent to fix", go, options));
+  if (isDemo()) return [row, askRow(() => requestCheck(repo, s.branch, false, true))];
   const agent = agentOn(repo, s.branch);
   const ask = (_e, cx) => panel.act(cx, "Asking", async () => {
     const now = await snapshot(repo);
@@ -88,7 +94,7 @@ export function checkRows(t, panel, s) {
       throw new Error("The agent changed. Choose its checkout again.");
     await send(agent.address, fixTask(r));
   });
-  return [row, textButton(t, "checks-ask", "Ask its agent to fix", ask, { quiet: true, disabled: !agent || panel.busy })];
+  return [row, askRow(ask, { disabled: !agent || Boolean(panel.busy) })];
 }
 
 export class ChecksRole {
