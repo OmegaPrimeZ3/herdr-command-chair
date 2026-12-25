@@ -4,7 +4,7 @@
 
 import { div, uniform_list } from "gpui-kit";
 import { h_flex, v_flex, InputState, TextareaState } from "gpui-base";
-import { appHome, exec, props, readTextFile } from "herdr";
+import { appHome, exec, props, readTextFile, setShared } from "herdr";
 import { isDemo } from "./demoswitch.js";
 
 const ORDERS = () => `${appHome()}/data/command-chair/drill`;
@@ -117,7 +117,7 @@ export function listen(cx) {
       await exec("sh", ["-c", 'printf %s "$1" > "$2"', "drill", said, `${ORDERS()}/answer-${at}`]);
       if (said === "pressed") find(press)(EVENT, cx);
       if (said === "typed") fields.get(type).set_value(value);
-      cx.notify();
+      setShared("command-chair.drill", at); // Redraws every pane: the pressed one may not be this one.
     });
   });
 }
