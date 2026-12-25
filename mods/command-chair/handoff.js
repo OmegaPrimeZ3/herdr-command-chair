@@ -2,7 +2,7 @@
 // An issue's words are other people's, so the agent is never sent them as its
 // orders. It's told how to read the issue, or where a copy of it is.
 
-import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, run, setShared, shared, writeTextFile } from "herdr";
+import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, run, setShared, shared, writeTextFile, terminals } from "herdr";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
 import { briefName, briefText, taskFor } from "./handofftext.js";
@@ -151,6 +151,13 @@ export function agentsOn(repo, branch) {
     const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
     return machine === (repo.on ?? null) && pane && (branch === null || pane.branch === branch) && `${pane.cwd}/`.startsWith(`${repo.root}/`);
   });
+}
+
+/** The helpers without a pane that were started in this checkout, such as with `hc run`. Only to show: agents() has none. */
+export function helpersIn(repo) {
+  const machine = (address) => (address.includes("/") ? address.split("/")[0] : null);
+  return terminals().filter((t) => t.parent && (t.state ?? "live") === "live" && t.cwd && machine(t.address) === (repo.on ?? null)
+    && `${t.cwd}/`.startsWith(`${repo.root}/`) && !panes().some((p) => p.terminal === t.address));
 }
 
 /** Those who may be given work: a reviewer isn't the issue's agent. */
