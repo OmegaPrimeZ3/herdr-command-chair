@@ -80,9 +80,11 @@ export class GitPanel extends RepoPanel {
 
   /** Pushes what isn't yet, since it's made from the remote's copy of the branch. */
   async createPr(repo, message) {
+    const forge = forgeFor(repo);
+    await forge.ready(repo);
     const { branch, trunk, ahead, upstream } = await git.readRepo(repo);
     if (ahead || !upstream) await git.push(repo, upstream);
-    await forgeFor(repo).createPr(repo, { branch, base: trunk.name, ...message });
+    await forge.createPr(repo, { branch, base: trunk.name, ...message });
   }
 
   /** Named after the message box, if something is typed there. */
@@ -227,7 +229,7 @@ export class GitPanel extends RepoPanel {
       .children(s.trunk && s.hasHead && s.branch !== s.trunk.name
         ? [item("review", `Review what's new since ${s.trunk.name}`, () => this.diff(`${s.branch ?? "This commit"}, since ${s.trunk.name}`, { since: s.trunk.ref }))]
         : [])
-      .children(this.pullRequest.canCreate(s) ? [item("pr", "Create a pull request…", (cx) => this.open(cx, "pr"))] : [])
+      .children(this.pullRequest.canCreate(s) ? [item("pr", `Create a ${forgeFor(this.repo).noun}…`, (cx) => this.open(cx, "pr"))] : [])
       .child(item("worktrees", counted(t, "Worktrees", this.worktrees.length), (cx) => this.open(cx, "worktrees")))
       .children(dirty ? [item("stash", name ? `Stash changes as "${name}"` : "Stash changes", (cx) => this.stash(cx))] : []);
   }

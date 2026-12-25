@@ -2,6 +2,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
+import { forgeFor } from "./forges/index.js";
 import { prMessage } from "./gitmodel.js";
 import { issueKeyOf } from "./issuebranch.js";
 import { emptyNote, heading, notice, textButton } from "./kit.js";
@@ -19,7 +20,7 @@ export class PrForm {
 
   show(cx, repo, status) {
     const turn = {};
-    Object.assign(this, { turn, status, commits: null, error: null });
+    Object.assign(this, { turn, status, noun: forgeFor(repo).noun, commits: null, error: null });
     cx.spawn(async (cx) => {
       let commits = null;
       let error = null;
@@ -35,14 +36,14 @@ export class PrForm {
     });
   }
 
-  /** The line that ties it to the branch's issue. GitHub closes its own when this merges. */
+  /** The line that ties it to the branch's issue. A forge closes its own issues when this merges. */
   closes(repo, branch) {
     const key = issueKeyOf(branch);
     const source = key && sourceFor(repo);
     if (!source) return "";
     const { tracker, config } = source;
-    // "#12" would link to GitHub's issue 12, whatever tracker it came from.
-    if (tracker.id !== "github") return `${tracker.name} issue ${key.replace("#", "")}`;
+    // "#12" would link to the forge's own issue 12, whatever tracker it came from.
+    if (!forgeFor(repo).closes?.(repo, source)) return `${tracker.name} issue ${key.replace("#", "")}`;
     return `Closes ${config.project === repo.remote.path ? "" : config.project}${key}`;
   }
 
@@ -50,7 +51,7 @@ export class PrForm {
     const { branch, trunk, staged, unstaged } = this.status;
     const cancel = textButton(t, "pr-cancel", "Cancel", (_e, cx) => this.onCancel(cx), { quiet: true });
     const form = v_flex().id("pr-form").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
-      .child(heading(t, `Pull request into ${trunk.name}`, cancel));
+      .child(heading(t, `New ${this.noun} into ${trunk.name}`, cancel));
     if (this.error) return form.child(notice(t, this.error, "blocked"));
     if (!this.commits) return form.child(emptyNote("Reading what goes in…"));
     if (!this.commits.length) return form.child(emptyNote(`${branch} has no commits that ${trunk.name} lacks.`));

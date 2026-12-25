@@ -27,6 +27,7 @@ import { readToken } from "./secrets.js";
 
 export const TRACKERS = [github, gitlab, jira, shortcut];
 const SAVED = "command-chair.trackers";
+const GITLAB_HOSTS = "command-chair.gitlabHosts";
 
 const byId = (id) => TRACKERS.find((t) => t.id === id);
 const saved = () => shared(SAVED) ?? {};
@@ -49,6 +50,17 @@ export function saveSource(repo, source) {
   delete all[repoKey(repo)];
   if (source) all[repoKey(repo)] = { tracker: source.tracker.id, config: source.config };
   setShared(SAVED, all);
+}
+
+/** Hosts known to run GitLab: those a token was saved for, or issues are read from. */
+export function gitlabHosts() {
+  const inUse = Object.values(saved()).filter((s) => s.tracker === gitlab.id).map((s) => s.config.host);
+  return [...new Set([...(shared(GITLAB_HOSTS) ?? []), ...inUse])];
+}
+
+/** Remembers the host of a GitLab token, for repositories whose issues are elsewhere. */
+export function noteToken(tracker, { host }) {
+  if (tracker === gitlab && !gitlabHosts().includes(host)) setShared(GITLAB_HOSTS, [...(shared(GITLAB_HOSTS) ?? []), host]);
 }
 
 /** What to fill the form with: this repo's settings, its remote's, or the last ones used. */

@@ -1,0 +1,204 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { register } from "node:module";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { checkList, mergeBlockers, prState } from "../mods/command-chair/prmodel.js";
+
+const stub = new URL("./herdr-stub.js", import.meta.url).href;
+register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
+const { forgeFor } = await import("../mods/command-chair/forges/index.js");
+const { github } = await import("../mods/command-chair/forges/github.js");
+const { gitlab } = await import("../mods/command-chair/forges/gitlab.js");
+const { TRACKERS, noteToken, saveSource } = await import("../mods/command-chair/trackers/index.js");
+
+/** Puts stand-ins for programs first on the PATH. Each is the body of a shell script; `$DIR` is theirs to write in. */
+function programs(t, scripts) {
+  const dir = mkdtempSync(join(tmpdir(), "command-chair-"));
+  const path = process.env.PATH;
+  t.after(() => {
+    process.env.PATH = path;
+    rmSync(dir, { recursive: true });
+  });
+  for (const [name, script] of Object.entries(scripts)) {
+    writeFileSync(join(dir, name), `#!/bin/sh\nDIR="${dir}"\n${script}\n`);
+    chmodSync(join(dir, name), 0o755);
+  }
+  process.env.PATH = `${dir}:${path}`;
+  return dir;
+}
+
+/** Keychain stand-in: `tokens` by account. */
+const keychain = (t, tokens) => programs(t, {
+  security: `case "$5" in ${Object.entries(tokens).map(([account, token]) => `${account}) echo ${token};;`).join(" ")} *) exit 44;; esac`,
+});
+
+function serve(t, routes) {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, { method, headers, body }) => {
+    const { origin, pathname, searchParams } = new URL(url);
+    calls.push({ at: `${method} ${pathname}`, origin, query: Object.fromEntries(searchParams), token: headers.Authorization, body: body && JSON.parse(body) });
+    const [status, answer] = routes[`${method} ${pathname}`] ?? [404, { message: "404 Not found" }];
+    return { ok: status < 400, status, text: async () => JSON.stringify(answer) };
+  });
+  return calls;
+}
+
+const open = (more) => ({ state: "OPEN", baseRefName: "main", mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", statusCheckRollup: [], ...more });
+
+test("what blocks a merge is said in words, and only required checks count", () => {
+  assert.deepEqual(mergeBlockers(open()), []);
+  assert.deepEqual(mergeBlockers(open({ mergeStateStatus: "UNSTABLE", statusCheckRollup: [{ name: "extra", conclusion: "FAILURE" }] })), []);
+  assert.deepEqual(mergeBlockers(open({ mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", isDraft: true })), ["It's still a draft.", "It conflicts with main."]);
+  assert.match(mergeBlockers(open({ mergeStateStatus: "BEHIND" }))[0], /behind main/);
+  assert.match(mergeBlockers(open({ mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }))[0], /Still working out/);
+  assert.match(mergeBlockers(open({ isCrossRepository: true }))[0], /fork/);
+  const checks = [{ name: "build", conclusion: "FAILURE", isRequired: true }, { name: "test", conclusion: "", isRequired: true }, { name: "extra", conclusion: "FAILURE" }];
+  assert.deepEqual(mergeBlockers(open({ mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED", statusCheckRollup: checks })),
+    ["Required checks failed: build.", "Required checks are still running: test.", "It needs an approving review."]);
+  assert.match(mergeBlockers(open({ mergeStateStatus: "BLOCKED" }))[0], /rules for main/, "never nothing");
+});
+
+test("checks are listed with failures first, and only web pages can be opened", () => {
+  const list = checkList({ statusCheckRollup: [{ name: "ok", conclusion: "SUCCESS", url: "https://a.b/1" }, { name: "slow", conclusion: "" }, { name: "bad", state: "ERROR", url: "file:///etc" }] });
+  assert.deepEqual(list.map((c) => [c.name, c.text, c.color, c.url]), [["bad", "Failed", "blocked", null], ["slow", "Running", "working", null], ["ok", "Passed", "done", "https://a.b/1"]]);
+});
+
+const onGithub = { remote: { host: "github.com", path: "o/r" } };
+
+test("github: reads checks with their pages, and which are required when it's blocked", async (t) => {
+  const dir = programs(t, { gh: 'case "$1" in pr) cat "$DIR/pr";; api) cat "$DIR/api";; esac' });
+  writeFileSync(join(dir, "pr"), JSON.stringify([open({ number: 5, mergeStateStatus: "BLOCKED", statusCheckRollup: [
+    { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/o/r/1" },
+    { __typename: "StatusContext", context: "ci/lint", state: "PENDING", targetUrl: "https://ci.example/2" }] })]));
+  writeFileSync(join(dir, "api"), JSON.stringify({ data: { repository: { pullRequest: { commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: "build", isRequired: true }, { name: "ci/lint", isRequired: false }] } } } }] } } } } }));
+  const pr = await github.branchPr(onGithub, "x");
+  assert.deepEqual(pr.statusCheckRollup.map((c) => [c.name, c.url, c.isRequired]), [["build", "https://github.com/o/r/1", true], ["ci/lint", "https://ci.example/2", false]]);
+  assert.deepEqual(mergeBlockers(pr), ["Required checks failed: build."]);
+  writeFileSync(join(dir, "api"), "oops");
+  assert.match(mergeBlockers(await github.branchPr(onGithub, "x"))[0], /rules for main/);
+});
+
+test("github: offers the ways allowed, and merges only the commit that was shown", async (t) => {
+  const dir = programs(t, { gh: 'printf "%s\\0" "$@" > "$DIR/args"; cat "$DIR/out" 2>/dev/null; exit 0' });
+  const may = { mergeCommitAllowed: true, squashMergeAllowed: true, rebaseMergeAllowed: false, viewerDefaultMergeMethod: "SQUASH", viewerPermission: "WRITE" };
+  writeFileSync(join(dir, "out"), JSON.stringify(may));
+  assert.deepEqual((await github.mergeWays(onGithub)).map((way) => way.id), ["squash", "merge"]);
+  writeFileSync(join(dir, "out"), JSON.stringify({ ...may, viewerPermission: "READ" }));
+  await assert.rejects(github.mergeWays(onGithub), /can't merge in o\/r/);
+  await github.mergePr(onGithub, { number: 5, headRefOid: "abc" }, "squash");
+  assert.deepEqual(readFileSync(join(dir, "args"), "utf8").split("\0").slice(0, -1), ["pr", "merge", "5", "--repo", "o/r", "--squash", "--match-head-commit", "abc"]);
+});
+
+const AT = "/api/v4/projects/g%2Fs%2Fr";
+const onGitlab = { root: "/r", main: "/r", on: null, remote: { host: "gitlab.com", path: "g/s/r" } };
+const mr = (more) => ({
+  iid: 9, title: "T", web_url: "https://gitlab.com/g/s/r/-/merge_requests/9", state: "opened", draft: false, sha: "abc", target_branch: "main", source_project_id: 1, target_project_id: 1,
+  merged_at: null, closed_at: null, detailed_merge_status: "mergeable", user: { can_merge: true }, author: { id: 1 }, head_pipeline: { id: 3, status: "success", web_url: "https://gitlab.com/p/3" }, ...more,
+});
+const routes = (found, jobs = [{ name: "test", status: "success", allow_failure: false, web_url: "https://gitlab.com/j/1" }]) => ({
+  [`GET ${AT}/merge_requests`]: [200, [{ iid: 9 }]], [`GET ${AT}/merge_requests/9`]: [200, found], [`GET ${AT}/pipelines/3/jobs`]: jobs ? [200, jobs] : [404, {}],
+  [`GET ${AT}/merge_requests/9/approvals`]: [200, { approvals_left: 0, approved_by: [{ approved_at: "2026-01-01T00:00:00Z" }] }],
+  [`GET ${AT}/merge_requests/9/notes`]: [200, [{ system: false, resolvable: true, resolved: false, author: { id: 2 }, created_at: "2026-01-02T00:00:00Z" }, { system: false, resolvable: true, author: { id: 1 } }, { system: true, author: { id: 2 } }]],
+});
+
+test("gitlab: a merge request reads like a pull request, with jobs as checks and approvals as reviews", async (t) => {
+  keychain(t, { "gitlab:gitlab.com": "tok" });
+  const calls = serve(t, routes(mr()));
+  const pr = await gitlab.branchPr(onGitlab, "feat/x");
+  assert.deepEqual([pr.number, pr.state, pr.headRefOid, pr.baseRefName, pr.reviewDecision], [9, "OPEN", "abc", "main", "APPROVED"]);
+  assert.deepEqual(pr.statusCheckRollup, [{ name: "test", conclusion: "SUCCESS", url: "https://gitlab.com/j/1", isRequired: false }]);
+  assert.deepEqual(pr.reviews.map((r) => r.state), ["APPROVED", "COMMENTED"]);
+  assert.deepEqual(mergeBlockers(pr), []);
+  assert.equal(calls[0].query.source_branch, "feat/x");
+  assert.ok(calls.every((c) => c.origin === "https://gitlab.com" && c.token === "Bearer tok"));
+});
+
+test("gitlab: says what blocks a merge request", async (t) => {
+  keychain(t, { "gitlab:gitlab.com": "tok" });
+  const blockers = async (more, jobs) => {
+    t.mock.restoreAll();
+    serve(t, routes(mr(more), jobs));
+    return mergeBlockers(await gitlab.branchPr(onGitlab, "x"));
+  };
+  const failed = { head_pipeline: { id: 3, status: "failed" } };
+  const jobs = [{ name: "test", status: "failed" }, { name: "try", status: "failed", allow_failure: true }];
+  assert.deepEqual(await blockers({ detailed_merge_status: "ci_must_pass", ...failed }, jobs), ["Required checks failed: test."]);
+  assert.deepEqual(await blockers({ detailed_merge_status: "ci_must_pass", ...failed }, null), ["Required checks failed: Pipeline."], "jobs out of sight");
+  assert.deepEqual(await blockers({ detailed_merge_status: "conflict" }), ["It conflicts with main."]);
+  assert.deepEqual(await blockers({ detailed_merge_status: "draft_status", draft: true }), ["It's still a draft."]);
+  assert.deepEqual(await blockers({ detailed_merge_status: "not_approved" }), ["It needs an approving review."]);
+  assert.deepEqual(await blockers({ detailed_merge_status: "discussions_not_resolved" }), ["Some of its threads aren't resolved."]);
+  assert.match((await blockers({ detailed_merge_status: "need_rebase" }))[0], /behind main/);
+  assert.match((await blockers({ detailed_merge_status: "checking" }))[0], /Still working out/);
+  assert.match((await blockers({ detailed_merge_status: "something_new" }))[0], /rules for main/);
+  assert.match((await blockers({ user: { can_merge: false } }))[0], /can't merge into main/);
+  assert.match((await blockers({ source_project_id: 2 }))[0], /fork/);
+  serve(t, routes(mr({ state: "merged", merged_at: "2026-01-03T00:00:00Z" })));
+  assert.equal(prState(await gitlab.branchPr(onGitlab, "x")).text, "Merged");
+});
+
+test("gitlab: creates, lists the ways allowed, and merges the commit that was shown without deleting its branch", async (t) => {
+  keychain(t, { "gitlab:gitlab.com": "tok" });
+  const project = { merge_method: "merge", squash_option: "default_on" };
+  const calls = serve(t, { [`GET ${AT}`]: [200, project], [`POST ${AT}/merge_requests`]: [201, {}], [`PUT ${AT}/merge_requests/9/merge`]: [200, {}] });
+  const ways = async (more) => {
+    Object.assign(project, more);
+    return (await gitlab.mergeWays(onGitlab)).map((way) => way.name);
+  };
+  assert.deepEqual(await ways({}), ["Squash", "Merge commit"]);
+  assert.deepEqual(await ways({ squash_option: "never" }), ["Merge commit"]);
+  assert.deepEqual(await ways({ squash_option: "always" }), ["Squash"]);
+  assert.deepEqual(await ways({ merge_method: "ff", squash_option: "default_off" }), ["Fast-forward", "Squash"]);
+  await gitlab.createPr(onGitlab, { branch: "x", base: "main", title: "A", body: "B" });
+  assert.deepEqual(calls.at(-1).body, { source_branch: "x", target_branch: "main", title: "A", description: "B" });
+  await gitlab.mergePr(onGitlab, { number: 9, headRefOid: "abc" }, "squash");
+  assert.deepEqual(calls.at(-1).body, { sha: "abc", squash: true, should_remove_source_branch: false });
+});
+
+test("gitlab: without a token public projects are read, and writing explains what's needed", async (t) => {
+  keychain(t, { "gitlab:git.corp.example": "theirs" });
+  const all = routes(mr({ user: { can_merge: false } }), null);
+  const calls = serve(t, all);
+  const pr = await gitlab.branchPr(onGitlab, "x");
+  assert.deepEqual([pr.number, mergeBlockers(pr)], [9, []]);
+  assert.ok(calls.every((c) => c.token === undefined), "another host's token stays home");
+  const count = calls.length;
+  for (const write of [gitlab.ready(onGitlab), gitlab.createPr(onGitlab, {}), gitlab.mergeWays(onGitlab), gitlab.mergePr(onGitlab, pr, "merge")]) {
+    await assert.rejects(write, /needs a GitLab token.*gitlab\.com/);
+  }
+  assert.equal(calls.length, count);
+  delete all[`GET ${AT}/merge_requests`];
+  assert.equal(await gitlab.branchPr(onGitlab, "x"), null, "a private project");
+});
+
+test("a company's host is GitLab once its token or its issues are set up", async (t) => {
+  const [tracker] = TRACKERS.filter((one) => one.id === "gitlab");
+  const at = (host) => ({ ...onGitlab, remote: { host, path: "g/s/r" } });
+  assert.equal(forgeFor(at("gitlab.com")), gitlab);
+  assert.equal(forgeFor(at("github.com")), github);
+  assert.equal(forgeFor({ remote: null }), null);
+  assert.equal(forgeFor(at("git.corp.example")), null);
+  noteToken(tracker, { host: "git.corp.example:8443" });
+  assert.equal(forgeFor(at("git.corp.example")), gitlab);
+  assert.equal(forgeFor(at("code.example")), null);
+  saveSource(at("code.example"), { tracker, config: { host: "code.example", project: "g/s/r" } });
+  assert.equal(forgeFor(at("code.example")), gitlab);
+  keychain(t, { "gitlab:git.corp.example:8443": "tok" });
+  const calls = serve(t, {});
+  await assert.rejects(gitlab.branchPr(at("git.corp.example"), "x"), /404/);
+  assert.deepEqual([calls[0].origin, calls[0].token], ["https://git.corp.example:8443", "Bearer tok"]);
+  const closes = (host) => gitlab.closes(onGitlab, { tracker, config: { host } });
+  assert.deepEqual([closes("gitlab.com"), closes("code.example")], [true, false]);
+});
+
+test("the simulation has one that can be merged and one that can't", async () => {
+  const repo = { remote: { host: "demo.invalid" } };
+  const demo = forgeFor(repo);
+  assert.equal(mergeBlockers(await demo.branchPr(repo, "feat/checkout")).length, 2);
+  const pr = await demo.branchPr(repo, "feat/tax");
+  assert.deepEqual(mergeBlockers(pr), []);
+  await demo.mergePr(repo, pr, (await demo.mergeWays(repo))[0].id);
+  assert.equal((await demo.branchPr(repo, "feat/tax")).state, "MERGED");
+});

@@ -13,6 +13,10 @@ const issueOf = (i) => ({
   open: i.state === "opened",
 });
 
+/** `call(method, path, body)` on one project, with that host's token or none. */
+export const projectApi = ({ host, project }, token) =>
+  api("GitLab", `https://${host}/api/v4/projects/${encodeURIComponent(project)}`, token ? { Authorization: `Bearer ${token}` } : {});
+
 export const gitlab = {
   id: "gitlab",
   name: "GitLab",
@@ -29,8 +33,8 @@ export const gitlab = {
   },
   // Kept per host, so a repository's remote can't draw another host's token out.
   token: ({ host }) => ({ account: `gitlab:${host}`, page: `https://${host}/-/user_settings/personal_access_tokens`, about: "A personal access token with the api scope." }),
-  client({ host, project }, token) {
-    const call = api("GitLab", `https://${host}/api/v4/projects/${encodeURIComponent(project)}`, token ? { Authorization: `Bearer ${token}` } : {});
+  client(config, token) {
+    const call = projectApi(config, token);
     return {
       list: async (mine, words) => (await call("GET", `/issues?${query({ state: "opened", scope: mine ? "assigned_to_me" : "all", order_by: "updated_at", per_page: 50, ...(words && { search: words }) })}`)).map(issueOf),
       async read(id) {

@@ -129,35 +129,3 @@ export function avatarOf(commit) {
   const id = /^https:\/\/avatars\.githubusercontent\.com\/(\w+)\/(\d+)(\?|$)/.exec(commit.author?.avatar_url ?? "");
   return email && id ? { email: email.toLowerCase(), file: `${id[1]}-${id[2]}.png`, url: `https://avatars.githubusercontent.com/${id[1]}/${id[2]}?s=48` } : null;
 }
-
-const PASSED = ["SUCCESS", "NEUTRAL", "SKIPPED"];
-
-const WAITING = ["PENDING", "EXPECTED"];
-// A check run has a conclusion once it completes; a commit status has a state.
-const resultOf = (check) => check.conclusion || check.state || "PENDING";
-
-export function failingChecks(pr) {
-  return (pr.statusCheckRollup ?? []).filter((c) => ![...PASSED, ...WAITING].includes(resultOf(c))).map((c) => c.name || c.context || "a check");
-}
-
-/** Whether a merged or closed pull request is behind us: the branch has been committed to since. */
-export const isPast = (pr, at) => pr.state !== "OPEN" && at > Date.parse(pr.closedAt);
-
-/** Whether a reviewer had something to say after `at`, the time of the latest commit. */
-export function reviewedSince(pr, at) {
-  return (pr.reviews ?? []).some((r) => ["CHANGES_REQUESTED", "COMMENTED"].includes(r.state) && Date.parse(r.submittedAt) > at);
-}
-
-/** One word on a pull request: what stands between it and a merge. */
-export function prState(pr) {
-  if (pr.state !== "OPEN") return pr.state === "MERGED" ? { text: "Merged", color: "done" } : { text: "Closed", color: "dim" };
-  const results = (pr.statusCheckRollup ?? []).map(resultOf);
-  const waiting = results.filter((r) => WAITING.includes(r)).length;
-  const failed = failingChecks(pr).length;
-  if (failed) return { text: `${failed} failing`, color: "blocked" };
-  if (pr.reviewDecision === "CHANGES_REQUESTED") return { text: "Changes requested", color: "blocked" };
-  if (waiting) return { text: `${waiting} running`, color: "working" };
-  if (pr.isDraft) return { text: "Draft", color: "dim" };
-  if (pr.reviewDecision === "REVIEW_REQUIRED") return { text: "Needs review", color: "working" };
-  return { text: results.length ? "Checks passed" : "Open", color: "done" };
-}
