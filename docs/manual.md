@@ -262,6 +262,12 @@ repository as Git and Issues. Each open issue is a card, in the first column tha
 | Ready to review | Its worktree has commits or uncommitted changes | Shows everything changed since the default branch |
 | To do | None of those | Starts an agent, or goes to the one it has |
 
+- Type in **Find a card** to narrow the cards already loaded. Each word must match part of the
+  key, title, a label, the branch or the agent's name. **Only with work** hides **To do** cards
+  without an agent, a worktree or a place in the queue. The board remembers the tick and clears
+  the words when you change repositories.
+- While narrowed, each column shows how many cards match out of its total. If a hidden
+  card needs you, in any column, click the warning at the top to clear the words and see it.
 - A card shows its key, title, labels, its agent and what that is doing, changed files and commits, and its
   pull request. Click the title to read the issue in Issues.
 - Queued issues sit at the top of **To do** in order. If one gets a worktree or agent, its card

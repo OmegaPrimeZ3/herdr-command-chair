@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { cards, factsText } from "../mods/command-chair/boardmodel.js";
+import { cards, factsText, narrow } from "../mods/command-chair/boardmodel.js";
 
 const issue = (n, more) => ({ id: n, key: `#${n}`, title: `Issue ${n}`, labels: [], ...more });
 const tree = (n, more) => ({ path: `/w/${n}`, branch: `issue/${n}/some-words`, main: false, locked: false, changed: 0, commits: 0, progress: "new", ...more });
@@ -89,4 +89,34 @@ test("work the pipeline carries stays with the agents until it's ready", () => {
   const state = { "#1": "going", "#2": "ready", "#3": "going", "#4": "stopped" };
   const got = columns([1, 2, 3, 4].map((n) => issue(n)), trees, agents, none, new Set(), (key) => ({ state: state[key] }));
   assert.deepEqual(got, { ...empty, working: ["#1"], ready: ["#2"], needs: ["#3"], todo: ["#4"] });
+});
+
+test("every word must match the same card across key, title, labels, branch and agent", () => {
+  const issues = [issue(1, { title: "Fix checkout", labels: ["bug", "Urgent"] }), issue(2)];
+  const all = cards(issues, [tree(1), tree(2)], [agent(1, "blocked", { name: "Scout" }), agent(2, "error")], none);
+  const found = narrow(all, { words: "  SCOut  #1 check urg some-w " });
+  const needs = found.columns.find(c => c.id === "needs");
+  assert.deepEqual(needs.cards.map(c => c.key), ["#1"]);
+  assert.equal(needs.count, "1 of 2");
+  assert.equal(found.hidden, 1);
+  assert.equal(narrow(all, { words: "checkout #2" }).hidden, 2);
+  assert.equal(narrow(all, { words: "  " }).columns.find(c => c.id === "needs").count, "2");
+});
+
+test("only with work keeps queued cards in order, idle agents, clean trees and new starts", () => {
+  const all = cards([issue(1), issue(2), issue(3), issue(4)], [tree(2)], [{ key: "#3", status: "idle" }],
+    none, new Set(["#4"]), undefined, [issue(6), issue(5)]);
+  const { columns } = narrow(all, { active: true });
+  assert.deepEqual(columns[0].cards.map(c => c.key), ["#6", "#5", "#2", "#3"]);
+  assert.equal(columns[0].count, "4 of 5");
+  assert.equal(columns[1].count, "1 of 1");
+  const filtered = narrow(all, { words: "#5", active: true });
+  assert.deepEqual(filtered.columns[0].cards.map(c => c.position), [2]);
+});
+
+test("a hidden card in review whose agent waits is still said", () => {
+  const card = (key, column, status) => ({ key, title: key, labels: [], column, agent: status && { name: "a", status } });
+  const columns = [{ id: "review", cards: [card("#1", "review", "blocked"), card("#2", "review")] }, { id: "needs", cards: [card("#3", "needs", "error")] }];
+  assert.equal(narrow(columns, { words: "#2" }).hidden, 2);
+  assert.equal(narrow(columns, { words: "#1" }).hidden, 1);
 });

@@ -585,6 +585,53 @@ for (const mode of ["pause", "copy failure", "new work"]) {
   });
 }
 
+test("narrowing reads nothing and the Needs you warning clears just the words", async t => {
+  const { repo, tree } = await setup(t);
+  let lists = 0;
+  const { role, press, cx } = await board(t, repo, { list: async () => { lists++; return [issue(5), issue(6)]; } });
+  app.agents = [{ address: "t1", status: "blocked", space: "s" }];
+  app.panes = [{ terminal: "t1", cwd: tree, branch: "issue/5/fix-it" }];
+  app.ran = [];
+  role.find.type("#6", cx);
+  assert.match(textOf(role.render()), /1 more needs you/);
+  assert.equal(byId(role.render(), "board-card-" + tree), undefined);
+  press("board-active");
+  t.after(() => setShared("command-chair.board-active", null));
+  press("board-show-needs");
+  assert.equal(role.find.value(), "");
+  assert.ok(byId(role.render(), "board-card-" + tree));
+  assert.equal(byId(role.render(), "board-card-#6"), undefined);
+  assert.equal(shared("command-chair.board-active"), true);
+  await cx.settle();
+  assert.equal(lists, 1);
+  assert.deepEqual(app.ran, []);
+});
+
+test("the simulation finds queued cards and warns about a hidden waiting agent", async t => {
+  await setup(t);
+  const { toggleDemo } = await import(mod + "state.js");
+  const { demoRoot } = await import(mod + "demorepo.js");
+  await toggleDemo();
+  t.after(() => toggleDemo());
+  setShared("command-chair.demo", 3);
+  const cx = context();
+  const role = new BoardRole();
+  app.checking = true;
+  role.init(cx);
+  role.finder.repo = { main: demoRoot(), root: demoRoot(), name: "storefront", on: null };
+  role.show(role.finder.repo);
+  role.trees = [];
+  role.listed.issues = [issue(131)];
+  app.ran = [];
+  role.find.type("#112", cx);
+  const drawn = role.render();
+  assert.match(textOf(byId(drawn, "board-card-#112")), /Queued, 2nd/);
+  assert.match(textOf(drawn), /1 more needs you/);
+  role.find.type("webhooks", cx);
+  assert.match(textOf(byId(role.render(), "board-column-needs")), /Refund webhooks/);
+  assert.deepEqual([app.ran, app.started, app.sent], [[], [], []]);
+});
+
 test("a helper without a pane, started in an issue's worktree, is that card's agent", async (t) => {
   const { repo, tree } = await setup(t);
   app.agents = [{ address: "t1", status: "working", program: { name: "Claude" }, space: "s" }];
