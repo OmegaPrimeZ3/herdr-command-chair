@@ -150,15 +150,33 @@
               },
               "children": [
                 {
-                  "id": "map",
-                  "type": "block",
-                  "background": "canvas",
-                  "content": {
-                    "mod": "command-chair",
-                    "props": {
-                      "role": "map"
+                  "id": "stage",
+                  "type": "stack",
+                  "active": "map",
+                  "children": [
+                    {
+                      "id": "map",
+                      "type": "block",
+                      "background": "canvas",
+                      "content": {
+                        "mod": "command-chair",
+                        "props": {
+                          "role": "map"
+                        }
+                      }
+                    },
+                    {
+                      "id": "board",
+                      "type": "block",
+                      "background": "canvas",
+                      "content": {
+                        "mod": "command-chair",
+                        "props": {
+                          "role": "board"
+                        }
+                      }
                     }
-                  }
+                  ]
                 }
               ]
             },

@@ -3,11 +3,13 @@
 import { api, query } from "./http.js";
 
 const FINISHED = ["done", "finished"];
+const LIMIT = 25;
 
 export const shortcut = {
   id: "shortcut",
   name: "Shortcut",
   markup: "Markdown",
+  limit: LIMIT,
   fields: [
     { key: "filter", label: "Only stories matching", placeholder: "e.g. team:payments", optional: true },
     { key: "workflow", label: "Workflow for new stories", placeholder: "The first one", optional: true },
@@ -33,7 +35,7 @@ export const shortcut = {
       async list(mine, words) {
         const [people, me] = await Promise.all([names(), mine ? call("GET", "/member") : null]);
         const search = ["!is:done", "!is:archived", ...(me ? [`owner:${me.mention_name}`] : []), filter, words].filter(Boolean).join(" ");
-        const found = await call("GET", `/search/stories?${query({ query: search, page_size: 25, detail: "slim" })}`);
+        const found = await call("GET", `/search/stories?${query({ query: search, page_size: LIMIT, detail: "slim" })}`);
         return found.data.map((s) => storyOf(s, people)).sort((a, b) => b.updated.localeCompare(a.updated));
       },
       async read(id) {

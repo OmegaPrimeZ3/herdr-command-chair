@@ -3,7 +3,7 @@
 
 import { exec, readTextFile } from "herdr";
 import { LOG_FORMAT, parseLog } from "./gitmodel.js";
-import { HOOKS_MS, NETWORK_MS, READ, git, must, mustBeOn } from "./repo.js";
+import { HOOKS_MS, NETWORK_MS, READ, git, must } from "./repo.js";
 import { leftOut, settled, someOf, unmerged } from "./staging.js";
 
 /** Where both sides are, to notice either moving while the message is written. */
@@ -14,9 +14,10 @@ const tips = (repo, branch) => git(repo, [...READ, "rev-parse", "HEAD", `${branc
  * was split off or last merged. A remote's branch is fetched before looking.
  */
 export async function previewMerge(repo, branch, target) {
-  await mustBeOn(repo, target, "Cancel and open this again.");
   if (branch.remote) await git(repo, ["fetch", branch.name.split("/")[0]], NETWORK_MS);
+  // Fetching takes a while, so this is asked about the same moment as the tips.
   const at = await tips(repo, branch);
+  if (at.trim().split("\n").pop() !== `refs/heads/${target}`) throw new Error(`${target} isn't checked out any more. Cancel and open this again.`);
   const commits = parseLog(await git(repo, [...READ, "log", "--reverse", `--format=${LOG_FORMAT}`, `HEAD..${branch.ref}`]));
   return { branch, at, commits };
 }

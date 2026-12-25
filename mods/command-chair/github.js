@@ -3,9 +3,14 @@
 import { exec } from "herdr";
 import { must } from "./repo.js";
 
-export async function gh(args) {
+// Cut by the shell: what a program prints past 8 MiB never gets here.
+const TAIL = `set -o pipefail; n=$1; shift; gh "$@" | tail -n "$n"`;
+
+/** With `tail`, only that many of the last lines it prints. */
+export async function gh(args, { tail } = {}) {
+  const [program, all] = tail ? ["bash", ["-c", TAIL, "bash", String(tail), ...args]] : ["gh", args];
   try {
-    return await must("gh", args, { timeout: 60000 });
+    return await must(program, all, { timeout: 60000 });
   } catch (e) {
     if (/gh auth login/.test(e.message)) throw new Error("You aren't logged in to GitHub. Run `gh auth login` in a terminal.");
     await exec("gh", ["--version"]).catch(() => {

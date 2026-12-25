@@ -1,4 +1,4 @@
-// One worktree per issue, in the folder Herdr's own New worktree uses.
+// Worktrees for tasks and issues, in the folder Herdr's own New worktree uses.
 
 import { appHome, openOverlay, readTextFile, run, spaces } from "herdr";
 import { parseWorktrees } from "./gitmodel.js";
@@ -39,29 +39,33 @@ export async function filesFolder(repo) {
 /**
  * The last committed to of the issue's branches under `refs`, or undefined. One named after another
  * title counts too, as issues are renamed, but not once it's merged: then it may be about another
- * issue with this number, from before the project changed trackers.
+ * issue with this number, from before the project changed trackers. `trunk` finds what it's merged into.
  */
-async function branchOf(repo, issue, refs) {
+async function branchOf(repo, issue, refs, trunk) {
   const under = `${refs}/${branchFor(issue).split("/").slice(0, 2).join("/")}`;
-  const trunk = await trunkOf({ ...repo, root: repo.main });
   const list = async (...which) => (await inMain(repo, [...READ, "for-each-ref", "--sort=-committerdate", "--format=%(refname)", ...which, under]))
     .split("\n").map((ref) => ref.slice(refs.length + 1)).filter((name) => issueKeyOf(name) === issue.key);
   const own = branchFor(issue);
   const all = await list();
   if (all.includes(own)) return own;
-  return (trunk ? await list(`--no-merged=${trunk.ref}`) : all)[0];
+  if (!all.length) return undefined;
+  const into = await trunk();
+  return (into ? await list(`--no-merged=${into}`) : all)[0];
 }
 
 /** The arguments of `git worktree add` for the issue's branch, after its path. */
 async function checkoutOf(repo, issue, base) {
+  // As it is on the remote now, or offline as last fetched.
+  const known = async () => (await trunkOf({ ...repo, root: repo.main }))?.ref;
+  const trunk = () => freshBase(repo).then((ref) => (ref === "HEAD" ? known() : ref), known);
   // The branch outlives a removed worktree, and the work on it goes on.
-  const kept = await branchOf(repo, issue, "refs/heads");
+  const kept = await branchOf(repo, issue, "refs/heads", trunk);
   if (kept) return { branch: kept, how: [kept] };
   if (await hasOrigin(repo)) {
     const pattern = branchFor(issue).replace(/[^/]*$/, "*");
     // Pruned, so one deleted there after its merge doesn't come back.
     await inMain(repo, ["fetch", "--prune", "origin", `+refs/heads/${pattern}:refs/remotes/origin/${pattern}`], NETWORK_MS);
-    const theirs = await branchOf(repo, issue, "refs/remotes/origin");
+    const theirs = await branchOf(repo, issue, "refs/remotes/origin", trunk);
     if (theirs) return { branch: theirs, how: ["-b", theirs, `origin/${theirs}`] };
   }
   const branch = branchFor(issue);
@@ -76,7 +80,15 @@ async function checkoutOf(repo, issue, base) {
 export async function worktreeFor(repo, issue, copy = [], base = () => freshBase(repo)) {
   const there = (await issueWorktrees(repo)).find((w) => w.key === issue.key);
   if (there) return there;
-  const { branch, how } = await checkoutOf(repo, issue, base);
+  return addWorktree(repo, await checkoutOf(repo, issue, base), copy);
+}
+
+export async function taskWorktree(repo, branch, copy) {
+  const base = (await inMain(repo, ["rev-parse", "--verify", (await freshBase(repo)) + "^{commit}"])).trim();
+  return addWorktree(repo, { branch, base, how: ["--no-track", "-b", branch, base] }, copy);
+}
+
+async function addWorktree(repo, { branch, how, base }, copy) {
   const path = `${await worktreeRoot(repo)}/${repo.name}/${branch.replaceAll("/", "-")}`;
   const from = await filesFolder(repo);
   await inMain(repo, ["worktree", "add", ...how.slice(0, -1), path, how.at(-1)], CHECKOUT_MS);
@@ -85,6 +97,8 @@ export async function worktreeFor(repo, issue, copy = [], base = () => freshBase
   } catch (e) {
     // Nobody has worked in it yet. Left behind, it would pass for one that was set up.
     await inMain(repo, ["worktree", "remove", "--force", path]);
+    // Only tasks discard the new branch. Git refuses if anyone moved it.
+    if (base) await inMain(repo, ["update-ref", "-d", "refs/heads/" + branch, base]).catch(() => {});
     throw e;
   }
   return { path, branch, fresh: true };

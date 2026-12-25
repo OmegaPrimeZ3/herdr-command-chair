@@ -3,6 +3,7 @@
 //   id, name          what it's called
 //   fields            what a person fills in: [{ key, label, placeholder, optional }]
 //   markup            what its descriptions are written in
+//   limit             how many issues list() gives at most. Optional
 //   suggest(remote)   its settings for a remote it recognizes, else null
 //   clean(config)     the settings tidied up; throws what's wrong with them
 //   token(config)     { account, page }: the token it needs, or null
