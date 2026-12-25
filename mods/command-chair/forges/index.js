@@ -13,8 +13,17 @@
 //                                 pr.headRefOid. Keeps the branch, and never bypasses a rule
 //   howToRead(repo, pr)           { checks, comments }: a sentence each, telling an agent where
 //
+// Two more are optional, and a forge without one shows less:
+//   feedback(repo, pr)            { comments: [{ id, author, path, line, text, url, resolved, read }],
+//                                 checks: [{ id, name, url, read }], cut }: its unresolved review
+//                                 threads, and its failed checks. `text` is the whole thread.
+//                                 `read` is a command that prints one, or null. A check's `id`
+//                                 is null when it has no log here. `cut` says in a sentence
+//                                 what a limit left out, or is null
+//   checkLog(repo, check)         the last 200 lines of one of those checks' log, as text
+//
 // A pull request has the fields GitHub's command line gives: { number, title, url,
-// state: "OPEN" | "MERGED" | "CLOSED", headRefOid, baseRefName, closedAt, isDraft,
+// state: "OPEN" | "MERGED" | "CLOSED", updatedAt, headRefOid, baseRefName, closedAt, isDraft,
 // reviewDecision, reviews: [{ state, submittedAt }],
 // mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN",
 // mergeStateStatus: "CLEAN" | "BLOCKED" | "BEHIND" | "UNKNOWN" and others,

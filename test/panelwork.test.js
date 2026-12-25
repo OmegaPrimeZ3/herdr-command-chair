@@ -611,3 +611,161 @@ test("answering a question stays within the original turn", async (t) => {
   await cx.settle();
   assert.equal(git("for-each-ref", "--format=%(refname)", "refs/command-chair").split("\n").length, 1);
 });
+
+test("launch keeps a draft and place, refuses a changed checkout and clears a started task", async (t) => {
+  const { LaunchRole } = await import(`${mod}launch.js`);
+  const { runPending } = await import(`${mod}launcher.js`);
+  const dir = folder(t);
+  const { root, git } = makeRepo(dir, "sample");
+  const cx = context();
+  const started = [];
+  app.props = { where: { tries: [root], on: null }, space: "s1" };
+  app.launch = {
+    knownAgents: async () => [{ name: "Pilot", key: "pilot", run: ["pilot"], installed: true }],
+    hc: async () => ({ code: 0, stdout: JSON.stringify({ templates: [{ name: "review", description: "Check code", command: "pilot -r" }] }) }),
+    run: (...args) => started.push(args),
+    home: dir,
+  };
+  t.after(() => { delete app.launch; app.props = {}; });
+  const open = async () => {
+    const box = new LaunchRole();
+    box.init(cx);
+    await cx.settle();
+    return box;
+  };
+  let box = await open();
+  const press = id => byId(box.render(), "launch-" + id).press(cx);
+  box.search.type("check code", cx);
+  assert.equal(byId(box.render(), "launch-agent-pilot"), undefined);
+  press("template-review");
+  press("tree");
+  box.text.type("Inspect", cx);
+  assert.equal(app.saved.length, 0);
+  cx.timers[0]();
+  cx.timers[0]();
+  assert.equal(app.saved.length, 1);
+  box.text.type("Inspect tests", cx);
+  box.close();
+  box = await open();
+  assert.deepEqual([box.id, box.tree, box.text.value()], ["template-review", true, "Inspect tests"]);
+  press("here");
+  press("start");
+  runPending(cx);
+  await cx.settle();
+  assert.match(box.error, /instructions/);
+  const templates = join(dir, ".config/herdr-core/templates");
+  mkdirSync(templates, { recursive: true });
+  writeFileSync(join(templates, "review.md"), "---\nname: review\n---\nRead only.");
+  git("switch", "-qc", "other");
+  press("start");
+  runPending(cx);
+  await cx.settle();
+  assert.match(box.error, /checkout changed/);
+  assert.equal(started.length, 0);
+  git("switch", "-q", "main");
+  press("start");
+  runPending(cx);
+  await cx.settle();
+  assert.deepEqual(started, [["tab.new", { space: "s1", folder: root, name: "review", argv: ["pilot", "-r"], task: "Read only.\n\n## Your task\n\nInspect tests" }]]);
+  assert.equal(shared("command-chair.launch").task, "");
+  const previous = process.env.HERDR_APP_HOME;
+  t.after(() => {
+    if (previous === undefined) delete process.env.HERDR_APP_HOME;
+    else process.env.HERDR_APP_HOME = previous;
+  });
+  process.env.HERDR_APP_HOME = dir;
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ worktrees: { directory: join(dir, "trees") } }));
+  setShared("command-chair.setup", { [JSON.stringify([null, root])]: { command: "npm install", copy: [] } });
+  box = await open();
+  press("agent-pilot");
+  press("tree");
+  box.text.type("Fix login", cx);
+  press("start");
+  runPending(cx);
+  await cx.settle();
+  const [action, args] = started[1];
+  assert.equal(action, "space.new");
+  assert.equal(run(args.folder, "branch", "--show-current"), "task/fix-login");
+  assert.deepEqual(args.argv.slice(-2), ["npm install", "pilot"]);
+  assert.equal(args.task, "Fix login");
+  setShared("command-chair.demo", 0);
+  t.after(() => setShared("command-chair.demo", null));
+  app.ran = [];
+  delete app.launch;
+  box = await open();
+  assert.equal(box.menu.demo, true);
+  assert.deepEqual(app.ran, []);
+});
+
+async function launchBox(t, command) {
+  const { LaunchRole } = await import(`${mod}launch.js`);
+  const dir = folder(t);
+  const { root } = makeRepo(dir, "sample");
+  const cx = context();
+  app.props = { where: { tries: [root], on: null }, space: "s1" };
+  const started = [];
+  app.launch = {
+    knownAgents: async () => [{ name: "Pilot", key: "pilot", run: ["pilot"], installed: true }],
+    hc: async () => ({ code: 0, stdout: JSON.stringify({ templates: command ? [{ name: "review", command }] : [] }) }),
+    run: (...args) => started.push(args), home: dir,
+  };
+  setShared("command-chair.launch", null);
+  t.after(() => { delete app.launch; app.props = {}; });
+  const box = new LaunchRole();
+  box.init(cx);
+  await cx.settle();
+  box.text.type("Check tests", cx);
+  return { box, cx, started, press: id => byId(box.render(), "launch-" + id).press(cx) };
+}
+
+test("the map finishes a launch after close and reports a late failure", async (t) => {
+  const launcher = await import(`${mod}launcher.js`);
+  for (const fail of [false, true]) {
+    const { box, cx, started, press } = await launchBox(t);
+    const map = context();
+    if (fail) app.launch.run = () => { throw new Error("No terminal"); };
+    cx.spawn = () => {}; // The closed dialog's tasks never resume.
+    press("start");
+    const wait = gate();
+    app.before = () => wait.opened;
+    launcher.runPending(map);
+    box.close();
+    wait.open();
+    await map.settle();
+    assert.equal(started.length, fail ? 0 : 1);
+    assert.equal(shared("command-chair.launch").task, fail ? "Check tests" : "");
+    if (fail) assert.match(app.notices.at(-1).body, /No terminal/);
+  }
+});
+
+test("starting replaces the editor with a locked task and ignores another Start", async (t) => {
+  const { box, press, started, cx } = await launchBox(t);
+  press("start");
+  assert.equal(byId(box.render(), "launch-task"), undefined);
+  press("start");
+  const launcher = await import(`${mod}launcher.js`);
+  launcher.runPending(cx);
+  await cx.settle();
+  assert.equal(started.length, 1);
+});
+
+test("an unknown missing template program is blocked before opening a tab", async (t) => {
+  const { box, press, started } = await launchBox(t, "definitely-not-installed-40 -x");
+  press("template-review");
+  assert.match(box.menu.list.at(-1).error, /definitely-not-installed-40.*installed/);
+  press("start");
+  const { pendingLaunch } = await import(`${mod}launcher.js`);
+  assert.ok(!pendingLaunch());
+  assert.equal(started.length, 0);
+});
+
+test("a floating terminal uses the active space folder and machine for launch", async (t) => {
+  const { openLaunch } = await import(`${mod}state.js`);
+  folder(t);
+  app.focused = { terminal: "t9" };
+  app.spaces = [{ active: true, id: "s2", folder: "/sample", machine: "remote" }];
+  app.launch = { openOverlay: ({ props }) => { app.props = props; } };
+  t.after(() => { delete app.launch; app.props = {}; });
+  openLaunch();
+  assert.deepEqual(app.props.where, { tries: ["/sample"], on: "remote" });
+});

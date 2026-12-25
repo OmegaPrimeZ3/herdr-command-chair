@@ -177,16 +177,18 @@ const DIFF = [...READ, "-c", "core.quotePath=false"];
 const PLAIN = ["--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/"];
 
 /** The diff of a file, a commit, a checkpoint, a stash, or all of a branch's commits `since` a ref, as text. */
-export async function readDiff(repo, { file, staged, hash, stash, since, checkpoint, now, sampleCheckpoint }) {
+export async function readDiff(repo, { file, staged, hash, stash, since, work, checkpoint, now, sampleCheckpoint }, context) {
+  const shown = [...PLAIN, ...(context === undefined ? [] : [`--unified=${context}`])];
   if (sampleCheckpoint !== undefined) return sampleCheckpoint;
   if (checkpoint) {
     if (isDemo()) throw new Error("Open Checkpoints again.");
-    return git(repo, [...DIFF, "diff", "--stat", "--patch", "--no-textconv", ...PLAIN, checkpoint, now, "--"]);
+    return git(repo, [...DIFF, "diff", "--stat", "--patch", "--no-textconv", ...shown, checkpoint, now, "--"]);
   }
-  if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...PLAIN, `${since}...HEAD`]);
-  if (stash) return git(repo, [...DIFF, "stash", "show", "--include-untracked", "--stat", "--patch", ...PLAIN, stash]);
-  if (hash) return git(repo, [...DIFF, "show", "--stat", "--patch", ...PLAIN, hash]);
-  const exact = [...PLAIN, "--no-textconv", "--unified=3", "--submodule=short"];
+  // With `work`, what isn't committed yet is in it too.
+  if (since) return git(repo, [...DIFF, "diff", "--stat", "--patch", ...shown, ...(work ? ["--merge-base", since] : [`${since}...HEAD`])]);
+  if (stash) return git(repo, [...DIFF, "stash", "show", "--include-untracked", "--stat", "--patch", ...shown, stash]);
+  if (hash) return git(repo, [...DIFF, "show", "--stat", "--patch", ...shown, hash]);
+  const exact = [...PLAIN, "--no-textconv", `--unified=${context ?? 3}`, "--submodule=short"];
   if (!file.fresh) return git(repo, [...DIFF, "diff", ...exact, ...(staged ? ["--cached"] : []), "--", file.path]);
   // An untracked file is compared with nothing; git exits 1 when they differ.
   const r = await exec("git", [...DIFF, "diff", "--no-index", ...PLAIN, "--", "/dev/null", file.path], { cwd: repo.root, on: repo.on });
