@@ -15,7 +15,7 @@ import { MapKeys } from "./mapkeys.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
   currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
-  openSpace, record, splitEvenly, startFitting, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
+  openSpace, panelShows, record, splitEvenly, startFitting, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
 const WATCH_MS = 300;
@@ -43,7 +43,7 @@ export class MapRole {
     cx.timer.every(500, (cx) => {
       if (isDemo()) cx.spawn(() => checks.poll());
     });
-    cx.timer.every(6000, (cx) => cx.spawn(() => checks.refresh(this.seen)));
+    cx.timer.every(6000, (cx) => cx.spawn(() => checks.refresh(this.seen, panelShows("git"))));
     this.seenDemo = isDemo();
     cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
     cx.timer.every(STEP_MS, () => {

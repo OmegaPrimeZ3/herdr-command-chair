@@ -16,7 +16,7 @@ register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; expor
 const { app, setShared } = await import("./app-stub.js");
 const { byId, textOf } = await import("./gpui-stub.js");
 const { CheckSetup, checkRows, ChecksRole } = await import("../mods/command-chair/checkview.js");
-const { snapshot, CheckWatcher, checkFor, requestCheck, stopCheck, CHECK_SETTINGS, onFinished } = await import("../mods/command-chair/checks.js");
+const { snapshot, agentCheck, CheckWatcher, checkFor, requestCheck, stopCheck, CHECK_SETTINGS, onFinished } = await import("../mods/command-chair/checks.js");
 
 test("one per checkout, two at once, oldest waiting first, keep active jobs", () => {
   let runs = [{ root: "a", result: "running", startedAt: 0 }];
@@ -118,7 +118,7 @@ test("a lead queues its issue once, Stop waits for exit and then frees the check
   let live = true;
   app.hc = ([verb, ...args]) => {
     calls.push(verb);
-    if (verb === "run") assert.deepEqual(args.slice(-4), ["--", "sh", "-c", "npm test"]);
+    if (verb === "run") assert.deepEqual(args.slice(-6), ["--", "sh", "-c", 'exec "${SHELL:-/bin/sh}" -ilc "$1"', "check", "npm test"]);
     if (verb === "kill") live = false;
     const term = { address: "t1", state: live ? "live" : "finished", name: checkFor(repo).name };
     return { code: 0, stdout: JSON.stringify(verb === "ls" ? { terminals: calls.includes("run") ? [term] : [] } : term) };
@@ -219,4 +219,112 @@ test("a check still live at thirty minutes is stopped with a reason", async t =>
   assert.equal(live, false);
   assert.equal(checkFor(repo).result, "stopped");
   assert.match(checkFor(repo).reason, /30 minutes/);
+});
+
+function runner(t) {
+  const repo = checkout(t);
+  const branch = "issue/1/test";
+  setShared(CHECK_SETTINGS, { [JSON.stringify([null, repo.main])]: { command: "npm test", auto: true } });
+  const watcher = new CheckWatcher();
+  const calls = [];
+  const terminal = { address: "t7", cwd: repo.root, state: "live", created_ms: Date.now() };
+  app.hc = ([verb, ...args]) => {
+    calls.push(verb);
+    if (verb === "run") {
+      terminal.name = checkFor(repo).name;
+      terminal.argv = args.slice(args.indexOf("--") + 1);
+      if (terminal.lost) throw new Error("Lost reply");
+    }
+    const terminals = terminal.name ? [terminal] : [];
+    return { code: 0, stdout: JSON.stringify(verb === "ls" ? { terminals } : terminal) };
+  };
+  return { repo, branch, watcher, terminal, calls };
+}
+
+test("a lost launch reply still leaves one live check that can be stopped", async t => {
+  const { repo, branch, watcher, terminal, calls } = runner(t);
+  terminal.lost = true;
+  requestCheck(repo, branch);
+  await watcher.poll();
+  await watcher.poll();
+  assert.equal(checkFor(repo).result, "running");
+  requestCheck(repo, branch);
+  stopCheck(checkFor(repo));
+  await watcher.poll();
+  assert.equal(calls.filter(c => c === "run").length, 1);
+  assert.ok(calls.includes("kill"));
+});
+
+test("a live terminal supersedes a failed launch record after restart", async t => {
+  const { repo, watcher, terminal } = runner(t);
+  Object.assign(terminal, { name: "check-live", argv: ["sh", "-c", "npm test"] });
+  setShared("command-chair.checks", [{ ...repo, demo: false, name: terminal.name, result: "failed", endedAt: 5 }]);
+  await watcher.poll();
+  assert.equal(checkFor(repo).result, "running");
+  assert.ok(!checkFor(repo).endedAt);
+});
+
+for (const changed of [true, false]) test("repeat an automatic check only for new work, changed=" + changed, async t => {
+  const { repo, branch, watcher, terminal, calls } = runner(t);
+  requestCheck(repo, branch, true);
+  await watcher.poll();
+  if (changed) writeFileSync(join(repo.root, "work"), "later");
+  requestCheck(repo, branch, true);
+  requestCheck(repo, branch, true);
+  Object.assign(terminal, { state: "finished", exit_code: 0 });
+  await watcher.poll();
+  assert.equal(calls.filter(c => c === "run").length, changed ? 2 : 1);
+});
+
+test("a nested worktree on another branch never inherits its parent's mark", t => {
+  const { repo } = runner(t);
+  setShared("command-chair.checks", [{ ...repo, branch: "main", result: "passed" }]);
+  app.panes = [{ terminal: "t9", branch: "issue/2/test", cwd: join(repo.root, ".claude/worktrees/x") }];
+  assert.equal(agentCheck({ id: "t9", hasPane: true }), undefined);
+});
+
+test("a report written by the check belongs to the result, later edits age it", async t => {
+  const { repo, branch, watcher, terminal } = runner(t);
+  requestCheck(repo, branch);
+  await watcher.poll();
+  writeFileSync(join(repo.root, "report.xml"), "check");
+  Object.assign(terminal, { state: "finished", exit_code: 1 });
+  await watcher.poll();
+  assert.ok(!old(checkFor(repo), await snapshot(repo)));
+  writeFileSync(join(repo.root, "report.xml"), "later");
+  assert.ok(old(checkFor(repo), await snapshot(repo)));
+});
+
+test("only active windows refresh, four visible checkouts per turn", async t => {
+  const { repo, branch, watcher } = runner(t);
+  const records = Array.from({ length: 6 }, (_, i) => ({ ...repo, name: "check-" + i, root: join(repo.root, String(i)),
+    branch, tip: "abc", demo: false, result: "passed" }));
+  setShared("command-chair.checks", records);
+  app.panes = records.slice(0, 5).map((r, i) => ({ pane: "p" + i, cwd: r.root, branch, terminal: "t" + i }));
+  const fleet = app.panes.map(p => ({ id: p.terminal, hasPane: true }));
+  app.active = false;
+  t.after(() => { app.active = true; });
+  app.ran = [];
+  await watcher.refresh(fleet);
+  assert.equal(app.ran.length, 0);
+  app.active = true;
+  await watcher.refresh(fleet);
+  assert.equal(app.ran.length, 4);
+  await watcher.refresh(fleet);
+  assert.ok(checkFor(records[4]).old);
+  assert.ok(!checkFor(records[5]).old);
+});
+
+test("checks queued by the previous app session are stopped on startup", async t => {
+  const { repo, branch, watcher, calls } = runner(t);
+  setShared("command-chair.checks", [{ ...repo, branch, demo: false, command: "npm test", name: "check-old", result: "queued" }]);
+  await watcher.poll();
+  assert.equal(checkFor(repo).result, "stopped");
+  assert.ok(!calls.includes("run"));
+});
+
+test("Run is disabled while Git is busy", t => {
+  const { repo, branch } = runner(t);
+  const rows = checkRows({}, { repo, busy: "Pushing" }, { branch });
+  assert.ok(!("press" in byId(rows, "checks-run")));
 });

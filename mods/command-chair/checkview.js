@@ -72,7 +72,7 @@ export function checkRows(t, panel, s) {
   const row = h_flex().flex_none().px(10).items_center().gap(4)
     .child(div().flex_1().min_w(0).truncate().tooltip(shown?.command ?? command).text_color(color(t, shown)).text_size(12).child(checkLabel(shown)))
     .child(active(r) ? textButton(t, "checks-stop", "Stop", () => stopCheck(r), { disabled: r.stop })
-      : textButton(t, "checks-run", "Run", (_e, cx) => panel.act(cx, "Running checks", () => requestCheck(repo, s.branch))));
+      : textButton(t, "checks-run", "Run", (_e, cx) => panel.act(cx, "Running checks", () => requestCheck(repo, s.branch)), { disabled: Boolean(panel.busy) }));
   if (!shown || active(r)) return [row];
   row.child(textButton(t, "checks-output", "Show output", () => openOverlay({
     mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8, props: { role: "checks", run: r },

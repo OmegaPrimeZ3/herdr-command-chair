@@ -130,17 +130,22 @@ there later shows up within about 10 seconds. Answering an agent in its window d
 ### Local checks
 
 In Issues, open the sliders and enter a command such as `npm test` under **Checks**. Save it
-once for all the repository's checkouts on this computer. Use trusted code and keep secrets
+once for all the repository's checkouts on this computer. Checks use your interactive login
+shell (`$SHELL -ilc`, falling back to `/bin/sh`) so tools set up in your shell's startup files
+are available. Use trusted code and keep secrets
 out of the command and its output. In Git, press **Run** under the branch or **Stop** to cancel.
 
 - Tick **Run them when an agent finishes an issue** to run checks when a lead on an issue
-  branch goes from working to done or idle. It's off by default.
+  branch goes from working to done or idle. It's off by default. If the agent finishes again
+  during a run and files have changed, the checks run once more.
 - Git shows the result and its age. In Agents, point at the turning mark, green check or red
-  cross to see the same thing. A change to the commit or files marks the result **Old**.
+  cross to see the same thing. A change to the commit or files after checks finish marks the result **Old**.
+  Files written during the run, such as a test report, count as part of the result.
   Edits that leave Git's status unchanged are checked by content for up to 100 small files.
 - **Show output** opens the last 400 lines. After a failure, **Ask its agent to fix** sends the
   command, exit code and last 60 lines to the branch's agent. Review the output first.
-- One check runs per checkout and two in all. The rest wait. Checks stay in background
+- One check runs per checkout and two in all. The rest wait. Quitting cancels waiting
+  checks. Checks already running stay in background
   terminals if you quit. Command Chair finds them when you return and stops any still
   running after 30 minutes. While it's closed it can't enforce that limit.
 - In the simulation the first run fails. Stage a file and run again, or ask the simulated agent to fix it.
@@ -333,4 +338,4 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
-on GitLab it also calls GitLab's. Commands you set for checks run through `sh -c` in the checkout.
+on GitLab it also calls GitLab's.

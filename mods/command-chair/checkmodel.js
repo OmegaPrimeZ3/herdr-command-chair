@@ -8,6 +8,8 @@ export const finishedIssue = (before, b) => !b.depth && b.issue && before === "w
 
 export function enqueue(runs, job) {
   const same = runs.find(r => r.root === job.root && r.on == job.on);
+  if (same?.result === "running" && job.auto && !same.again && !same.stop)
+    return runs.map(r => r === same ? { ...r, again: true } : r);
   if (active(same)) return runs;
   const keep = runs.filter(r => r !== same);
   if (keep.length >= 30) {

@@ -1,6 +1,6 @@
 // Local checks live in labelled terminals. Keep their names before starting them
 // so even an app restart between run and its reply leaves a way to find them.
-import { checking, hc, notify, panes, setShared, shared } from "herdr";
+import { checking, hc, notify, panes, setShared, shared, window as win } from "herdr";
 import { active, enqueue, finishedIssue, nextRuns, old, output, timedOut } from "./checkmodel.js";
 import { demoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
@@ -9,6 +9,8 @@ import { issueKeyOf } from "./issuebranch.js";
 import { readSetting } from "./reposettings.js";
 
 export const CHECK_SETTINGS = "command-chair.check-settings";
+const SESSION = Math.random().toString(36);
+const SHELL = 'exec "${SHELL:-/bin/sh}" -ilc "$1"';
 const LABEL = "command-chair.check=1";
 const key = () => isDemo() ? "command-chair.demo-checks" : "command-chair.checks";
 const runs = () => shared(key()) ?? [];
@@ -57,7 +59,7 @@ export function requestCheck(repo, branch, auto = false, simulateFix = false) {
   const baseline = isDemo() && previous?.tip ? { tip: previous.tip, dirty: previous.dirty } : null;
   const name = "check-" + Math.random().toString(36).slice(2, 12);
   const list = runs();
-  const next = enqueue(list, { root, main, on, command, branch, name, auto, demo: isDemo(), fixed, baseline });
+  const next = enqueue(list, { root, main, on, command, branch, name, auto, session: SESSION, demo: isDemo(), fixed, baseline });
   if (list !== next) setShared(key(), next);
   else if (!active(previous)) throw new Error("The checks queue is full. Try again later.");
 }
@@ -77,6 +79,7 @@ async function core(args) {
 }
 
 async function start(job) {
+  let launching = false;
   try {
     if (isDemo() !== job.demo) return;
     const stamp = await snapshot(job);
@@ -89,30 +92,44 @@ async function start(job) {
     const fixed = job.fixed || Boolean(job.baseline && old(job.baseline, stamp));
     update(job, { ...stamp, fixed, startedAt: Date.now(), result: "running" });
     if (job.demo) return;
+    launching = true;
     const reply = await core(["run", "--json", "--bg", "--no-notify", "--no-parent", "--name", job.name,
-      "--cwd", job.root, "--label", LABEL, "--", "sh", "-c", job.command]);
+      "--cwd", job.root, "--label", LABEL, "--", "sh", "-c", SHELL, "check", job.command]);
     update(job, { address: JSON.parse(reply).address });
   } catch (e) {
+    // A lost reply does not mean the terminal never started. Reserve its slot until ls answers.
+    if (launching) {
+      update(job, { launchError: String(e.message) });
+      return false;
+    }
     update(job, { result: "failed", endedAt: Date.now(), tail: String(e.message) });
   }
 }
 
-function finish(job, code, text, reason, endedAt = Date.now()) {
+async function finish(job, code, text, reason, endedAt = Date.now()) {
   const result = reason ? "stopped" : code === 0 ? "passed" : "failed";
-  update(job, { result, reason, code, tail: output(text), endedAt });
+  // Compare a second finish request with the start, but age the result from the end.
+  const stamp = !reason && job.tip ? await snapshot(job).catch(() => null) : null;
+  if (job.demo !== isDemo()) return;
+  const current = checkFor(job);
+  if (current?.name !== job.name) return;
+  update(job, { ...stamp, result, reason, code, tail: output(text), endedAt, again: false });
+  if (current.again && !current.stop && stamp && old(job, stamp) && settingsFor(job).auto)
+    requestCheck(job, stamp.branch, true);
 }
 
 async function follow(job, terminals) {
   if (job.demo !== isDemo()) return;
   if (job.demo) {
-    if (job.stop) finish(job, null, "", "Stopped");
+    if (job.stop) return finish(job, null, "", "Stopped");
     else if (Date.now() - job.startedAt >= 3000) {
-      if (job.fixed) finish(job, 0, "Cart total passed.");
-      else finish(job, 1, "Cart total failed. Expected 20, got 10.\nStage a file and run again.");
+      if (job.fixed) return finish(job, 0, "Cart total passed.");
+      return finish(job, 1, "Cart total failed. Expected 20, got 10.\nStage a file and run again.");
     }
     return;
   }
   const terminal = terminals.find(t => t.name === job.name);
+  if (!terminal && job.launchError) return finish(job, null, job.launchError);
   if (!terminal) return finish(job, null, "The check terminal is gone.", "Stopped");
   const { address, state, exit_code } = terminal;
   if (state === "live") {
@@ -124,7 +141,8 @@ async function follow(job, terminals) {
   }
   const text = await core(["read", address, "--lines", "400"]);
   if (isDemo()) return;
-  finish(job, exit_code, text, job.reason, terminal.finished_ms ?? Date.now());
+  await finish(job, exit_code, text, job.reason, terminal.finished_ms ?? Date.now());
+  if (isDemo()) return;
   await core(["rm", address]);
 }
 
@@ -143,17 +161,17 @@ async function recoverRuns(terminals) {
     if (!/^check-[a-z0-9]+$/.test(t.name) || t.argv?.[0] !== "sh" || t.argv[1] !== "-c") continue;
     const list = runs();
     const known = list.find(r => r.name === t.name);
-    if (known && !active(known)) {
-      if (t.state === "finished") await core(["rm", t.address]);
+    if (known && !active(known) && t.state === "finished") {
+      await core(["rm", t.address]);
       continue;
     }
-    const fields = { address: t.address, startedAt: t.created_ms, result: "running" };
+    const fields = { address: t.address, startedAt: t.created_ms, endedAt: null, launchError: null, result: "running" };
     if (known) update(known, fields);
     else {
       const previous = list.find(r => r.root === t.cwd);
       if (previous && previous.startedAt > t.created_ms) continue;
       const next = enqueue(list.filter(r => r !== previous), { name: t.name, root: t.cwd, on: null,
-        command: t.argv[2], demo: false, old: true });
+        command: t.argv[2] === SHELL ? t.argv[4] : t.argv[2], demo: false, old: true });
       if (next[0]?.name !== t.name) continue;
       Object.assign(next[0], fields);
       setShared(key(), next);
@@ -165,8 +183,9 @@ async function recoverRuns(terminals) {
 export function agentCheck(b) {
   if (isDemo()) return b.id === "demo-lead-1" ? checkFor({ root: demoRoot() }) : null;
   if (!b.hasPane || b.id.includes("/")) return null;
-  const cwd = panes().find(p => p.terminal === b.id)?.cwd;
-  return runs().filter(r => `${cwd}/`.startsWith(`${r.root}/`)).sort((a, b) => b.root.length - a.root.length)[0];
+  const pane = panes().find(p => p.terminal === b.id);
+  if (!pane?.cwd) return;
+  return runs().filter(r => r.branch === pane.branch && `${pane.cwd}/`.startsWith(`${r.root}/`)).sort((a, b) => b.root.length - a.root.length)[0];
 }
 
 export function onFinished(cx, before, fleet) {
@@ -190,15 +209,24 @@ export function onFinished(cx, before, fleet) {
 }
 
 export class CheckWatcher {
-  async refresh(fleet) {
-    if (checking() || this.reading || !runs().length) return;
+  turn = 0;
+
+  async refresh(fleet, gitShown = true) {
+    const awake = () => win()?.active && win()?.visible !== false;
+    if (checking() || !awake() || this.reading || !runs().length) return;
     this.reading = true;
     try {
-      const visible = place()?.tries ?? [];
+      const list = runs();
       const seen = new Set(fleet.map(b => agentCheck(b)?.root));
-      for (const r of runs()) {
-        if (isDemo() !== r.demo) return;
-        if (active(r) || !r.tip || (!seen.has(r.root) && !visible.some(path => `${path}/`.startsWith(`${r.root}/`)))) continue;
+      const at = gitShown && place();
+      if (at && !at.on && at.tries.some(path => list.some(r => `${path}/`.startsWith(`${r.root}/`)))) {
+        const repo = await findRepo(at).catch(() => null);
+        if (repo) seen.add(repo.root);
+      }
+      const visible = list.filter(r => !active(r) && r.tip && seen.has(r.root));
+      for (let n = 0; n < Math.min(4, visible.length); n++) {
+        const r = visible[this.turn++ % visible.length];
+        if (!awake() || isDemo() !== r.demo) return;
         const changed = await snapshot(r).then(now => old(r, now), () => true);
         if (changed !== Boolean(r.old)) update(r, { old: changed });
       }
@@ -218,12 +246,17 @@ export class CheckWatcher {
       if (demo !== isDemo()) return;
       if (!demo && !this.recovered) {
         await recoverRuns(terminals);
+        for (const r of runs()) {
+          if (r.result === "queued" && r.session !== SESSION) stopCheck(r);
+        }
         this.recovered = true;
       }
       const following = runs().filter(r => r.result === "running");
       await Promise.all(following.map(job => follow(job, terminals)));
       if (demo !== isDemo()) return;
-      for (const job of nextRuns(runs())) await start(job);
+      for (const job of nextRuns(runs())) {
+        if (await start(job) === false) this.recovered = false;
+      }
       this.warned = false;
     } catch (e) {
       if (!this.warned && !isDemo()) notify({ title: "Could not follow checks", body: String(e.message) });
