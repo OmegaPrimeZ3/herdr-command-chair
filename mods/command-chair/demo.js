@@ -25,6 +25,17 @@ const CAST = [
 const ISSUES = { "lead-1": "#128", "lead-2": "#131" };
 const WORDS = { w: "working", b: "blocked", d: "done", i: "idle" };
 const FRAMES = 10;
+// As with real agents, only Codex's say how full they are.
+const USAGE = {
+  "lead-1": { context: 142000, percent: null, total: 2400000 },
+  designer: { context: 38000, percent: null, total: 310000 },
+  implementer: { context: 222000, percent: 86, total: 3100000 },
+  reviewer: { context: 64000, percent: null, total: 520000 },
+  qa: { context: 91000, percent: 35, total: 870000 },
+  "lead-2": { context: 118000, percent: 45, total: 1400000 },
+  migrator: { context: 57000, percent: null, total: 430000 },
+  "lead-3": { context: 23000, percent: null, total: 96000 },
+};
 
 /** One status letter per frame; a leading gap means not launched yet. */
 function letterAt(track, frame) {
@@ -32,6 +43,8 @@ function letterAt(track, frame) {
   const late = FRAMES - letters.length;
   return frame < late ? "" : letters[frame - late];
 }
+
+export const demoUsage = (id) => USAGE[id.replace("demo-", "")] ?? null;
 
 export function demoSpaces() {
   return SPACES;

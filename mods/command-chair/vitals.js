@@ -8,6 +8,8 @@ import { isFolded, toggleFold } from "./folding.js";
 import { collisionLabel, elapsed } from "./fleet.js";
 import { STATUS_LABEL, dot, emptyNote, panel, programIcon, statusColor } from "./kit.js";
 import { currentFleet, focusedId } from "./state.js";
+import { usageOf } from "./usage.js";
+import { usageRow } from "./usageview.js";
 
 const CLOCK_MS = 30000;
 
@@ -61,6 +63,7 @@ export class VitalsRole {
         .children(facts.map(([label, value, color]) =>
           h_flex().gap(8).text_size(12)
             .child(div().flex_none().w(52).text_color(t.dim).child(label))
-            .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.muted).child(value)))), fold);
+            .child(div().flex_1().min_w(0).truncate().text_color(color ?? t.muted).child(value))))
+        .children(usageRow(t, usageOf(b.id))), fold);
   }
 }
