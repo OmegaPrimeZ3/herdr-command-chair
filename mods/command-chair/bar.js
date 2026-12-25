@@ -6,7 +6,7 @@ import { checking, openOverlay, run, spaces, theme, window as win } from "herdr"
 import { countByStatus, waiting } from "./fleet.js";
 import { art, dot, iconButton, own, statusColor } from "./kit.js";
 import { boardShown, toggleBoard, wakeMap } from "./stage.js";
-import { currentFleet, panelShows, isExpanded, motionOn, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
+import { currentFleet, panelShows, isExpanded, motionOn, openKeys, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
 
 export class BarRole {
   init(cx) {
@@ -44,7 +44,8 @@ export class BarRole {
       .child(iconButton("command-chair-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
       .child(iconButton("command-chair-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
       .child(iconButton("command-chair-expand", art(isExpanded() ? "shrink" : "expand"),
-        isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded));
+        isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded))
+      .child(iconButton("command-chair-help", art("help"), "Commands and keys", false, openKeys));
   }
 
   tab(t, tab, space) {

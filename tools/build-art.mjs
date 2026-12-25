@@ -61,3 +61,4 @@ save("up", icon(`<path d="M12 19V5M6 11l6-6 6 6"/>`));
 save("more", icon(`<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>`));
 save("plus", icon(`<path d="M12 5v14M5 12h14"/>`));
 save("minus", icon(`<path d="M5 12h14"/>`));
+save("help", icon(`<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>`));

@@ -10,6 +10,7 @@ import { DiffRole } from "./diff.js";
 import { FeedbackRole } from "./feedbackdialog.js";
 import { GitPanel } from "./gitpanel.js";
 import { IssuesPanel } from "./issuespanel.js";
+import { KeysRole } from "./keyslist.js";
 import { LogRole } from "./log.js";
 import { MapRole } from "./map.js";
 import { LaunchRole } from "./launch.js";
@@ -28,6 +29,7 @@ const ROLES = {
   feedback: () => new FeedbackRole(),
   git: () => new PanelFrame("git", "Git", new GitPanel()),
   issues: () => new PanelFrame("issues", "Issues", new IssuesPanel()),
+  keys: () => new KeysRole(),
   log: () => new LogRole(),
   map: () => new MapRole(),
   launch: () => new LaunchRole(),

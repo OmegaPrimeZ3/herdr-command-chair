@@ -33,6 +33,9 @@ The map expanded, with `command-chair.expand`:
   pull, push and merge, read any diff, send an agent comments on its lines, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
+- **The first time, the map explains itself.** With no agent running it offers to start one or to
+  watch the simulation, and names what's missing (`git`, `gh` and its login, a coding agent) with the
+  command that gets it, on the machine of the space you're in. It goes once an agent runs, or with **Don't show again**.
 - **A red line joins two agents changing the same files.** Point at its label to see which.
 - **Click any other body** to go to its terminal. A helper without a pane opens as a peek.
 
@@ -73,9 +76,12 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.git` | Shows or hides Git, including the local checks under the branch |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
+| `command-chair.help` | Opens **Commands and keys**, also behind the **?** in the title bar |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
 
-They have no keys by default. To add some, put this in `~/.config/herdr-app/keys.json`:
+They have no keys by default. **Commands and keys** lists each with the key you gave it, or copies a
+line that would give it one; it never writes your files. With no agent running it can also show the
+welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 
 ```json
 "layout:command-chair": { "cmd-shift-m": "command-chair.expand", "cmd-shift-k": "command-chair.keys" }
@@ -354,6 +360,9 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `state.js` | Reads Herdr and runs its commands for every pane |
 | `mapkeys.js` | The map's keyboard |
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
+| `welcome.js` | What the map says before there's an agent |
+| `readiness.js`, `readinessmodel.js` | Finding which tools are there; what to say about missing ones. The second is pure |
+| `keyslist.js`, `keysmodel.js` | **Commands and keys**; its rows and the line to copy. The second is pure |
 | `panelframe.js` | The frame around Git and around Issues |
 | `repofinder.js` | Which repository the panels and the board are about |
 | `board.js`, `boardread.js` | The board; reading its worktrees |

@@ -174,6 +174,11 @@ export function openReply(body) {
   });
 }
 
+/** The list of commands and their keys. */
+export function openKeys() {
+  openOverlay({ mod: "command-chair", kind: "dialog", width: 620, height: 520, props: { role: "keys" } });
+}
+
 export function openLaunch() {
   const space = spaces().find(s => s.active);
   const where = place() ?? { tries: space?.folder ? [space.folder] : [], on: space?.machine ?? null };

@@ -20,6 +20,7 @@ import {
   currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
   openSpace, panelShows, record, startFitting, toggleExpanded,
 } from "./state.js";
+import { Welcome } from "./welcome.js";
 
 const WATCH_MS = 300;
 const COLLISIONS_MS = 10000;
@@ -48,6 +49,7 @@ export class MapRole {
     });
     cx.timer.every(6000, (cx) => cx.spawn(() => checks.refresh(this.seen, panelShows("git"))));
     this.seenDemo = isDemo();
+    this.welcome = new Welcome(() => this.command("demo"));
     cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
     cx.timer.every(STEP_MS, () => {
       if (isDemo()) setDemoStep(demoStep() + 1);
@@ -162,11 +164,13 @@ export class MapRole {
     for (const [id, place] of places) this.lastSpots.set(id, place);
     const here = focusedId(fleet);
     const selected = this.keys.selected();
+    const greeting = this.welcome.shows(fleet);
     return root
       .track_focus(this.keys.handle)
       .on_key_down((e, cx) => this.keys.press(e, cx, currentFleet(), places))
       .child(image(art("sky")).absolute().left((w - SKY.w) / 2).top((h - SKY.h) / 2).w(SKY.w).h(SKY.h))
-      .children(sectors.map((s) => this.sector(t, s, fleet)))
+      // Sectors have nothing in them then, and would cross the welcome's words.
+      .children(greeting ? [this.welcome.render(t, h)] : sectors.map((s) => this.sector(t, s, fleet)))
       .children(fleet.filter((b) => b.parent).map((b) => this.link(t, b, places, w, h)))
       .children(isDemo() ? [] : collisions().flatMap((c) => this.collision(t, c, places, w, h)))
       .children(fleet.map((b) => this.body(t, b, places.get(b.id), b.id === here, b.id === selected)).filter(Boolean))
