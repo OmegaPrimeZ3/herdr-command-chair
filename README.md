@@ -11,8 +11,8 @@ The map expanded, with `command-chair.expand`:
 
 - **Every space is a sector** and every agent a body in it. Helpers started with
   `hc run`, and sub-agents an agent runs inside itself, are linked to the agent that launched them.
-- **Status is color and motion.** Working is cyan and turning, needs you is red and
-  pulsing, finished is green, idle is grey.
+- **Status is color and motion.** Working is cyan and turning, needs you is a red
+  beacon, finished is green, idle is grey.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
@@ -201,8 +201,8 @@ and in Shortcut the first done state.
   doesn't show messages.
 - The title bar leaves room for the macOS window buttons. It draws none of its own, so
   Linux and Windows have no minimize, maximize or close buttons in this layout.
-- Animation costs some CPU. With one agent on the map, Herdr used about 9 to 16% of a
-  core with motion on and 6 to 8% with it off, on the author's Mac.
+- Animation costs a little CPU: about 1% of a core on the author's Mac, with an agent and
+  three helpers working. Everything else in the window takes about 11%.
 
 ## Working on it
 
