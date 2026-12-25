@@ -10,7 +10,7 @@ import { fillFor, isFolded, unfold } from "./folding.js";
 import { findNode, hidden } from "./layouttree.js";
 import { addEntries } from "./logbook.js";
 
-const STRIP_PX = 320;
+const EVEN = { weight: 1 }; // Half each: the terminals weigh the same.
 
 export const motionOn = () => shared("command-chair.motion") !== false;
 export const toggleMotion = () => setShared("command-chair.motion", !motionOn());
@@ -64,6 +64,9 @@ export async function toggleDemo() {
 
 // ---- the map's size
 
+const BEFORE = "command-chair.before"; // The map's size from before it was expanded.
+const stripPx = () => findNode(layout(), "strip")?.size?.px;
+
 /** Expanded means the terminals are hidden; the layout itself is the record. */
 export function isExpanded() {
   return hidden("main");
@@ -72,27 +75,43 @@ export function isExpanded() {
 export function toggleExpanded() {
   if (isExpanded()) {
     run("layout.show", { id: "main" });
-    run("layout.resize", { id: "strip", px: shared("command-chair.strip") ?? STRIP_PX });
+    run("layout.resize", { id: "strip", ...(shared(BEFORE) ?? EVEN) });
     return;
   }
-  setShared("command-chair.strip", findNode(layout(), "strip")?.size?.px ?? STRIP_PX);
+  const px = stripPx();
+  setShared(BEFORE, px ? { px } : EVEN);
   run("layout.hide", { id: "main" });
   run("layout.resize", { id: "strip", weight: 1 });
 }
 
-const FITTED = "command-chair.fitted"; // The height last given to the map here.
-const stripPx = () => findNode(layout(), "strip")?.size?.px;
+/** The map's height as it was last fitted to its agents. null: it isn't being fitted. */
+const FITTED = "command-chair.fitted";
 
-/** Gives the map this height, unless the person has dragged it to one of their own. */
+/** Gives the map this height while it's being fitted. Dragging it ends that. */
 export function fitMap(px) {
-  const now = stripPx();
-  if (isExpanded() || !now || now === px || Math.abs(now - (shared(FITTED) ?? STRIP_PX)) > 1) return;
+  const last = shared(FITTED) ?? null;
+  if (last === null || last === px || isExpanded()) return;
+  if (Math.abs((stripPx() ?? 0) - last) > 1) return;
+  sizeMap(px);
+}
+
+function sizeMap(px) {
   setShared(FITTED, px);
   run("layout.resize", { id: "strip", px });
 }
 
-/** Lets the map size itself again after it was dragged. */
-export const refitMap = () => setShared(FITTED, stripPx());
+/** Has the map take only the height its agents need, starting with `px`. */
+export function startFitting(px) {
+  if (isExpanded()) toggleExpanded();
+  sizeMap(px);
+}
+
+/** Gives the map and the terminals half the height each. */
+export function splitEvenly() {
+  if (isExpanded()) toggleExpanded();
+  setShared(FITTED, null);
+  for (const id of ["strip", "main"]) run("layout.resize", { id, ...EVEN });
+}
 
 // ---- the Git and Issues panels
 

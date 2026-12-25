@@ -13,7 +13,7 @@ import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
   currentFleet, currentSpaces, fitMap, focusedId, motionOn, openBody, openMessage, openReply,
-  openSpace, record, refitMap, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
+  openSpace, record, splitEvenly, startFitting, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
 const WATCH_MS = 300;
@@ -58,13 +58,14 @@ export class MapRole {
       if (first) openReply(first);
     }
     if (name === "message") openMessage(focusedId(currentFleet()));
-    if (name === "fit") refitMap();
+    if (name === "half") splitEvenly();
+    if (name === "fit" && this.size) startFitting(fitHeight(currentSpaces(), currentFleet(), this.size.w));
     if (name === "motion") toggleMotion();
     if (name === "git" || name === "issues") togglePanel(name);
     if (name === "demo") toggleDemo().catch((e) => notify({ title: "The simulation didn't start", body: String(e?.message ?? e) }));
   }
 
-  /** Sizes the map to its agents. */
+  /** Sizes the map to its agents, if it's being fitted to them. */
   fit(fleet) {
     if (!this.size) return;
     const px = fitHeight(currentSpaces(), fleet, this.size.w);
