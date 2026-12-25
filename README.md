@@ -77,6 +77,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.board` | Shows the board in place of the map, or the map again |
 | `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
+| `command-chair.summary` | Opens a summary of this repository’s work to copy as Markdown |
 | `command-chair.wall` | Shows the wall in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
@@ -228,6 +229,25 @@ last 15 minutes, hour, 4 hours or day, with helpers under who launched them.
 - It's kept for a day, 2,000 stretches at most, in
   `~/.config/herdr-app/data/command-chair/timeline.json`. It holds agents' names, programs,
   statuses and times. It only records while this layout is the one shown.
+
+### Copy a work summary
+
+Press **Summary** on the timeline or run `command-chair.summary`. Choose **Today**, **Yesterday**
+or **7 days** (including today), by this computer's calendar. **Copy** puts exactly the Markdown
+shown on the clipboard. **Detailed** adds branches, commit subjects and recorded times for agents
+in their current state.
+
+- Merges and commits cover the chosen days. Reviews, work in progress and agents waiting for you
+  show where things stand now. Issue branches link to their issues when available.
+- **Other commits** counts by commit date across the default branch, local branches and detached
+  worktrees. Each commit appears once. Branches without a checkout are read when their latest
+  commit is at least as recent as the start of the range.
+- New work after a pull request's last commit still appears. If that commit isn't available here,
+  the branch is left out with a warning. Rebasing can give commits new IDs, so some may still
+  appear alongside their merged request.
+- Opening or changing days reads up to 100 open and 100 merged requests (on GitLab, recently
+  updated merges), skipping forks, and up to the tracker's issue limit. A line in the copy says
+  what couldn't be read. Switching detail reads nothing more.
 
 ## The wall
 
@@ -513,6 +533,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `commands.js` | The commands all four answer |
 | `timeline.js` | The timeline |
 | `timelinemodel.js` | Who was in what state when, and what a range of it shows. Pure |
+| `summarygit.js` | Reading local branches and worktrees for the summary, excluding published commits |
+| `summary.js`, `summarymodel.js` | Reading the work and showing the summary dialog, then choosing the dates and writing Markdown. The second is pure |
 | `timelinelog.js` | Recording it, and keeping it in a file |
 | `demotimeline.js` | The simulation's past hour. Pure |
 | `issuefocus.js` | The issue the board or Find anything asks Issues to show |

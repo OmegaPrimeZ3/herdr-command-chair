@@ -21,6 +21,7 @@ import { PanelFrame } from "./panelframe.js";
 import { ReplyRole } from "./reply.js";
 import { ReviewRole } from "./reviewview.js";
 import { RosterRole } from "./roster.js";
+import { SummaryRole } from "./summary.js";
 import { TimelineRole } from "./timeline.js";
 import { VitalsRole } from "./vitals.js";
 import { WallRole } from "./wall.js";
@@ -44,6 +45,7 @@ const ROLES = {
   reply: () => new ReplyRole(),
   review: () => new ReviewRole(),
   roster: () => new RosterRole(),
+  summary: () => new SummaryRole(),
   timeline: () => new TimelineRole(),
   vitals: () => new VitalsRole(),
   wall: () => new WallRole(),
