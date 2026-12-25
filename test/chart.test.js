@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chart, grid } from "../mods/command-chair/chart.js";
+import { chart, grid, neighbour } from "../mods/command-chair/chart.js";
 
 const lead = (id, space) => ({ id, space, root: id, depth: 0 });
 const helper = (id, root, space) => ({ id, space, root, depth: 1 });
@@ -32,3 +32,16 @@ for (const [name, w, h] of [["strip", 1300, 300], ["expanded", 1300, 900], ["nar
     }
   });
 }
+
+test("arrows go to the nearest body that way, and stop at the edge", () => {
+  const places = new Map([["lead", { x: 100, y: 100 }], ["left", { x: 40, y: 60 }], ["right", { x: 160, y: 60 }], ["far", { x: 400, y: 100 }]]);
+  const go = (from, direction) => neighbour(places, from, direction);
+  assert.equal(go("lead", [-1, 0]), "left");
+  assert.equal(go("lead", [1, 0]), "right");
+  assert.equal(go("right", [1, 0]), "far");
+  assert.equal(go("far", [1, 0]), "far");
+  assert.equal(go("lead", [0, 1]), "lead");
+  assert.equal(go("left", [0, 1]), "lead");
+  assert.equal(go("gone", [1, 0]), "lead");
+  assert.equal(neighbour(new Map(), null, [1, 0]), null);
+});

@@ -45,6 +45,19 @@ export function hook() {
       return on_click.call(this, handler);
     };
   }
+  for (const make of [div, h_flex, v_flex]) hookKeys(Object.getPrototypeOf(make()));
+}
+
+/** "key <name>" goes to whatever last drew itself as taking keys. */
+function hookKeys(proto) {
+  if (proto.drillKeys) return;
+  const { on_key_down } = proto;
+  Object.defineProperty(proto, "drillKeys", { value: true });
+  proto.on_key_down = function (handler) {
+    // Kept on the prototype, since this outlives the module it was written in.
+    proto.drillPresses.set("key", handler);
+    return on_key_down.call(this, handler);
+  };
 }
 
 /** A row of a virtual list is "row <key>", or "file <key>" for a list that doesn't track its scrolling. */
@@ -68,6 +81,8 @@ function hookLists() {
 /** The handler an id stands for, as a click's. */
 function find(id) {
   if (pressed.has(id)) return pressed.get(id);
+  const chord = /^key (\S+)$/.exec(id ?? "")?.[1];
+  if (chord) return pressed.has("key") ? (_e, cx) => pressed.get("key")({ ...EVENT, key: chord, keystroke: chord, modifiers: {} }, cx) : undefined;
   const [, list, key] = /^(row|file) (\S+)$/.exec(id ?? "") ?? [];
   const handler = pressed.get(list);
   return handler && ((_e, cx) => handler(key, cx));

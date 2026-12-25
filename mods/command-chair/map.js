@@ -10,9 +10,10 @@ import { collisions, readCollisions } from "./collisions.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
 import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
+import { MapKeys } from "./mapkeys.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
 import {
-  currentFleet, currentSpaces, fitMap, focusedId, motionOn, openBody, openMessage, openReply,
+  currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
   openSpace, record, splitEvenly, startFitting, toggleDemo, togglePanel, toggleExpanded, toggleMotion,
 } from "./state.js";
 
@@ -28,6 +29,8 @@ const SKY = { w: 2560, h: 1440 };
 export class MapRole {
   init(cx) {
     this.size = null;
+    this.keys = new MapKeys(cx);
+    this.expanded = isExpanded();
     this.flights = [];
     this.flightCount = 0;
     this.lastSpots = new Map();
@@ -46,13 +49,17 @@ export class MapRole {
         reading = false;
       });
     });
-    cx.spawn(async () => {
-      for (;;) this.command(await nextCommand());
+    cx.spawn(async (cx) => {
+      for (;;) {
+        this.command(await nextCommand());
+        cx.notify();
+      }
     });
   }
 
   command(name) {
     if (name === "expand") toggleExpanded();
+    if (name === "keys") this.keys.start(currentFleet());
     if (name === "reply") {
       const [first] = waiting(currentFleet());
       if (first) openReply(first);
@@ -78,6 +85,12 @@ export class MapRole {
   watch(cx) {
     const fleet = currentFleet();
     this.fit(fleet);
+    // With the terminals away, the keyboard has nowhere better to be.
+    if (isExpanded() && !this.expanded) {
+      this.keys.start(fleet);
+      cx.notify();
+    }
+    this.expanded = isExpanded();
     const before = this.seen;
     // Entering or leaving the simulation swaps the fleet; nothing happened to it.
     const swapped = this.seenDemo !== isDemo();
@@ -138,14 +151,23 @@ export class MapRole {
     // Kept after a body goes: the map redraws before watch() sees it leave.
     for (const [id, place] of places) this.lastSpots.set(id, place);
     const here = focusedId(fleet);
+    const selected = this.keys.selected();
     return root
+      .track_focus(this.keys.handle)
+      .on_key_down((e, cx) => this.keys.press(e, cx, currentFleet(), places))
       .child(image(art("sky")).absolute().left((w - SKY.w) / 2).top((h - SKY.h) / 2).w(SKY.w).h(SKY.h))
       .children(sectors.map((s) => this.sector(t, s, fleet)))
       .children(fleet.filter((b) => b.parent).map((b) => this.link(t, b, places, w, h)))
       .children(isDemo() ? [] : collisions().flatMap((c) => this.collision(t, c, places, w, h)))
-      .children(fleet.map((b) => this.body(t, b, places.get(b.id), b.id === here)).filter(Boolean))
+      .children(fleet.map((b) => this.body(t, b, places.get(b.id), b.id === here, b.id === selected)).filter(Boolean))
       .children(this.flights.flatMap((f) => this.flight(t, f, places)))
-      .children(isDemo() ? [this.demoBadge(t)] : []);
+      .children(isDemo() ? [this.demoBadge(t)] : [])
+      .children(selected ? [this.keyHint(t, fleet.find((b) => b.id === selected))] : []);
+  }
+
+  keyHint(t, body) {
+    const keys = ["↑↓←→ move", "↵ open", ...(body?.status === "blocked" ? ["R answer"] : []), "M message", isExpanded() ? "esc show terminals" : "esc back to the terminal"];
+    return div().absolute().left(12).bottom(10).px(9).py(4).rounded(5).bg("#050914cc").text_size(11).text_color(t.muted).child(keys.join("    "));
   }
 
   sector(t, { space, box }, fleet) {
@@ -202,7 +224,7 @@ export class MapRole {
     ];
   }
 
-  body(t, b, place, isHere) {
+  body(t, b, place, isHere, isSelected) {
     if (!place) return null;
     const { x, y, r } = place;
     const color = statusColor(t, b.status);
@@ -246,6 +268,7 @@ export class MapRole {
       .child(glow)
       .children(beam)
       .child(ring)
+      .children(isSelected ? [centered(div(), r * 2.9).rounded_full().border(2).border_color(t.foreground).bg("#e6eeff14")] : [])
       .children(isHere ? [centered(svg(art("reticle")), r * 3.3).text_color(t.foreground)] : [])
       .child(orb)
       .child(this.label(t, b, box, r));

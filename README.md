@@ -55,6 +55,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
+| `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
 | `command-chair.message` | Opens the message box with the selected agent ticked |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
@@ -66,8 +67,14 @@ These are in the title bar and the command palette (search "Command Chair"):
 They have no keys by default. To add some, put this in `~/.config/herdr-app/keys.json`:
 
 ```json
-"layout:command-chair": { "cmd-shift-m": "command-chair.expand" }
+"layout:command-chair": { "cmd-shift-m": "command-chair.expand", "cmd-shift-k": "command-chair.keys" }
 ```
+
+### On the map with the keyboard
+
+Arrows move between agents by where they are, Enter opens one, R answers one that waits, and M
+writes to it. Escape gives the keyboard back to the terminal, or brings the terminals back when
+the map is expanded.
 
 ### Making room
 
@@ -223,6 +230,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `fleet.js` | Who the agents are, who launched whom, what changed. Pure |
 | `chart.js` | Where everything sits on the map. Pure |
 | `state.js` | Reads Herdr and runs its commands for every pane |
+| `mapkeys.js` | The map's keyboard |
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
 | `panelframe.js` | The frame around Git and around Issues: finds the repository |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
