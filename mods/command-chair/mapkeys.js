@@ -29,7 +29,12 @@ export class MapKeys {
 
   leave() {
     if (isExpanded()) toggleExpanded();
-    if (this.back) run("pane.focus", { terminal: this.back });
+    this.giveBack();
+  }
+
+  /** Returns the keyboard to the terminal, if the map still has it. */
+  giveBack() {
+    if (this.handle.is_focused()) run("pane.focus", this.back ? { terminal: this.back } : {});
   }
 
   /** `places` is chart()'s. Keys it has no use for go on to Herdr's own bindings. */
