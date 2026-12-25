@@ -33,6 +33,10 @@ save("sky", sky(2560, 1440, 620));
 
 save("glow", mask(128, `<defs><radialGradient id="g"><stop offset="0" stop-color="#000" stop-opacity="0.75"/><stop offset="0.35" stop-color="#000" stop-opacity="0.32"/><stop offset="0.7" stop-color="#000" stop-opacity="0.08"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs><circle cx="64" cy="64" r="64" fill="url(#g)"/>`));
 
+// Light on one side only, so that turning it reads as a beam going round. It keeps
+// off the body in the middle, and inside the circle, where turning can't cut it.
+save("beam", mask(128, `<defs><radialGradient id="b" cx="64" cy="37" r="26" gradientTransform="translate(64 37) scale(1.25 1) translate(-64 -37)" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#000" stop-opacity="0.8"/><stop offset="0.4" stop-color="#000" stop-opacity="0.36"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><mask id="m"><rect width="128" height="128" fill="#fff"/><circle cx="64" cy="64" r="26" fill="#000"/></mask></defs><circle cx="64" cy="64" r="62" fill="url(#b)" mask="url(#m)"/>`));
+
 // Two sweeps and a fine tick ring: reads as machinery when it turns.
 save("ring", mask(128, `<circle cx="64" cy="64" r="60" stroke="#000" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="1.5 7.925"/><path d="M64 10a54 54 0 0 1 54 54" stroke="#000" stroke-width="3" stroke-linecap="round"/><path d="M64 118a54 54 0 0 1-46.8-27" stroke="#000" stroke-width="3" stroke-linecap="round"/>`));
 

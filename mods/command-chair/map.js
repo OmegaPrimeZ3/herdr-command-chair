@@ -211,11 +211,10 @@ export class MapRole {
     const box = r * 5;
     const centered = (el, size) => el.absolute().left((box - size) / 2).top((box - size) / 2).w(size).h(size);
 
-    let glow = centered(svg(art("glow")), box).text_color(color).opacity(live ? 0.9 : 0.35);
-    if (motion && live) {
-      const urgent = b.status === "blocked";
-      glow = glow.loop("opacity", { from: urgent ? 0.25 : 0.55, to: 1, period: urgent ? 900 : 2600 });
-    }
+    const glow = centered(svg(art("glow")), box).text_color(color).opacity(live ? 0.8 : 0.35);
+    // It turns because spin() costs Herdr next to nothing; a pulse with loop() took
+    // a third of all its work.
+    const beam = motion && live ? [centered(svg(art("beam")), box).text_color(color).spin(b.status === "blocked" ? 1300 : 5200)] : [];
     let ring = centered(svg(art("ring")), r * 2.7).text_color(color).opacity(live ? 1 : 0.4);
     if (motion && b.status === "working") ring = ring.spin(b.depth ? 3600 : 6000);
 
@@ -245,6 +244,7 @@ export class MapRole {
     if (motion) node = node.spring("left", GLIDE).spring("top", GLIDE);
     return node
       .child(glow)
+      .children(beam)
       .child(ring)
       .children(isHere ? [centered(svg(art("reticle")), r * 3.3).text_color(t.foreground)] : [])
       .child(orb)
