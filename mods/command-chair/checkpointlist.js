@@ -51,7 +51,7 @@ export class CheckpointList {
 
   diff(row) {
     if (isDemo() !== this.demo) return;
-    const what = this.demo ? { sampleCheckpoint: row.count ? SAMPLE : "" } : { checkpoint: row.hash, now: this.view.tree };
+    const what = this.demo ? { sampleCheckpoint: row.count ? SAMPLE : "" } : { checkpoint: row.tree, now: this.view.tree };
     openOverlay({ mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8,
       props: { role: "diff", title: when(row.at) + " to now", repo: this.asked.repo, what } });
   }
@@ -67,13 +67,13 @@ export class CheckpointList {
     if (this.demo !== isDemo()) return box.child(emptyNote("Open Checkpoints again."));
     if (this.error) return box.child(notice(t, this.error, "blocked"));
     if (this.restored) box.child(notice(t, this.demo ? "Restored in the simulation." : "Restored. Choose Before restore to undo.", "done"));
-    const { rows, head, skipped, operation } = this.view;
+    const { rows, skipped, operation } = this.view;
     if (skipped.length) box.child(notice(t, "Over 20 MB, left out: " + skipped.join(", "), "blocked"));
     if (!rows.length) return box.child(emptyNote("No checkpoints yet. They start when an agent works here."));
     const agents = this.agents();
     return box.child(v_flex().id("checkpoint-list").flex_1().min_h(0).overflow_y_scrollbar()
       .children(rows.map((row, i) => {
-        const reason = operation || refusal(head, row.head, agents);
+        const reason = operation || refusal(this.view, row, agents);
         const ask = this.confirm === row;
         const change = (value) => (_e, cx) => { this.confirm = value; cx.notify(); };
         return v_flex().flex_none().py(6).gap(4)

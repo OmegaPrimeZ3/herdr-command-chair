@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, renameSync, rmSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, realpathSync, renameSync, rmSync, statSync, symlinkSync, truncateSync, utimesSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -24,8 +24,10 @@ test("starts include helpers, and only the latest twenty within a week per check
   const old = { id: "other", at: now - 604800001 };
   const gone = { id: "gone", at: now, gone: true };
   assert.deepEqual(expired([...rows, old, gone, { id: "other", at: now }], now), [rows[20], old, gone]);
-  for (const status of ["working", "blocked"]) assert.ok(refusal("a", "a", [{ status }]));
-  assert.equal(refusal("a", "a", [{ status: "idle" }]), "");
+  const at = { head: "a", branch: "b" };
+  for (const status of ["working", "blocked"]) assert.ok(refusal(at, at, [{ status }]));
+  assert.equal(refusal(at, at, [{ status: "idle" }]), "");
+  assert.ok(refusal(at, { ...at, branch: "c" }, []));
 });
 
 function setup(t) {
@@ -119,27 +121,28 @@ test("linked worktrees, ordinary pushes, stale views, operations and ignored col
   rmSync(path(".git/MERGE_HEAD"));
   put(".gitignore", "b\n");
   put("b", "private");
-  await assert.rejects(inspect(repo), /ignore/i);
+  await assert.rejects(go(repo), /Move b aside/);
   assert.equal(readFileSync(path("b"), "utf8"), "private");
   rmSync(path(".gitignore"));
   git("commit", "-qam", "next");
   await assert.rejects(restore(repo, await inspect(repo), row, idle), /commit/);
 });
 
-test("large new files are named and excluded, clean filters apply, hooks stay off", async (t) => {
+test("large new files are named and excluded, no filter or hook runs", async (t) => {
   const { repo, git, put, path } = setup(t);
   put("big", "");
   truncateSync(path("big"), 21000000);
   put(".gitattributes", "small filter=upper\n");
-  git("config", "filter.upper.clean", "tr a-z A-Z");
+  git("config", "filter.upper.clean", "touch ran; tr a-z A-Z");
   put("small", "hello");
   put(".git/hooks/reference-transaction", "#!/bin/sh\nexit 1\n");
   chmodSync(path(".git/hooks/reference-transaction"), 0o755);
   const saved = await checkpoint(repo, "Test");
   assert.deepEqual(saved.skipped, ["big"]);
   const [row] = (await inspect(repo)).rows;
-  assert.equal(git("show", row.hash + ":small"), "HELLO");
-  assert.doesNotMatch(git("ls-tree", row.hash), /big/);
+  assert.equal(git("show", row.tree + ":small"), "hello");
+  assert.throws(() => statSync(path("ran")));
+  assert.doesNotMatch(git("ls-tree", row.tree), /big/);
   assert.equal(git("show", "-s", "--format=%an", row.hash), "Command Chair");
 });
 
@@ -182,23 +185,6 @@ test("submodules record a commit only and cannot be switched by restore", async 
   assert.equal(readFileSync(path("module/a"), "utf8"), "private");
 });
 
-test("restore refuses files Git has been told to treat as unchanged", async (t) => {
-  const { repo, git, put, path } = setup(t);
-  put("a", "base");
-  git("add", ".");
-  git("commit", "-qm", "base");
-  put("a", "saved");
-  await checkpoint(repo, "First");
-  git("restore", "a");
-  git("update-index", "--assume-unchanged", "a");
-  put("a", "hidden work");
-  await assert.rejects(async () => {
-    const view = await inspect(repo);
-    await restore(repo, view, view.rows[0], idle);
-  }, /unchanged/);
-  assert.equal(readFileSync(path("a"), "utf8"), "hidden work");
-});
-
 function committed(t) {
   const files = setup(t);
   files.put("a", "base");
@@ -213,38 +199,62 @@ async function go(repo) {
 }
 
 for (const file of [".gitignore", "sub/.gitignore", ".git/info/exclude", ".git/global"]) {
-  test(`changing ${file} cannot expose previously ignored files`, async (t) => {
+  test(`changing ${file} never deletes or changes what was ignored`, async (t) => {
     const { repo, git, put, path } = committed(t);
     mkdirSync(path("sub"));
     if (file === ".git/global") git("config", "core.excludesFile", path(file));
     put(file, "private\n");
-    put("sub/private", "never store this");
+    put("sub/private", "leave me");
     const blob = git("hash-object", "sub/private");
     await checkpoint(repo, "First");
-    put(file, "");
-    await assert.rejects(go(repo), /ignore/i);
     assert.throws(() => git("cat-file", "-e", blob));
-    assert.equal(readFileSync(path("sub/private"), "utf8"), "never store this");
+    put(file, "");
+    put("a", "later");
+    await go(repo);
+    assert.equal(readFileSync(path("sub/private"), "utf8"), "leave me");
+    assert.equal(readFileSync(path("a"), "utf8"), "base");
+    await go(repo);
+    assert.equal(readFileSync(path("a"), "utf8"), "later");
+    assert.equal(readFileSync(path("sub/private"), "utf8"), "leave me");
+  });
+}
+
+const bytes = (path) => readFileSync(path, "latin1");
+const SETTINGS = [
+  ["a filter attribute", (put) => put(".gitattributes", "* filter=upper\n")],
+  ["text eol=lf", (put) => put(".gitattributes", "* text eol=lf\n")],
+  ["text=auto with CRLF checkout", (put) => put(".gitattributes", "* text=auto eol=crlf\n")],
+  ["autocrlf=input", (put, git) => git("config", "core.autocrlf", "input")],
+  ["autocrlf=true", (put, git) => git("config", "core.autocrlf", "true")],
+  ["ident and an encoding", (put) => put(".gitattributes", "w.bat ident working-tree-encoding=UTF-16\n")],
+];
+for (const [name, set] of SETTINGS) {
+  test(`${name}: bytes come back both ways and no program runs`, async (t) => {
+    const { repo, git, put, path } = committed(t);
+    put("w.bat", "one\r\n$Id$\r\n");
+    git("add", ".");
+    git("commit", "-qm", "crlf");
+    set(put, git);
+    git("config", "filter.upper.clean", "touch .git/ran; tr a-z A-Z");
+    git("config", "filter.upper.smudge", "touch .git/ran; tr a-z A-Z");
+    put("new", "Mixed\r\nlf\n");
+    const first = [bytes(path("w.bat")), bytes(path("new"))];
+    await checkpoint(repo, "First");
+    put("w.bat", "two\n$Id$\n");
+    rmSync(path("new"));
+    await go(repo);
+    assert.deepEqual([bytes(path("w.bat")), bytes(path("new"))], first);
+    await go(repo);
+    assert.equal(bytes(path("w.bat")), "two\n$Id$\n");
+    assert.throws(() => statSync(path("new")));
+    rmSync(path("w.bat"));
+    await go(repo);
+    assert.equal(bytes(path("w.bat")), first[0]);
+    assert.throws(() => statSync(path(".git/ran")));
   });
 }
 
 for (const side of ["then", "now"]) {
-  for (const attr of ["filter=upper", "text eol=lf"]) {
-    test(`lossy ${attr} ${side} prevents restore before writing`, async (t) => {
-      const { repo, git, put, path } = committed(t);
-      git("config", "filter.upper.clean", "tr a-z A-Z");
-      put(".gitattributes", "a " + attr + "\n");
-      const bad = "mixed\r\n";
-      put("a", side === "then" ? bad : "OK\n");
-      await checkpoint(repo, "First");
-      const latest = side === "now" ? bad : "LATER\n";
-      put("a", latest);
-      await assert.rejects(go(repo), /bytes|filter|conversion/i);
-      assert.equal(readFileSync(path("a"), "utf8"), latest);
-      assert.equal((await inspect(repo)).rows.length, 1);
-    });
-  }
-
   test(`a large file omitted ${side} blocks replacing or deleting it`, async (t) => {
     const { repo, put, path } = committed(t);
     put("big", "small");
@@ -256,6 +266,24 @@ for (const side of ["then", "now"]) {
     assert.equal((await inspect(repo)).rows.length, 1);
   });
 }
+
+test("an unchanged large file blocks nothing, tracked or not", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  put("tracked", "");
+  truncateSync(path("tracked"), 21000000);
+  git("add", ".");
+  git("commit", "-qm", "large");
+  put("loose", "");
+  truncateSync(path("loose"), 22000000);
+  await checkpoint(repo, "First");
+  put("a", "later");
+  await go(repo);
+  assert.equal(readFileSync(path("a"), "utf8"), "base");
+  assert.equal(statSync(path("loose")).size, 22000000);
+  put("tracked", "cut");
+  await go(repo);
+  assert.equal(statSync(path("tracked")).size, 21000000);
+});
 
 for (const target of [["-qc", "elsewhere"], ["-q", "--detach"]]) {
   test(`switching ${target[1]} at the same commit invalidates confirmation`, async (t) => {
@@ -296,13 +324,29 @@ test("a same-second same-size edit survives undo with its staged version", async
   assert.equal(git("show", ":a"), "0.08");
 });
 
-test("intent to add is preserved by refusing", async (t) => {
-  const { repo, git, put } = committed(t);
+for (const still of [true, false]) {
+  test(`intent to add comes back, its file ${still ? "there" : "deleted"}`, async (t) => {
+    const { repo, git, put, path } = committed(t);
+    put("b", "new");
+    git("add", "-N", "b");
+    if (!still) rmSync(path("b"));
+    const state = git("status", "--porcelain");
+    await checkpoint(repo, "First");
+    git("add", "-A");
+    put("a", "later");
+    await go(repo);
+    assert.equal(git("status", "--porcelain"), state);
+  });
+}
+
+test("an edit Git was told to overlook is saved and comes back", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  git("update-index", "--assume-unchanged", "a");
+  put("a", "hidden work");
   await checkpoint(repo, "First");
-  put("b", "new");
-  git("add", "-N", "b");
-  await assert.rejects(go(repo), /intent|add -N/i);
-  assert.match(git("status", "--porcelain"), / A b/);
+  put("a", "other");
+  await go(repo);
+  assert.equal(readFileSync(path("a"), "utf8"), "hidden work");
 });
 
 test("a leftover REBASE_HEAD alone does not prevent restore", async (t) => {
@@ -341,55 +385,264 @@ test("a conflicted merge gives instructions without Git object names", async (t)
   put("a", "mine");
   git("commit", "-qam", "mine");
   assert.throws(() => git("merge", "other"));
-  await assert.rejects(inspect(repo), { message: "Finish the Git operation first." });
+  const view = await checkpoint(repo, "First");
+  assert.equal(view.operation, "Finish the Git operation first.");
+  rmSync(join(repo.root, ".git/MERGE_HEAD"));
+  git("reset", "-q", "--hard");
+  await assert.rejects(go(repo), /during a Git operation/);
 });
 
-test("Git still uses an ignored .gitignore, and its old exclusions stay private", async (t) => {
-  const { repo, put, git } = committed(t);
+test("an ignored .gitignore changes nothing about what is left alone", async (t) => {
+  const { repo, put, path } = committed(t);
   put(".git/info/exclude", ".gitignore\n");
   put(".gitignore", "private\n");
-  put("private", "stay out");
-  const hash = git("hash-object", "private");
+  put("private", "stay");
   await checkpoint(repo, "First");
   put(".gitignore", "");
-  await assert.rejects(go(repo), /ignore/i);
-  assert.throws(() => git("cat-file", "-e", hash));
+  await go(repo);
+  assert.equal(readFileSync(path("private"), "utf8"), "stay");
 });
 
-test("a filter change affecting only the target refuses before creating a backup", async (t) => {
-  const { repo, put, git } = committed(t);
-  put(".gitattributes", "new filter=copy\n");
-  git("config", "filter.copy.smudge", "cat");
-  put("new", "mixed");
+for (const action of ["force-add", "reset"]) {
+  test(`an ignored file survives ${action} untouched`, async (t) => {
+    const { repo, git, put, path } = committed(t);
+    put(".gitignore", ".env\n");
+    put(".env", "public");
+    if (action === "reset") {
+      git("add", "-f", ".gitignore", ".env");
+      git("commit", "-qm", "tracked");
+      git("rm", "-q", "--cached", ".env");
+    }
+    const state = git("status", "--porcelain");
+    const blob = git("hash-object", ".env");
+    await checkpoint(repo, "First");
+    if (action === "reset") git("reset", "-q", "--", ".env");
+    else git("add", "-f", ".env");
+    put(".env", "local only");
+    assert.notEqual(git("hash-object", ".env"), blob);
+    await go(repo);
+    assert.equal(readFileSync(path(".env"), "utf8"), "local only");
+    assert.equal(git("status", "--porcelain"), state);
+    await go(repo);
+    assert.equal(readFileSync(path(".env"), "utf8"), "local only");
+  });
+}
+
+test("a harmless ignore edit keeps saving, listing, diff and restore available", async (t) => {
+  const { repo, put, git, path } = committed(t);
   await checkpoint(repo, "First");
-  rmSync(join(repo.root, "new"));
-  git("config", "filter.copy.smudge", "tr a-z A-Z");
-  await assert.rejects(go(repo), /filter/i);
-  assert.equal((await inspect(repo)).rows.length, 1);
+  put(".gitignore", "dist/\n");
+  await checkpoint(repo, "Second");
+  const view = await inspect(repo);
+  assert.equal(view.rows.length, 2);
+  assert.match(await readDiff(repo, { checkpoint: view.rows[1].hash, now: view.tree }), /dist/);
+  await restore(repo, view, view.rows[1], idle);
+  assert.throws(() => readFileSync(path(".gitignore")));
+  put(".gitignore", "dist/\n");
+  git("add", ".");
+  git("commit", "-qm", "rules");
+  await checkpoint(repo, "Third");
+  assert.equal((await inspect(repo)).rows[0].agent, "Third");
 });
 
-test("intent to add survives even if its file has since been deleted", async (t) => {
+for (const rules of [".gitignore", "sub/.gitignore"]) {
+  test(`undo works after an agent adds ${rules} and makes the ignored files`, async (t) => {
+    const { repo, put, path, git } = committed(t);
+    mkdirSync(path("sub/node_modules"), { recursive: true });
+    await checkpoint(repo, "First");
+    put(rules, ".env\nnode_modules/\n");
+    put("sub/.env", "made later");
+    put("sub/node_modules/x", "made later");
+    put("a", "agent");
+    await go(repo);
+    assert.equal(readFileSync(path("a"), "utf8"), "base");
+    await go(repo);
+    assert.equal(readFileSync(path("a"), "utf8"), "agent");
+    assert.equal(readFileSync(path(rules), "utf8"), ".env\nnode_modules/\n");
+    assert.equal(readFileSync(path("sub/.env"), "utf8"), "made later");
+    assert.equal(readFileSync(path("sub/node_modules/x"), "utf8"), "made later");
+    await checkpoint(repo, "Again");
+    assert.doesNotMatch(git("status", "--porcelain"), /env/);
+  });
+}
+
+test("an ignored file that would be written over blocks, and is named", async (t) => {
+  const { repo, put, path } = committed(t);
+  put("b", "saved");
+  await checkpoint(repo, "First");
+  put(".gitignore", "b\n");
+  put("b", "private");
+  await assert.rejects(go(repo), /Move b aside/);
+  assert.equal(readFileSync(path("b"), "utf8"), "private");
+  put("b", "saved");
+  await go(repo);
+  assert.equal(readFileSync(path("b"), "utf8"), "saved");
+});
+
+test("a folder swapped for a symlink comes back, and undoes", async (t) => {
   const { repo, git, put, path } = committed(t);
+  mkdirSync(path("dir"));
+  put("dir/child", "one");
+  git("add", ".");
+  git("commit", "-qm", "dir");
   await checkpoint(repo, "First");
+  renameSync(path("dir"), path("moved"));
+  symlinkSync("moved", path("dir"));
+  await go(repo);
+  assert.equal(readFileSync(path("dir/child"), "utf8"), "one");
+  assert.throws(() => statSync(path("moved")));
+  await go(repo);
+  assert.equal(readlinkSync(path("dir")), "moved");
+  assert.equal(readFileSync(path("moved/child"), "utf8"), "one");
+});
+
+test("a rename of case only comes back both ways", async (t) => {
+  const { repo, git, path } = committed(t);
+  await checkpoint(repo, "First");
+  git("mv", "-f", "a", "A");
+  await go(repo);
+  assert.deepEqual(readdirSync(repo.root).sort(), [".git", "a"]);
+  await go(repo);
+  assert.deepEqual(readdirSync(repo.root).sort(), [".git", "A"]);
+  assert.equal(readFileSync(path("A"), "utf8"), "base");
+});
+
+test("a repository made inside is left alone, and blocks only what would change it", async (t) => {
+  const { repo, git, put, path } = committed(t);
+  mkdirSync(path("u"));
+  put("u/f", "one");
+  await checkpoint(repo, "First");
+  git("init", "-q", "u");
+  put("u/f", "two");
+  await assert.rejects(go(repo), /another repository/);
+  assert.equal(readFileSync(path("u/f"), "utf8"), "two");
+  put("u/f", "one");
+  mkdirSync(path("clone"));
+  git("init", "-q", "clone");
+  put("clone/x", "theirs");
+  rmSync(path("u/.git"), { recursive: true });
+  put("a", "later");
+  await go(repo);
+  assert.equal(readFileSync(path("clone/x"), "utf8"), "theirs");
+});
+
+test("lists longer than one argument can be are saved and restored", async (t) => {
+  const { repo, put, path } = committed(t);
+  put(".gitignore", "*.pyc\n");
+  const long = "x".repeat(200);
+  for (let i = 0; i < 6000; i++) put(long + i + ".pyc", "");
+  await checkpoint(repo, "First");
+  put("a", "later");
+  await go(repo);
+  assert.equal(readFileSync(path("a"), "utf8"), "base");
+});
+
+test("text=auto never converts a symlink", async (t) => {
+  const { repo, path, put, git } = committed(t);
+  put(".gitattributes", "* text=auto\n");
+  symlinkSync("a", path("link"));
+  git("add", ".");
+  git("commit", "-qm", "link");
+  await checkpoint(repo, "First");
+  put("a", "changed");
+  await go(repo);
+  assert.equal(readlinkSync(path("link")), "a");
+});
+
+test("permissions come back exactly", async (t) => {
+  const { repo, put, path } = committed(t);
+  put("private", "mine");
+  chmodSync(path("private"), 0o600);
+  chmodSync(path("a"), 0o640);
+  await checkpoint(repo, "First");
+  rmSync(path("private"));
+  chmodSync(path("a"), 0o755);
+  await go(repo);
+  assert.equal(statSync(path("private")).mode & 0o777, 0o600);
+  assert.equal(statSync(path("a")).mode & 0o777, 0o640);
+});
+
+for (const kind of ["auto", "input", "ignored"]) {
+  test(`a checkpoint batches Git work for ${kind}`, async (t) => {
+    const { repo, put, path, git } = committed(t);
+    if (kind === "auto") put(".gitattributes", "* text=auto\n");
+    if (kind === "input") git("config", "core.autocrlf", "input");
+    put(".gitignore", "node_modules/\n");
+    mkdirSync(path("node_modules"));
+    for (let i = 0; i < 16; i++) {
+      put("f" + i, "first\n");
+      if (kind === "ignored") {
+        mkdirSync(path("node_modules/p" + i));
+        put("node_modules/p" + i + "/.gitignore", "*.log");
+      }
+    }
+    git("add", ".");
+    git("commit", "-qm", "many");
+    for (let i = 0; i < 16; i++) put("f" + i, "second\n");
+    const trace = path(".git/trace");
+    process.env.GIT_TRACE = trace;
+    try { await checkpoint(repo, "First"); } finally { delete process.env.GIT_TRACE; }
+    const calls = readFileSync(trace, "utf8").split("\n").filter((l) => l.includes("built-in: git "));
+    assert.ok(!calls.some((l) => l.includes("node_modules/p")), "walked ignored packages");
+    assert.ok(calls.filter((l) => /cat-file|hash-object|checkout-index/.test(l)).length < 16, "per-file Git processes");
+  });
+}
+
+
+test("names Git or a shell could misread come back both ways", async (t) => {
+  const { repo, put, path, git } = committed(t);
+  const names = [":x", ":(top)", "\"q\"", "back\\slash\\n", "cr\r", "new\nline", " space ", "*", "-", "--"];
+  mkdirSync(path(":d"));
+  names.push(":d/:y");
+  for (const name of names) put(name, "one " + name);
+  await checkpoint(repo, "First");
+  for (const name of names) rmSync(path(name));
+  put(":z", "later");
+  await go(repo);
+  for (const name of names) assert.equal(readFileSync(path(name), "utf8"), "one " + name);
+  assert.throws(() => statSync(path(":z")));
+  await go(repo);
+  assert.equal(readFileSync(path(":z"), "utf8"), "later");
+  for (const name of names) assert.throws(() => statSync(path(name)));
+});
+
+for (const [kind, args, after] of [["split index", [], ["update-index", "--split-index"]], ["SHA-256", ["--object-format=sha256"], null]]) {
+  test(`${kind}: a checkpoint comes back`, async (t) => {
+    const { repo, git, put, path } = setup(t);
+    if (args.length) {
+      rmSync(path(".git"), { recursive: true });
+      git("init", "-qb", "main", ...args);
+      git("config", "user.name", "Test");
+      git("config", "user.email", "test@example.com");
+    }
+    put("a", "base");
+    git("add", ".");
+    git("-c", "commit.gpgsign=false", "commit", "-qm", "base");
+    if (after) git(...after);
+    put("b", "staged");
+    git("add", "b");
+    const state = git("status", "--porcelain");
+    await checkpoint(repo, "First");
+    put("a", "later");
+    git("add", "a");
+    for (const file of readdirSync(path(".git"))) if (file.startsWith("sharedindex.")) rmSync(join(path(".git"), file));
+    if (after) git("read-tree", "HEAD");
+    await go(repo);
+    assert.equal(git("status", "--porcelain"), state);
+    assert.equal(readFileSync(path("a"), "utf8"), "base");
+  });
+}
+
+test("staged content outlives a clean-up of Git's objects", async (t) => {
+  const { repo, git, put } = committed(t);
+  put("a", "only staged");
+  git("add", "a");
+  put("a", "on disk");
   put("b", "new");
   git("add", "-N", "b");
-  rmSync(path("b"));
-  const index = readFileSync(path(".git/index"));
-  await assert.rejects(go(repo), /intent|add -N/i);
-  assert.deepEqual(readFileSync(path(".git/index")), index);
-});
-
-test("a new clean filter cannot silently reuse a cached index entry", async (t) => {
-  const { repo, put, git, path } = committed(t);
-  put(".gitattributes", "a filter=case\n");
-  git("config", "filter.case.clean", "cat");
-  put("a", "old");
   await checkpoint(repo, "First");
-  put("a", "Mixed");
-  git("add", "a");
-  const later = new Date(Date.now() + 5000);
-  utimesSync(path(".git/index"), later, later);
-  git("config", "filter.case.clean", "tr a-z A-Z");
-  await assert.rejects(go(repo), /filter/i);
-  assert.equal(readFileSync(path("a"), "utf8"), "Mixed");
+  git("reset", "-q", "--hard");
+  git("gc", "-q", "--prune=now");
+  await go(repo);
+  assert.equal(git("show", ":a"), "only staged");
 });

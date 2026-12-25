@@ -12,8 +12,10 @@ export function expired(rows, now) {
   });
 }
 
-export function refusal(head, saved, agents) {
-  if (head !== saved) return "The commit changed. You can still read the diff.";
+export function refusal(now, saved, agents) {
+  if (now.head !== saved.head) return "The commit changed. You can still read the diff.";
+  if (now.branch !== saved.branch) return "Another branch is checked out. Switch back first.";
+  if (saved.during) return "Saved during a Git operation. You can still read the diff.";
   if (agents.some((a) => ["working", "blocked"].includes(a.status))) return "Wait for the agent to finish first.";
   return "";
 }

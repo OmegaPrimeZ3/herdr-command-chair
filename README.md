@@ -210,23 +210,23 @@ when an agent starts working**.
 - Open **… → Checkpoints…** in Git. Click a time or agent to see what changed since then.
   **Refresh** compares again. **Go back to this** asks before replacing files, removing later
   additions and restoring what was staged. To undo, go back to **Before restore**.
-- Wait for agents in that checkout to finish, including any waiting for an answer. Finish any
-  Git operation first. A working or waiting helper with no known folder also blocks restore.
-  If the commit changed, only the diff is available. Switching branches or detaching after
-  opening the list means you need to refresh. Checkpoints skip sparse checkouts, files
-  marked assume-unchanged and checkouts with pending `git add -N` entries.
-- Ignored files stay put. Changing ignore rules pauses checkpoints and comparisons until
-  the rules match again or the previous checkpoints expire. New files over 20 MB are left
-  out and named. Restore stops if the list of omitted paths changes.
-- Git's filters run as for adding and checking out files. Restore stops if a conversion
-  changes file bytes or Git can no longer reproduce the saved version.
-  LFS stores pointers and needs the corresponding objects to restore. A submodule records
-  only its commit. Restore stops if it would have to switch that commit.
+- A checkpoint holds the exact bytes and permissions of every tracked file, and of every new
+  file Git doesn't ignore at that moment. Line ending settings, attributes and filters are not
+  applied, so none of your filter programs run. LFS files are saved whole, not as pointers.
+- Going back only touches files that differ. It deletes a file only if it was just saved in
+  **Before restore**, and never one that is ignored now or was when the checkpoint was made. If
+  a file that isn't saved is in the way, it names it and changes nothing.
+- It refuses while an agent in that checkout works or waits for an answer (a helper with no
+  known folder counts), during a merge or other Git operation, on another branch or commit, and
+  if it would have to change a submodule, another repository inside the folder, or a file over
+  20 MB. Such large files are left out and named, unless the last commit already has them.
+  A checkpoint made during a Git operation can only be compared.
+- Ownership, extended attributes and empty folders are not saved.
 - Command Chair keeps the newest 20 per checkout for up to seven days. It checks for old
   entries and removed worktrees when saving or listing checkpoints. A small
   `command-chair-id` file in each checkout's Git directory identifies it, even if another
-  checkout later uses the same path. These unsigned commits
-  use a temporary index and no hooks. They leave branches and stashes alone.
+  checkout later uses the same path. The commits are unsigned, run no hooks and leave
+  branches and stashes alone.
 - The local refs under `refs/command-chair/checkpoints/` can include uncommitted work.
   Ordinary `git push`, `git push --all` and `git push --tags` leave them here.
   **`git push --mirror` would send them**, as would a custom push that includes those refs.
@@ -441,7 +441,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `conflict.js`, `conflictfile.js` | The dialog for a conflicted file; reading and settling one |
 | `conflicttext.js` | Finds the conflicts in a text, and puts it back together. Pure |
 | `checkpoint.js`, `checkpoints.js` | Saving and restoring a checkout with Git, and when to save it |
-| `checkpointguard.js` | Checkout identity, ignore rules and byte comparisons for Git filters |
+| `checkpointguard.js` | What going back may write and delete, and doing it |
 | `checkpointlist.js`, `checkpointmodel.js` | The checkpoint dialog and its rules for keeping and restoring snapshots. The second is pure |
 | `stash.js` | Putting work aside |
 | `branchpicker.js` | The list of branches to switch to or merge |
@@ -477,6 +477,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`, and for
 context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Checkpoints also use `mktemp`, `ln`,
-`cat`, `date`, `cp`, `cmp`, `rm`, `basename` and `tr`. It reaches the
+`cat`, `cp`, `rm`, `rmdir`, `chmod`, `mv`, `touch`, `date`, `paste`, `basename`, `sort`, `stat`, `xargs`
+and `tr`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.
