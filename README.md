@@ -70,6 +70,8 @@ them to resize, or hide either one. Both follow the focused terminal's repositor
 terminal isn't in one, they list the repositories under its folder; the one you pick applies
 to both and is kept for the space. Click its name to pick another.
 
+- Git has two tabs: **Changes**, to stage and commit, and **History**, the last 100 commits.
+  Click a file or a commit to read its diff.
 - Pull only fast-forwards, and nothing force-pushes or discards changes.
 - "Open a pull request" opens GitHub's form; you send it from there.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`

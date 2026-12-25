@@ -4,7 +4,7 @@ import { exec, focused, home, panes, setShared, shared, spaces } from "herdr";
 import { LOG_FORMAT, parseLog, parseRemote, parseStatus } from "./gitmodel.js";
 
 export const NETWORK_MS = 120000;
-const LOG_COUNT = 12;
+const LOG_COUNT = 100;
 // Reads leave the index alone, so they never get in the way of an agent's git.
 const READ = ["--no-optional-locks"];
 

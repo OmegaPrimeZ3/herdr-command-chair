@@ -1,4 +1,5 @@
-// The Git panel: branch, pull request, changes to stage and commit, history.
+// The Git panel: branch and pull request, over a tab of changes to stage and
+// commit and a tab of history.
 
 import { div, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
@@ -25,6 +26,7 @@ export class GitPanel extends RepoPanel {
     this.branchName = InputState.new({ placeholder: "New branch name" });
     this.branchName.on("submit", (_e, cx) => this.create(cx));
     this.drafts = new Map();
+    this.tab = "changes";
     super.init(cx);
   }
 
@@ -107,12 +109,27 @@ export class GitPanel extends RepoPanel {
       .children(this.branches ? [this.branchList(t, s)] : [])
       .children(this.prRow(t, s))
       .children(problem ? [notice(t, problem, "blocked")] : [])
-      .child(this.commitBox(t, s))
-      .child(v_flex().id("git-lists").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
-        .children(this.files(t, "Staged", s.staged, true))
-        .children(this.files(t, "Changes", s.unstaged, false))
-        .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")])
-        .children(this.history(t, s.log)));
+      .child(this.tabs(t, s))
+      .children(this.tab === "history" ? [this.history(t, s.log)] : [this.commitBox(t, s), this.changes(t, s)]);
+  }
+
+  tabs(t, s) {
+    // A file can be both staged and changed again since.
+    const count = new Set([...s.staged, ...s.unstaged].map((f) => f.path)).size;
+    const tab = (id, label) => textButton(t, `git-tab-${id}`, label, (_e, cx) => {
+      this.tab = id;
+      cx.notify();
+    }, { quiet: true, active: this.tab === id });
+    return h_flex().flex_none().px(8).pb(8).gap(6)
+      .child(tab("changes", count ? `Changes ${count}` : "Changes"))
+      .child(tab("history", "History"));
+  }
+
+  changes(t, s) {
+    return v_flex().id("git-changes").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
+      .children(this.files(t, "Staged", s.staged, true))
+      .children(this.files(t, "Not staged", s.unstaged, false))
+      .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")]);
   }
 
   branchRow(t, s) {
@@ -191,12 +208,12 @@ export class GitPanel extends RepoPanel {
   }
 
   history(t, log) {
-    if (!log.length) return [];
-    return [heading(t, "History"), ...log.map((c) =>
+    if (!log.length) return emptyNote("No commits yet.");
+    return v_flex().id("git-history").flex_1().min_h(0).overflow_y_scrollbar().pb(8).children(log.map((c) =>
       h_flex().id(`git-commit-${c.hash}`).flex_none().h(26).px(12).gap(8).items_center().cursor_pointer()
         .hover((el) => el.bg(t.hover)).on_click(() => this.diff(`${c.hash} ${c.subject}`, { hash: c.hash }))
         .child(div().flex_none().text_size(11).font_family(MONO).text_color(t.accent).child(c.hash))
         .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.muted).child(c.subject))
-        .child(div().flex_none().text_size(11).text_color(t.dim).child(elapsed(c.at, Date.now()))))];
+        .child(div().flex_none().text_size(11).text_color(t.dim).child(elapsed(c.at, Date.now())))));
   }
 }
