@@ -15,11 +15,12 @@ import { collisionLabel, diffFleet, tripFor, waiting } from "./fleet.js";
 import { runPending } from "./launcher.js";
 import { MapKeys } from "./mapkeys.js";
 import { MONO, art, programIcon, statusColor } from "./kit.js";
-import { boardShown, takeAsked } from "./stage.js";
+import { shownView, takeAsked } from "./stage.js";
 import {
   currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
   openSpace, panelShows, record, startFitting, toggleExpanded,
 } from "./state.js";
+import { timelineLog } from "./timelinelog.js";
 import { Welcome } from "./welcome.js";
 
 const WATCH_MS = 300;
@@ -71,7 +72,11 @@ export class MapRole {
     });
   }
 
-  /** The commands that need this map; the board asks for them here too. */
+  close() {
+    return timelineLog.flush(Date.now());
+  }
+
+  /** The commands that need this map; the views in its place ask for them here too. */
   command(name) {
     if (name === "keys") this.keys.start(currentFleet());
     else if (name === "fit") {
@@ -93,7 +98,8 @@ export class MapRole {
     runPending(cx);
     const fleet = currentFleet();
     this.fit(fleet);
-    const hidden = boardShown(); // The board is in its place.
+    timelineLog.watch(cx, fleet, Date.now());
+    const hidden = shownView() !== "map"; // The board or the timeline is in its place.
     if (!hidden) for (const name of takeAsked()) this.command(name);
     // With the terminals away, the keyboard has nowhere better to be.
     if (isExpanded() && !this.expanded && !hidden) {

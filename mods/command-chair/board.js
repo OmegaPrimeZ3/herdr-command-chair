@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { checking, nextCommand, openOverlay, theme } from "herdr";
 import { cards, factsText } from "./boardmodel.js";
 import { readBoardTrees } from "./boardread.js";
-import { runCommand } from "./commands.js";
+import { runAwayFromMap } from "./commands.js";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
 import { forgeFor } from "./forges/index.js";
@@ -17,7 +17,7 @@ import { RepoPanel } from "./panel.js";
 import { PrLookup } from "./prlookup.js";
 import { repoKey } from "./repo.js";
 import { RepoFinder } from "./repofinder.js";
-import { askMap, boardShown, toggleBoard } from "./stage.js";
+import { boardShown } from "./stage.js";
 import { currentFleet, goToSpace, openBody, openReply, panelShows, togglePanel } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
 import { issueWorktrees, newSpace, removeWorktree, spaceAt } from "./worktrees.js";
@@ -41,7 +41,7 @@ export class BoardRole extends RepoPanel {
     if (checking()) return;
     cx.spawn(async (cx) => {
       for (;;) {
-        this.command(await nextCommand());
+        runAwayFromMap(await nextCommand(), "board");
         cx.notify();
       }
     });
@@ -101,14 +101,6 @@ export class BoardRole extends RepoPanel {
     if (source) listed.refresh(cx, ISSUES_MS, async () => ({ issues: await (await clientFor(source)).list(false, "") }));
     this.refresh(cx, TREES_MS, readBoardTrees);
     this.prs.ask(cx, repo, this.trees ?? []);
-  }
-
-  command(name) {
-    if (name === "fit") askMap(name);
-    else if (name === "keys") {
-      toggleBoard();
-      askMap(name);
-    } else runCommand(name);
   }
 
   // ---- what's on it

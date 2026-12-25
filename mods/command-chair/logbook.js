@@ -11,6 +11,12 @@ export function addEntries(entries, fresh) {
   }).slice(0, IN_ALL);
 }
 
+/** "14:05". */
+export function clock(at) {
+  const d = new Date(at);
+  return [d.getHours(), d.getMinutes()].map((n) => String(n).padStart(2, "0")).join(":");
+}
+
 /** One group per agent, by its latest entry: [{ latest, earlier }]. */
 export function byAgent(entries) {
   const groups = new Map();
