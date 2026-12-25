@@ -53,6 +53,7 @@ These are in the title bar and the command palette (search "Mothership"):
 |---|---|
 | `mothership.expand` | Fills the window with the map, or brings the terminals back |
 | `mothership.reply` | Opens the agent that has waited longest, to answer it |
+| `mothership.fit` | Lets the map size itself again after you dragged it |
 | `mothership.git` | Shows or hides Git |
 | `mothership.issues` | Shows or hides issues |
 | `mothership.motion` | Turns animation off or on |
@@ -64,6 +65,16 @@ They have no keys by default. To add some, put this in `~/.config/herdr-app/keys
 "layout:mothership": { "cmd-shift-m": "mothership.expand" }
 ```
 
+### Making room
+
+- **The map sizes itself.** It's a strip with a few agents and grows as more start or launch
+  helpers. It shrinks back after two quiet minutes. Drag its edge and it keeps your size
+  until you run `mothership.fit`.
+- **Click a panel's title to fold it.** Git and Issues share a column, so folding one opens
+  the other. Agents always stays open.
+- **Agents** are listed by who needs you: blocked, finished, working, then idle.
+- **The log** has one row per agent. The number on the right opens what it did before.
+
 ## Git and issues
 
 Git and Issues are separate panels, one above the other on the right. Drag the line between
@@ -71,24 +82,28 @@ them to resize, or hide either one. Both follow the focused terminal's repositor
 terminal isn't in one, they list the repositories under its folder; the one you pick applies
 to both and is kept for the space. Click its name to pick another.
 
-- Git has two tabs: **Changes**, to stage and commit, and **History**, the last 100 commits
+- The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
+  review, pull request and stash.
+- The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
 - Authors' pictures come from GitHub, for repositories there, by asking which account wrote
   each commit. No email is sent anywhere. Everyone else gets a plain icon.
 - Click the branch to switch, find one or create one. Picking a remote's branch makes a local
   one that follows it.
-- **Stash** puts everything uncommitted aside, new files too, under the name typed in the
-  message box. Stashes are listed below the changes, to read, **Restore** or **Delete**. A
+- **Stash changes** puts everything uncommitted aside, new files too, under the name typed in
+  the message box. A **Stashes** tab then lists them, to read, **Restore** or **Delete**. A
   repository's worktrees share them. Edits come back unstaged.
 - Pull only fast-forwards. When you and the remote both have new commits, it opens a merge.
 - Nothing force-pushes. Only aborting a merge and deleting a stash discard anything, and both
   ask first.
+- Typing in **Find an issue** narrows the ones loaded. Enter searches the whole tracker, inside
+  issues too.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/mothership/issues`.
 
 ### Merging
 
-**Merge…** merges the branch you pick into the one you're on. A remote's branch is fetched first.
+**Merge a branch…** in the **…** menu merges the branch you pick into the one you're on. A remote's branch is fetched first.
 
 - **Write the message for me** fills in "Merge `feat/x` into `main`" and a list of the commits
   coming in: those since the branch was split off or last merged. You can edit it before
@@ -122,8 +137,8 @@ other's files or yours.
 
 ### Finishing a branch
 
-- **Review** shows everything the branch's commits change, against the remote's default branch.
-- **Create a pull request…** (GitHub only) fills in the title and the commits, and "Closes #12"
+- **Review what's new** shows everything the branch's commits change, against the remote's default branch.
+- **Create a pull request…** (GitHub only) is in the **…** menu too. It fills in the title and the commits, and "Closes #12"
   on an issue's branch. Edit it, then **Push and create**.
 - When checks fail or a reviewer comments, **Ask its agent to fix** tells the agent on that
   branch what failed and where to read it. If there is none, it starts one. The agent commits
@@ -183,6 +198,8 @@ npm run art    # redraws mods/mothership/art from tools/build-art.mjs
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
 | `panelframe.js` | The frame around Git and around Issues: finds the repository |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
+| `folding.js`, `layouttree.js` | Folding panels |
+| `logbook.js`, `issuesearch.js` | What the log keeps; narrowing issues. Pure |
 | `diff.js` | The diff dialog |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |

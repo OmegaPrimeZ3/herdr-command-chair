@@ -49,5 +49,8 @@ save("issue", icon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.
 save("refresh", icon(`<path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/>`));
 save("tune", icon(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`));
 save("person", icon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>`));
+save("down", icon(`<path d="M12 5v14M6 13l6 6 6-6"/>`));
+save("up", icon(`<path d="M12 19V5M6 11l6-6 6 6"/>`));
+save("more", icon(`<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>`));
 save("plus", icon(`<path d="M12 5v14M5 12h14"/>`));
 save("minus", icon(`<path d="M5 12h14"/>`));

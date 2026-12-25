@@ -7,7 +7,7 @@
 //   clean(config)     the settings tidied up; throws what's wrong with them
 //   token(config)     { account, page }: the token it needs, or null
 //   client(config, token)
-//     list(mine)      open issues, latest change first
+//     list(mine, words)  open issues, latest change first; only those matching `words`, if any
 //     read(id)        one issue, with author, body and comments
 //     create(title, body), comment(id, body), setOpen(id, open)
 //   command(config, id)  how an agent reads an issue itself, if a tool can

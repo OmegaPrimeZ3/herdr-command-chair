@@ -32,7 +32,7 @@ export const github = {
   client({ project }) {
     const at = ["--repo", project];
     return {
-      list: async (mine) => (await ghJson(["issue", "list", ...at, "--limit", LIMIT, ...(mine ? ["--assignee", "@me"] : []), "--json", LIST])).map(issueOf),
+      list: async (mine, words) => (await ghJson(["issue", "list", ...at, "--limit", LIMIT, ...(mine ? ["--assignee", "@me"] : []), ...(words ? [`--search=${words} sort:updated-desc`] : []), "--json", LIST])).map(issueOf),
       async read(id) {
         const i = await ghJson(["issue", "view", String(id), ...at, "--json", `${LIST},body,author,comments`]);
         const by = (x) => x.author?.login ?? "ghost";

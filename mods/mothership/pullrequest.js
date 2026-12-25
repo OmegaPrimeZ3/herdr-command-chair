@@ -38,13 +38,17 @@ export class PullRequest {
     });
   }
 
+  /** Whether the branch can have a new one: it has none, or work since the last. */
+  canCreate({ branch, trunk, log }) {
+    const { pr } = this;
+    if (pr === undefined || this.branch !== branch || !trunk || trunk.name === branch) return false;
+    return !pr || isPast(pr, log[0]?.at ?? 0);
+  }
+
   render(t, repo, status) {
     const { pr } = this;
     if (pr === undefined || this.branch !== status.branch) return [];
-    if (!pr) {
-      const create = this.create(t, status);
-      return create ? [h_flex().flex_none().px(8).pb(8).child(create)] : [];
-    }
+    if (!pr) return [];
     const state = prState(pr);
     const next = this.next(t, repo, status);
     return [v_flex().flex_none().mx(8).mb(8).rounded(6).bg(t.raised)
@@ -56,16 +60,11 @@ export class PullRequest {
       .children(next ? [h_flex().px(4).pb(4).child(next)] : [])];
   }
 
-  create(t, { branch, trunk }) {
-    if (!trunk || trunk.name === branch) return null;
-    return textButton(t, "git-new-pr", "Create a pull request…", (_e, cx) => this.panel.open(cx, "pr"), { active: this.panel.opened === "pr" });
-  }
-
-  /** Failures and reviews go to an agent; a merged worktree can go; new work needs a new one. */
+  /** Failures and reviews go to an agent; a merged worktree can go. */
   next(t, repo, status) {
     const { pr } = this;
     const latest = status.log[0]?.at ?? 0;
-    if (isPast(pr, latest)) return this.create(t, status);
+    if (isPast(pr, latest)) return null;
     if (pr.state === "MERGED" && repo.root !== repo.main) {
       return textButton(t, "git-pr-done", "Remove this worktree…", () => removeWorktree(repo.root, repo.on), { quiet: true });
     }

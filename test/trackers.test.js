@@ -33,6 +33,8 @@ test("gitlab: list, read, write", async (t) => {
   assert.equal(calls[0].origin, "https://gitlab.corp.example");
   assert.equal(calls[0].query.scope, "assigned_to_me");
   assert.equal(calls[0].headers.Authorization, "Bearer tok");
+  await client.list(false, "log in");
+  assert.deepEqual([calls[0].query.search, calls[1].query.search], [undefined, "log in"]);
   assert.deepEqual((await client.read(4)).comments, [{ author: "cy", body: "hi" }]);
   await client.create("A", "B");
   await client.comment(4, "C");
@@ -62,6 +64,8 @@ test("jira: list, create, and close through the project's own workflow", async (
   assert.equal(first.url, "https://acme.atlassian.net/browse/PROJ-7");
   assert.equal(calls[0].query.jql, 'project = "PROJ" AND statusCategory != Done AND assignee = currentUser() ORDER BY updated DESC');
   assert.equal(calls[0].headers.Authorization, `Basic ${Buffer.from("me@acme.example:tok").toString("base64")}`);
+  await client.list(false, '"log" OR project = X');
+  assert.equal(calls[1].query.jql, 'project = "PROJ" AND statusCategory != Done AND text ~ "log  OR project   X" ORDER BY updated DESC');
   assert.equal((await client.read("PROJ-7")).body, "## Why");
   await client.create("A", "B");
   assert.deepEqual(calls.at(-1).body, { fields: { project: { key: "PROJ" }, issuetype: { name: "Task" }, summary: "A", description: "B" } });
@@ -105,6 +109,8 @@ test("shortcut: list, create in the named workflow, finish and reopen", async (t
   assert.deepEqual(Object.keys(first).sort(), KEYS);
   assert.deepEqual([first.key, first.people], ["sc-12", ["ann"]]);
   assert.equal(calls.find((c) => c.at.includes("search")).query.query, "!is:done !is:archived owner:me team:ops");
+  await client.list(false, "log in");
+  assert.equal(calls.findLast((c) => c.at.includes("search")).query.query, "!is:done !is:archived team:ops log in");
   const read = await client.read(12);
   assert.deepEqual([read.author, read.comments], ["unknown", [{ author: "ann", body: "hi" }]]);
   await client.create("A", "B");

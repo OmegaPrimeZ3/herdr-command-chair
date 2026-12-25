@@ -6,6 +6,7 @@ import { Input, InputState, TextView, Textarea, TextareaState, h_flex, v_flex } 
 import { theme } from "herdr";
 import { elapsed } from "./fleet.js";
 import { selectedAgent, sendToAgent, startAgent } from "./handoff.js";
+import { matchingIssues } from "./issuesearch.js";
 import { MONO, art, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { goToSpace } from "./state.js";
@@ -15,10 +16,18 @@ import { WorktreeSetup } from "./worktreesetup.js";
 import { issueWorktrees, removeWorktree, spaceAt } from "./worktrees.js";
 
 const READ_MS = 60000;
+const TWO_LINES = 38;
 
 export class IssuesPanel extends RepoPanel {
   init(cx) {
     this.mine = false;
+    this.words = ""; // What the tracker was last asked to look for.
+    this.find = InputState.new({ placeholder: "Find an issue" });
+    this.find.on("change", (_e, cx) => {
+      if (this.words && !this.typed()) this.search(cx);
+      cx.notify();
+    });
+    this.find.on("submit", (_e, cx) => this.search(cx));
     this.title = InputState.new({ placeholder: "Title" });
     this.title.on("change", (_e, cx) => cx.notify());
     this.body = TextareaState.new({ placeholder: "Describe it", rows: 8 });
@@ -43,6 +52,19 @@ export class IssuesPanel extends RepoPanel {
     this.go({ view: repo && !this.source ? "setup" : "list" });
     this.title.set_value("");
     this.body.set_value("");
+    this.words = "";
+    this.find.set_value("");
+  }
+
+  typed() {
+    return this.find.value().trim();
+  }
+
+  /** Has the tracker look, which also finds words inside issues and ones not loaded. */
+  search(cx) {
+    this.words = this.typed();
+    this.issues = null;
+    this.open(cx, { view: "list" });
   }
 
   /** view: "list", "issue" (with its id), "new" or "setup". */
@@ -65,7 +87,7 @@ export class IssuesPanel extends RepoPanel {
   }
 
   tick(cx) {
-    const { at, mine, source } = this;
+    const { at, mine, words, source } = this;
     if (at.view === "setup") this.setup.tick(cx);
     if (!["list", "issue"].includes(at.view)) return;
     this.refresh(cx, READ_MS, async (repo) => {
@@ -73,7 +95,7 @@ export class IssuesPanel extends RepoPanel {
       const worktrees = await issueWorktrees(repo);
       return at.view === "issue"
         ? { worktrees, issue: await client.read(at.id) }
-        : { worktrees, issues: await client.list(mine) };
+        : { worktrees, issues: await client.list(mine, words) };
     });
   }
 
@@ -125,20 +147,35 @@ export class IssuesPanel extends RepoPanel {
   }
 
   list(t) {
-    if (!this.issues) return this.readError ? div() : emptyNote("Reading issues…");
-    if (!this.issues.length) return emptyNote(this.mine ? "No open issues assigned to you." : "No open issues.");
+    return v_flex().flex_1().min_h(0)
+      .child(h_flex().flex_none().px(8).pb(8).child(field(t, "issues-find", Input.new(this.find))))
+      .child(this.results(t));
+  }
+
+  /** Typing narrows what's loaded at once. Enter asks the tracker. */
+  results(t) {
+    if (!this.issues) return this.readError ? div() : emptyNote(this.words ? `Searching for "${this.words}"…` : "Reading issues…");
+    const typed = this.typed();
+    const asked = typed === this.words;
+    const shown = asked ? this.issues : matchingIssues(this.issues, typed);
+    const none = typed ? `No open issue here matches "${typed}".` : this.mine ? "No open issues assigned to you." : "No open issues.";
     return v_flex().id("issues-list").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
-      .children(this.issues.map((issue) =>
-        h_flex().id(`issue-${issue.id}`).flex_none().px(12).py(6).gap(8).items_start().cursor_pointer()
-          .hover((el) => el.bg(t.hover)).on_click((_e, cx) => this.open(cx, { view: "issue", id: issue.id }))
-          .child(div().flex_none().pt(1).text_size(11).font_family(MONO).text_color(t.accent).child(issue.key))
-          .child(
-            v_flex().flex_1().min_w(0).gap(2)
-              .child(div().truncate().text_size(12).text_color(t.foreground).child(issue.title))
-              .child(div().truncate().text_size(11).text_color(t.dim)
-                .child([...(this.worktreeOf(issue) ? ["Has a worktree"] : []), ...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ") || "No labels")),
-          )
-          .child(div().flex_none().pt(1).text_size(11).text_color(t.dim).child(elapsed(Date.parse(issue.updated), Date.now())))));
+      .children(shown.map((issue) => this.row(t, issue)))
+      .children(shown.length ? [] : [emptyNote(none)])
+      .children(asked ? [] : [h_flex().px(8).pt(4).child(textButton(t, "issues-search", `Search all of ${this.source.tracker.name}`, (_e, cx) => this.search(cx)))]);
+  }
+
+  row(t, issue) {
+    const facts = [...(this.worktreeOf(issue) ? ["Has a worktree"] : []), ...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ");
+    return h_flex().id(`issue-${issue.id}`).flex_none().px(12).py(6).gap(8).items_start().cursor_pointer()
+      .hover((el) => el.bg(t.hover)).on_click((_e, cx) => this.open(cx, { view: "issue", id: issue.id }))
+      .child(div().flex_none().pt(1).text_size(11).font_family(MONO).text_color(t.accent).child(issue.key))
+      .child(
+        v_flex().flex_1().min_w(0).gap(2)
+          .child(div().max_h(TWO_LINES).overflow_hidden().whitespace_normal().text_size(12).text_color(t.foreground).child(issue.title))
+          .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : []),
+      )
+      .child(div().flex_none().pt(1).text_size(11).text_color(t.dim).child(elapsed(Date.parse(issue.updated), Date.now())));
   }
 
   detail(t) {

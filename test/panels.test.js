@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { chart, fitHeight } from "../mods/mothership/chart.js";
 import { byUrgency } from "../mods/mothership/fleet.js";
+import { matchingIssues } from "../mods/mothership/issuesearch.js";
 import { addEntries, byAgent } from "../mods/mothership/logbook.js";
 
 const body = (id, space, status, lead) => ({ id, space, status, root: lead ?? id, depth: lead ? 1 : 0 });
@@ -34,4 +35,13 @@ test("the log has one group per agent, and a busy one doesn't push others out", 
   const [busy, quiet] = byAgent(log);
   assert.deepEqual([busy.latest.at, busy.earlier.length], [60, 19]);
   assert.deepEqual(quiet, { latest: { id: "quiet", at: 0 }, earlier: [] });
+});
+
+test("typing narrows issues by every word, in any field", () => {
+  const issues = [{ key: "#12", title: "Fix the Login", labels: ["bug"], people: ["ann"] }, { key: "#120", title: "Dark mode", labels: [], people: [] }];
+  const keys = (typed) => matchingIssues(issues, typed).map((i) => i.key);
+  assert.deepEqual(keys("login BUG"), ["#12"]);
+  assert.deepEqual(keys("#12"), ["#12", "#120"]);
+  assert.deepEqual(keys("login dark"), []);
+  assert.deepEqual(keys(" "), ["#12", "#120"]);
 });

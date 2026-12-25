@@ -32,7 +32,7 @@ export const gitlab = {
   client({ host, project }, token) {
     const call = api("GitLab", `https://${host}/api/v4/projects/${encodeURIComponent(project)}`, token ? { Authorization: `Bearer ${token}` } : {});
     return {
-      list: async (mine) => (await call("GET", `/issues?${query({ state: "opened", scope: mine ? "assigned_to_me" : "all", order_by: "updated_at", per_page: 50 })}`)).map(issueOf),
+      list: async (mine, words) => (await call("GET", `/issues?${query({ state: "opened", scope: mine ? "assigned_to_me" : "all", order_by: "updated_at", per_page: 50, ...(words && { search: words }) })}`)).map(issueOf),
       async read(id) {
         // Notes need a login even on public projects: show the issue without them.
         const [i, notes] = await Promise.all([

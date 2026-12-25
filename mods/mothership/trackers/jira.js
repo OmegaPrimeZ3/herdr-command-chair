@@ -32,6 +32,12 @@ export function base64(text) {
   return out;
 }
 
+/** The rest of a JQL query, without the characters its text search gives a meaning. */
+function matching(words) {
+  const plain = (words ?? "").replace(/[^\p{L}\p{N}\s]+/gu, " ").trim();
+  return plain && ` AND text ~ "${plain}"`;
+}
+
 export const jira = {
   id: "jira",
   name: "Jira",
@@ -65,8 +71,8 @@ export const jira = {
       open: f.status.statusCategory.key !== "done",
     });
     return {
-      async list(mine) {
-        const jql = `project = "${project}" AND statusCategory != Done${mine ? " AND assignee = currentUser()" : ""} ORDER BY updated DESC`;
+      async list(mine, words) {
+        const jql = `project = "${project}" AND statusCategory != Done${mine ? " AND assignee = currentUser()" : ""}${matching(words)} ORDER BY updated DESC`;
         const { issues } = await call("GET", `/search/jql?${query({ jql, maxResults: 50, fields: FIELDS })}`);
         // A wrong or expired token gets an empty list too; only this call refuses it.
         if (!issues.length) await call("GET", "/myself");

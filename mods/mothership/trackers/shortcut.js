@@ -30,9 +30,9 @@ export const shortcut = {
       open: !s.completed,
     });
     return {
-      async list(mine) {
+      async list(mine, words) {
         const [people, me] = await Promise.all([names(), mine ? call("GET", "/member") : null]);
-        const search = ["!is:done", "!is:archived", ...(me ? [`owner:${me.mention_name}`] : []), filter].filter(Boolean).join(" ");
+        const search = ["!is:done", "!is:archived", ...(me ? [`owner:${me.mention_name}`] : []), filter, words].filter(Boolean).join(" ");
         const found = await call("GET", `/search/stories?${query({ query: search, page_size: 25, detail: "slim" })}`);
         return found.data.map((s) => storyOf(s, people)).sort((a, b) => b.updated.localeCompare(a.updated));
       },

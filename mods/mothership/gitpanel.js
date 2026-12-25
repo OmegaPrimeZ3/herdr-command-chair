@@ -1,5 +1,5 @@
-// The Git panel: branch, remote, merging and pull request, over a tab of changes
-// to stage, commit or stash and a tab of history.
+// The Git panel: branch, remote and pull request, over a tab of changes to stage
+// and commit, a tab of history and one of stashes. The rest is in a menu.
 
 import { div, image, svg } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
@@ -9,7 +9,7 @@ import { BranchPicker } from "./branchpicker.js";
 import { avatarFor, readAvatars } from "./avatars.js";
 import { createPr } from "./github.js";
 import { switchable } from "./gitmodel.js";
-import { MONO, art, emptyNote, field, heading, iconButton, notice, textButton } from "./kit.js";
+import { MONO, art, countButton, emptyNote, field, heading, iconButton, notice, textButton } from "./kit.js";
 import { agentOn, assign } from "./handoff.js";
 import { conflictTask } from "./handofftext.js";
 import { abortMerge, finishMerge, merge, readMerge } from "./merge.js";
@@ -118,7 +118,7 @@ export class GitPanel extends RepoPanel {
     else this.act(cx, "Pulling", git.pull);
   }
 
-  /** Opens "branches", "merge" or "pr", or closes it. `from` is a branch to merge right away. */
+  /** Opens "branches", "merge", "pr" or "more", or closes it. `from` is a branch to merge right away. */
   open(cx, what, from) {
     if (this.opened === what && !from) {
       this.close();
@@ -126,9 +126,9 @@ export class GitPanel extends RepoPanel {
       return;
     }
     const { repo, status } = this;
-    if (what === "pr") {
+    if (what === "pr" || what === "more") {
       this.opened = what;
-      this.prForm.show(cx, repo, status);
+      if (what === "pr") this.prForm.show(cx, repo, status);
       cx.notify();
       return;
     }
@@ -167,7 +167,7 @@ export class GitPanel extends RepoPanel {
     return v_flex().flex_1().min_h(0)
       .child(this.branchRow(t, s))
       .children(this.opened === "branches" ? [this.picker.render(t)] : [])
-      .children(this.merging ? [] : [this.remoteRow(t, s)])
+      .children(this.opened === "more" && !this.merging ? [this.menu(t, s)] : [])
       .children(this.pullRequest.render(t, this.repo, s))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(this.body(t, s));
@@ -181,19 +181,24 @@ export class GitPanel extends RepoPanel {
 
   tabbed(t, s) {
     if (this.tab === "history") return [this.tabs(t, s), this.history(t, s.log)];
-    return [this.tabs(t, s), this.merging ? this.mergeBox(t, s) : this.commitBox(t, s), this.changes(t, s)];
+    if (this.tab === "stashes" && this.stashes.length) return [this.tabs(t, s), this.stashList(t)];
+    const changed = s.staged.length + s.unstaged.length > 0;
+    const box = this.merging ? [this.mergeBox(t, s)] : changed ? [this.commitBox(t, s)] : [];
+    return [this.tabs(t, s), ...box, this.changes(t, s)];
   }
 
   tabs(t, s) {
     // A file can be both staged and changed again since.
     const count = new Set([...s.staged, ...s.unstaged].map((f) => f.path)).size;
+    const shown = this.tab === "stashes" && !this.stashes.length ? "changes" : this.tab;
     const tab = (id, label) => textButton(t, `git-tab-${id}`, label, (_e, cx) => {
       this.tab = id;
       cx.notify();
-    }, { quiet: true, active: this.tab === id });
+    }, { quiet: true, active: shown === id });
     return h_flex().flex_none().px(8).pb(8).gap(6)
       .child(tab("changes", count ? `Changes ${count}` : "Changes"))
-      .child(tab("history", "History"));
+      .child(tab("history", "History"))
+      .children(this.stashes.length ? [tab("stashes", `Stashes ${this.stashes.length}`)] : []);
   }
 
   changes(t, s) {
@@ -204,8 +209,11 @@ export class GitPanel extends RepoPanel {
       .children(this.files(t, "Staged", s.staged, true))
       .children(conflicts.length ? [heading(t, `Conflicts ${conflicts.length}`, this.askButton(t, "git-ask-conflicts", s, "Conflicts", () => conflictTask(this.merging?.message.split("\n")[0] ?? null, conflicts.map((f) => f.path)))), ...this.rows(t, conflicts, false, resolve, "Mark as resolved")] : [])
       .children(this.files(t, "Not staged", s.unstaged.filter((f) => !conflicts.includes(f)), false, stageAll))
-      .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")])
-      .children(this.stashes.length ? [heading(t, `Stashed ${this.stashes.length}`), ...this.stashes.map((e) => this.stashRow(t, e))] : []);
+      .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")]);
+  }
+
+  stashList(t) {
+    return v_flex().id("git-stashes").flex_1().min_h(0).overflow_y_scrollbar().pb(8).children(this.stashes.map((e) => this.stashRow(t, e)));
   }
 
   /** Gives the job `task()` describes to the agent on this branch, or to a new one. */
@@ -227,7 +235,9 @@ export class GitPanel extends RepoPanel {
       .child(v_flex().flex_1().min_w(0).gap(2)
         .child(div().truncate().text_size(12).text_color(t.foreground).child(name ?? "Unnamed"))
         .child(div().truncate().text_size(11).text_color(t.dim).child(`${branch}  ${elapsed(at, Date.now())}`)))
-      .child(textButton(t, `git-stash-restore-${hash}`, "Restore", press((cx) => this.act(cx, "Restoring", (repo) => restoreStash(repo, hash))), { quiet: true, disabled: Boolean(this.merging) }))
+      .child(textButton(t, `git-stash-restore-${hash}`, "Restore", press((cx) => this.act(cx, "Restoring", (repo) => restoreStash(repo, hash), () => {
+        this.tab = "changes";
+      })), { quiet: true, disabled: Boolean(this.merging) }))
       .child(textButton(t, `git-stash-drop-${hash}`, sure ? "Delete for good?" : "Delete", press((cx) => {
         this.dropping = sure ? null : hash;
         if (sure) this.act(cx, "Deleting", (repo) => dropStash(repo, hash));
@@ -242,33 +252,46 @@ export class GitPanel extends RepoPanel {
           .child(svg(art("branch")).size(13).flex_none().text_color(t.accent))
           .child(div().flex_1().min_w(0).truncate().text_size(12).text_color(t.foreground).child(s.branch ?? "No branch (detached)")),
       )
-      .child(this.busy
-        ? div().text_size(11).text_color(t.working).child(`${this.busy}…`)
-        : iconButton("git-fetch", art("refresh"), "Fetch from the remote", false, (_e, cx) => this.act(cx, "Fetching", git.fetchRemote)));
+      .children(this.busy
+        ? [div().text_size(11).text_color(t.working).child(`${this.busy}…`)]
+        : this.merging ? [] : this.remoteButtons(t, s));
   }
 
-  remoteRow(t, s) {
+  remoteButtons(t, s) {
     const canPush = s.branch && s.hasHead && (s.ahead || !s.upstream);
-    const count = (label, n) => (n ? `${label} ${n}` : label);
-    return h_flex().flex_none().px(8).pb(8).gap(6)
-      .child(textButton(t, "git-pull", count("Pull", s.behind), (_e, cx) => this.pull(cx), { disabled: !s.upstream }))
-      .child(textButton(t, "git-push", s.upstream ? count("Push", s.ahead) : "Publish", (_e, cx) => this.push(cx), { disabled: !canPush }))
-      .child(textButton(t, "git-merge", "Merge…", (_e, cx) => this.open(cx, "merge"), { active: this.opened === "merge", disabled: !s.branch || !s.hasHead }))
+    return [
+      countButton(t, "git-pull", "down", s.behind, s.upstream ? "Pull" : "Nothing to pull from yet", (_e, cx) => this.pull(cx), !s.upstream),
+      countButton(t, "git-push", "up", s.ahead, s.upstream ? "Push" : "Publish this branch", (_e, cx) => this.push(cx), !canPush),
+      iconButton("git-more", art("more"), "Fetch, merge, review, stash…", this.opened === "more", (_e, cx) => this.open(cx, "more")),
+    ];
+  }
+
+  /** What isn't needed every minute. Only what can be done now is listed. */
+  menu(t, s) {
+    const item = (id, label, go) => textButton(t, `git-menu-${id}`, label, (_e, cx) => {
+      this.close();
+      go(cx);
+      cx.notify();
+    }, { quiet: true });
+    const name = this.message.value().trim();
+    const dirty = s.hasHead && s.staged.length + s.unstaged.length > 0 && !conflictsIn(s).length;
+    return v_flex().flex_none().mx(8).mb(8).p(4).rounded(6).bg(t.popover).border(1).border_color(t.border)
+      .child(item("fetch", "Fetch from the remote", (cx) => this.act(cx, "Fetching", git.fetchRemote)))
+      .children(s.branch && s.hasHead ? [item("merge", `Merge a branch into ${s.branch}…`, (cx) => this.open(cx, "merge"))] : [])
       .children(s.trunk && s.hasHead && s.branch !== s.trunk.name
-        ? [textButton(t, "git-review", "Review", () => this.diff(`${s.branch ?? "This commit"}, since ${s.trunk.name}`, { since: s.trunk.ref }))]
-        : []);
+        ? [item("review", `Review what's new since ${s.trunk.name}`, () => this.diff(`${s.branch ?? "This commit"}, since ${s.trunk.name}`, { since: s.trunk.ref }))]
+        : [])
+      .children(this.pullRequest.canCreate(s) ? [item("pr", "Create a pull request…", (cx) => this.open(cx, "pr"))] : [])
+      .children(dirty ? [item("stash", name ? `Stash changes as "${name}"` : "Stash changes", (cx) => this.stash(cx))] : []);
   }
 
   commitBox(t, s) {
-    const canStash = s.hasHead && s.staged.length + s.unstaged.length > 0 && !conflictsIn(s).length;
-    const disabled = !s.staged.length || !this.message.value().trim();
+    const disabled = !this.message.value().trim();
     return v_flex().flex_none().px(8).pb(8).gap(6)
       .child(h_flex().child(field(t, "git-message", Input.new(this.message))))
-      .child(h_flex().gap(6)
-        .child(textButton(t, "git-stash", "Stash", (_e, cx) => this.stash(cx), { disabled: !canStash }))
-        .child(div().flex_1())
+      .children(s.staged.length ? [h_flex().gap(6).justify_end()
         .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, (cx) => this.push(cx)), { disabled })] : [])
-        .child(textButton(t, "git-commit", s.staged.length ? `Commit ${s.staged.length}` : "Commit", (_e, cx) => this.commit(cx), { primary: true, disabled })));
+        .child(textButton(t, "git-commit", `Commit ${s.staged.length}`, (_e, cx) => this.commit(cx), { primary: true, disabled }))] : []);
   }
 
   /** In place of the commit box while a merge waits on conflicts. */
