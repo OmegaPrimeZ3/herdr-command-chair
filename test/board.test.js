@@ -271,3 +271,22 @@ test("a list that was cut says so under To do", async (t) => {
   assert.equal(await said(49), false);
   assert.equal(await said(50), true);
 });
+
+test("both cards name the other issue for a committed conflict", async t => {
+  const found = await setup(t);
+  const six = treeForSix(found);
+  writeFileSync(join(six, "done"), "different\n");
+  run(six, "add", "done");
+  run(six, "commit", "-qm", "Other change");
+  agentIn(six);
+  app.layout = { id: "stage", active: "board" };
+  const { role, cx } = await board(t, found.repo);
+  for (let i = 0; i < 4; i++) {
+    role.tick(cx);
+    await cx.settle();
+  }
+  const drawn = role.render();
+  assert.match(textOf(byId(drawn, "board-card-" + found.tree)), /Conflicts with #6/);
+  assert.match(textOf(byId(drawn, "board-card-" + six)), /Conflicts with #5/);
+  assert.equal(app.ran.filter(line => line.includes("merge-tree")).length, 3);
+});

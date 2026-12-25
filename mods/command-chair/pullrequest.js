@@ -146,10 +146,14 @@ export class PullRequest {
     }));
   }
 
+  hasLanded(status) {
+    return this.branch === status.branch && this.pr?.state === "MERGED" && this.landed?.all && this.landed.key === landedKey(this.pr, status);
+  }
+
   /** Failures and reviews go to an agent; a worktree whose work is all in can go. */
   next(t, repo, status) {
     const { pr } = this;
-    if (pr.state === "MERGED" && repo.root !== repo.main && this.landed?.all && this.landed.key === landedKey(pr, status)) {
+    if (repo.root !== repo.main && this.hasLanded(status)) {
       return [textButton(t, "git-pr-done", "Remove this worktree…", () => removeWorktree(repo.root, repo.on), { quiet: true })];
     }
     if (pr.state !== "OPEN" || status.toPush) return []; // Unpushed commits may be the fix.

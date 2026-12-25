@@ -9,6 +9,8 @@ import { readBoardTrees } from "./boardread.js";
 import { runAwayFromMap } from "./commands.js";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
+import { Forecast } from "./forecast.js";
+import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
 import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
 import { noteIssues } from "./known.js";
@@ -60,6 +62,7 @@ export class BoardRole extends RepoPanel {
       return;
     }
     super.show(repo);
+    this.forecast = new Forecast();
     this.trees = null;
     this.trunk = null;
     this.prs = new PrLookup();
@@ -107,6 +110,7 @@ export class BoardRole extends RepoPanel {
     }
     this.refresh(cx, TREES_MS, readBoardTrees);
     this.prs.ask(cx, repo, this.trees ?? []);
+    forecastTrees(cx, this, true);
   }
 
   // ---- what's on it
@@ -215,15 +219,17 @@ export class BoardRole extends RepoPanel {
   column(t, { id, title, cards: all }) {
     const color = t[COLORS[id]];
     const more = all.length - MOST_CARDS;
-    return v_flex().flex_1().min_w(COLUMN_PX).h_full().overflow_hidden().rounded(10).bg(t.surface).border(1).border_color(t.border)
-      .child(div().flex_none().h(2).bg(color))
-      .child(h_flex().flex_none().h(HEADER_PX).px(10).gap(6).items_center()
-        .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(title))
-        .child(div().flex_none().text_size(11).font_family(MONO).text_color(all.length ? color : t.dim).child(String(all.length))))
-      .child(v_flex().id(`board-column-${id}`).flex_1().min_h(0).overflow_y_scrollbar().px(6).pb(6).gap(6)
-        .children(all.slice(0, MOST_CARDS).map((card) => this.card(t, card)))
-        .children(more > 0 ? [emptyNote(`${more} more not shown.`)] : [])
-        .children(id === "todo" ? this.cut() : []));
+    // Laid over its place, so that long words in it don't make it wider than its share.
+    return div().relative().flex_1().min_w(COLUMN_PX).h_full()
+      .child(v_flex().absolute().left(0).top(0).size_full().overflow_hidden().rounded(10).bg(t.surface).border(1).border_color(t.border)
+        .child(div().flex_none().h(2).bg(color))
+        .child(h_flex().flex_none().h(HEADER_PX).px(10).gap(6).items_center()
+          .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(title))
+          .child(div().flex_none().text_size(11).font_family(MONO).text_color(all.length ? color : t.dim).child(String(all.length))))
+        .child(v_flex().id(`board-column-${id}`).flex_1().min_h(0).overflow_y_scrollbar().px(6).pb(6).gap(6)
+          .children(all.slice(0, MOST_CARDS).map((card) => this.card(t, card)))
+          .children(more > 0 ? [emptyNote(`${more} more not shown.`)] : [])
+          .children(id === "todo" ? this.cut() : [])));
   }
 
   /** Trackers list only so many. */
@@ -253,6 +259,7 @@ export class BoardRole extends RepoPanel {
           .child(stateMark(t, agent.status, { size: 6 }))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent.name)))
         .child(div().truncate().text_color(t.muted).child(agent.activity || STATUS_LABEL[agent.status]))] : [])
+      .children(warnings(t, this, card.tree))
       .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : [])
       .children(pr ? [h_flex().gap(6).items_center().text_size(11)
         .child(div().flex_none().font_family(MONO).text_color(t.dim).child(`${forgeFor(this.repo).mark}${pr.pr.number}`))

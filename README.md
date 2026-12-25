@@ -75,7 +75,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | Command | What it does |
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
-| `command-chair.board` | Shows the board in place of the map, or the map again |
+| `command-chair.board` | Shows the board with merge warnings, or the map again |
 | `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
 | `command-chair.summary` | Opens a summary of this repository’s work to copy as Markdown |
 | `command-chair.wall` | Shows the wall in place of the map, or the map again |
@@ -85,7 +85,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.message` | Opens the message box with the selected agent ticked and **Saved** beside the draft |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
-| `command-chair.git` | Shows or hides Git, including the local checks under the branch |
+| `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
 | `command-chair.looks` | Opens **Looks**, also behind **Looks** in **Commands and keys** |
@@ -343,6 +343,25 @@ out of the command and its output. In Git, press **Run** under the branch or **S
   running after 30 minutes. While it's closed it can't enforce that limit.
 - In the simulation the first run fails. Stage a file and run again, or ask the simulated agent to fix it.
 
+### Which branches conflict
+
+With Git 2.38 or later, **Conflicts with main** means Git found a conflict between the
+branch as committed and the default branch as last fetched. Point at the warning for
+the files. Uncommitted changes are left out.
+
+- The board and **Worktrees** also show **Conflicts with #12** on the other branch and
+  the matching warning on #12. When each branch has an agent, uncommitted changes or
+  an open pull request, Git checks for changes to the same files, files in the way of
+  folders and changes inside folders that may have moved.
+- Under the checked out branch, Git shows conflicts with the default branch and any
+  conflicts already found with other worktrees. **Ask its agent to bring main in**
+  asks it to merge the default branch, settle the conflicts, test and commit without
+  pushing. If there's no agent, the button offers to start one. Nothing is sent until you click.
+- Git tries the merges in temporary storage while a view is open and the window active.
+  It uses Git's defaults, so a real merge with custom rules or drivers can turn out
+  differently. It checks up to 60 pairs, default branch first, and remembers results by commit.
+  A missing warning can also mean a pair hasn't been checked or took over 10 seconds.
+
 ### Merging
 
 **Merge a branch…** in the **…** menu merges the branch you pick into the one you're on. A remote's branch is fetched first.
@@ -576,6 +595,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `prfeedback.js`, `feedbackdialog.js` | Its review comments and failed checks in the card; the dialog for one |
 | `feedbackmodel.js` | What the card says of them, what an agent is told, the end of a log. Pure |
 | `avatars.js` | Authors' pictures |
+| `forecastmodel.js` | Which branches to compare and what a merge result means. Pure |
+| `forecast.js`, `forecastview.js` | Trying merges in temporary storage, remembering results and showing conflicts |
 | `collisions.js` | Agents changing the same files |
 | `usage.js`, `usagescripts.js` | Finding and reading agents' logs; the programs that pick the numbers out |
 | `usagemodel.js` | From those numbers to what's shown. Pure |
@@ -606,7 +627,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`, and for
-context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Reviews also use `mktemp`, `rm`, `rmdir`,
+context and tokens `sed`, `awk`, `ls`, `tail`, `head` and `lsof`. Merge forecasts use `env`. Forecasts and reviews use `mktemp` and `rm`. Reviews also use `rmdir`,
 `xargs` and `readlink`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
 on GitLab it also calls GitLab's.
