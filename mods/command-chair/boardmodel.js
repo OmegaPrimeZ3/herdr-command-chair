@@ -104,3 +104,27 @@ export function cards(issues, worktrees, agents, pullRequests, started = new Set
   if (queued.length) all.sort((a, b) => (a.position ?? queued.length + 1) - (b.position ?? queued.length + 1));
   return COLUMNS.map((column) => ({ ...column, cards: all.filter((card) => card.column === column.id) }));
 }
+
+const needsPerson = ({ agent }) => ["blocked", "error"].includes(agent?.status);
+
+/** Keep the original queue positions and count hidden cards that need an answer. */
+export function narrow(columns, { words = "", active = false }) {
+  const terms = words.toLowerCase().split(/\s+/).filter(Boolean);
+  const matches = ({ key, title, labels, tree, agent, queued, column }) => {
+    if (active && column === "todo" && !agent && !tree && !queued) return false;
+    if (!terms.length) return true;
+    const text = [key, title, ...labels, tree?.branch, agent?.name].join(" ").toLowerCase();
+    return terms.every(word => text.includes(word));
+  };
+  const filtered = active || terms.length > 0;
+  let hidden = 0;
+  const shown = columns.map(column => {
+    const all = column.cards;
+    const cards = filtered ? all.filter(matches) : all;
+    // Wherever it stands: one with a pull request is in another column than Needs you.
+    hidden += all.filter((card) => needsPerson(card) && !cards.includes(card)).length;
+    const count = filtered ? `${cards.length} of ${all.length}` : String(all.length);
+    return { ...column, cards, count };
+  });
+  return { columns: shown, hidden };
+}

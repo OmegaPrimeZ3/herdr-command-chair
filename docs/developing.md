@@ -24,7 +24,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `panelframe.js` | The frame around Git and around Issues |
 | `repofinder.js` | Which repository the panels and the board are about |
 | `board.js`, `boardread.js` | The board; reading its worktrees |
-| `boardmodel.js` | Which column each card is in. Pure |
+| `boardmodel.js` | Which column each card is in and which cards match the filters. Pure |
 | `stage.js` | Whether the map, the board, the timeline or the wall is shown |
 | `commands.js` | The commands all four answer |
 | `timeline.js` | The timeline |
