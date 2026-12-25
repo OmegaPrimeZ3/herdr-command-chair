@@ -142,7 +142,7 @@ function repository(t) {
   t.after(() => {
     github.requests = requests;
     timelineLog.spans = null;
-    Object.assign(app, { agents: [], panes: [], coreTerminals: [], before: null });
+    Object.assign(app, { agents: [], panes: [], terminals: [], before: null });
     rmSync(root, { recursive: true });
   });
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe",
@@ -225,7 +225,7 @@ test("waiting helpers belong to their lead unless their folder is another reposi
   git("init", "-b", "main", "nested");
   app.agents = [{ address: "t1", status: "working", title: "Lead" }];
   app.panes = [{ terminal: "t1", cwd: root, branch: "main" }];
-  app.coreTerminals = [
+  app.terminals = [
     { address: "t2", parent: "t1", status: "blocked", name: "Helper", cwd: root },
     { address: "t3", parent: "t1", status: "blocked", name: "Private", cwd: join(root, "nested") },
   ];

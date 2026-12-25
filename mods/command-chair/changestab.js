@@ -2,7 +2,6 @@
 
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
-import { openOverlay } from "herdr";
 import { Drafts } from "./drafts.js";
 import { conflictTask } from "./handofftext.js";
 import { art, counted, emptyNote, field, fileLabel, heading, iconButton, textButton } from "./kit.js";
@@ -10,6 +9,7 @@ import { abortMerge, finishMerge } from "./merge.js";
 import { readSides } from "./operation.js";
 import { checkoutKey, commit, push } from "./repo.js";
 import { stage, stageShown, unstage } from "./staging.js";
+import { openConflict } from "./state.js";
 
 const MAX_ROWS = 200;
 export const conflictsIn = (status) => status.unstaged.filter((f) => f.mark === "U");
@@ -78,10 +78,7 @@ export class ChangesTab {
   }
 
   openConflict(path) {
-    openOverlay({
-      mod: "command-chair", kind: "dialog", width: 0.8, height: 0.8,
-      props: { role: "conflict", repo: this.panel.repo, path },
-    });
+    openConflict(this.panel.repo, path);
   }
 
   /** In place of the commit box: going on with one of these commits by itself, and can stop again. */

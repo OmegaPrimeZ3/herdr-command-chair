@@ -5,6 +5,7 @@ import { window as win } from "herdr";
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { MONO, emptyNote, notice, textButton } from "./kit.js";
+import { noteRepo } from "./known.js";
 import { findRepo, nearbyRepos, pickRepo, place } from "./repo.js";
 
 const LOOK_MS = 10000; // For a repository, while there is none.
@@ -45,6 +46,7 @@ export class RepoFinder {
       const nearby = repo ? [] : await nearbyRepos(at).catch(() => []);
       if (key !== this.key) return; // The person moved on meanwhile.
       this.lookedAt = Date.now();
+      noteRepo(repo, at);
       const found = JSON.stringify([repo, nearby, at.picked]);
       if (found === this.found) return;
       this.found = found;

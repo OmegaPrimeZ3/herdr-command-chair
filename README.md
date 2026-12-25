@@ -14,6 +14,8 @@ The map expanded, with `command-chair.expand`:
 - **Status is color, motion and shape.** Working turns, needs you is a red beacon with a "!",
   hit an error has a cross, finished a check, idle an open ring. Lists show the same shapes.
 - **Four looks** to choose from: Deep space, Ember, Daylight and High contrast.
+- **Find anything** with the magnifier in the title bar: agents, spaces, issues, worktrees,
+  branches, changed files, commands and saved instructions, in one box as you type.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
@@ -87,6 +89,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
 | `command-chair.looks` | Opens **Looks**, also behind **Looks** in **Commands and keys** |
+| `command-chair.find` | Opens **Find anything**, also behind the magnifier in the title bar. Suggested key: `cmd-k` |
 | `command-chair.help` | Opens **Commands and keys**, also behind the **?** in the title bar |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
 
@@ -97,6 +100,35 @@ welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 ```json
 "layout:command-chair": { "cmd-shift-m": "command-chair.expand", "cmd-shift-k": "command-chair.keys" }
 ```
+
+### Find anything
+
+Type the starts of words, part of a word, or letters in order: `rfw` finds "Refund webhooks".
+Up and down pick a row, **Enter** does the first thing shown at its right, **Tab** the second
+and **Escape** closes it. A click and a right-click do the same.
+
+| Found | Enter | Tab |
+|---|---|---|
+| Agent | Goes to it, or opens it to answer when it waits | Message |
+| Space | Goes to it | |
+| Issue | Shows it in Issues | Shows it too, where **Start an agent** is |
+| Worktree | Opens its space | Copy path |
+| Branch | Switches to it, or opens its worktree. The one checked out shows Git | Copy name |
+| Changed file | Shows its diff, or its conflict | Copy path |
+| Command | Runs it | |
+| Saved instruction | Opens **Message agents** with it in the draft | Copy text |
+
+- Start with `>` for commands, `#` for issues, `@` for agents or `/` for changed files.
+- With nothing typed it lists the agents, those waiting for you first, then the last five places
+  you went to from here.
+- Typing all of an issue's key, such as `#68`, puts that issue first.
+- It answers from what's already read, and never waits for the network. Opening it reads Git and
+  the saved instructions again, without moving the selected row.
+- Issues are found once Issues or the board has read them, and it says how long ago. In a
+  repository on another machine, Git is only known from what the panels have read there.
+- It shows only what belongs where you opened it: this folder, on this machine. Before it acts on
+  an issue, worktree, branch or file it looks again, and does nothing if the folder is another
+  repository by then. Nothing is switched if another branch has been checked out meanwhile.
 
 ### Looks
 
@@ -505,10 +537,14 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `summary.js`, `summarymodel.js` | Reading the work and showing the summary dialog, then choosing the dates and writing Markdown. The second is pure |
 | `timelinelog.js` | Recording it, and keeping it in a file |
 | `demotimeline.js` | The simulation's past hour. Pure |
+| `issuefocus.js` | The issue the board or Find anything asks Issues to show |
+| `finder.js` | The **Find anything** dialog |
+| `findmodel.js` | What matches what's typed, in what order. Pure |
+| `findsources.js`, `findrefresh.js` | What can be found and what each does; the read that opening it starts |
+| `known.js` | What the panels last read, kept for Find anything |
 | `wall.js`, `wallread.js` | The wall; reading agents' screens for it |
 | `wallmodel.js` | The wall's order and grid, what of a screen goes in a tile, when to read it. Pure |
 | `demoscreens.js` | The simulation's screens. Pure |
-| `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
 | `awaycard.js`, `away.js` | What happened while you were away: its card in the log; what to say. The second is pure |
