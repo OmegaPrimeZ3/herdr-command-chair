@@ -136,6 +136,7 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   merging. The setting is remembered for every repository.
 - With a message there is always a merge commit. Without one, Git just moves the branch
   forward when it can.
+- During a rebase, cherry-pick or revert the panel says so, and how to go on or back in a terminal.
 - It won't start with uncommitted changes, since aborting could lose them.
 - On a conflict, click each file under **Conflicts** to fix it, or press **Ask its agent to fix**. Then press
   **Finish merge**. **Abort** goes back to before.

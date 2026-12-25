@@ -37,7 +37,8 @@ export class ChangesTab {
 
   render(t, s) {
     const changed = s.staged.length + s.unstaged.length > 0;
-    const box = this.panel.merging ? [this.mergeBox(t, s)] : changed ? [this.commitBox(t, s)] : [];
+    const { merging, operation } = this.panel;
+    const box = merging ? [this.mergeBox(t, s)] : operation ? [this.operationBox(t, s, operation)] : changed ? [this.commitBox(t, s)] : [];
     return [...box, this.list(t, s)];
   }
 
@@ -45,7 +46,7 @@ export class ChangesTab {
   commit(cx, { thenPush = false } = {}) {
     const { panel } = this;
     const text = this.message.value().trim();
-    if (!text || !panel.status?.staged.length || panel.merging) return;
+    if (!text || !panel.status?.staged.length || panel.merging || panel.operation) return;
     const { branch } = panel.status;
     const sent = this.drafts.sending();
     panel.act(cx, thenPush ? "Committing and pushing" : "Committing", async (repo) => {
@@ -68,7 +69,7 @@ export class ChangesTab {
 
   commitBox(t, s) {
     const { panel } = this;
-    const disabled = !this.message.value().trim();
+    const disabled = Boolean(panel.busy) || !this.message.value().trim();
     return v_flex().flex_none().px(8).pb(8).gap(6)
       .child(h_flex().child(field(t, "git-message", Input.new(this.message))))
       .children(s.staged.length ? [h_flex().gap(6).justify_end()
@@ -81,6 +82,14 @@ export class ChangesTab {
       mod: "command-chair", kind: "dialog", width: 0.8, height: 0.8,
       props: { role: "conflict", repo: this.panel.repo, path },
     });
+  }
+
+  /** In place of the commit box: going on with one of these commits by itself, and can stop again. */
+  operationBox(t, s, { kind, doing }) {
+    const left = conflictsIn(s).length ? "Fix the files under Conflicts, then run" : "Run";
+    return v_flex().flex_none().mx(8).mb(8).p(8).gap(6).rounded(6).bg(t.raised).text_size(12)
+      .child(div().whitespace_normal().font_semibold().text_color(t.foreground).child(doing))
+      .child(div().whitespace_normal().text_color(t.muted).child(`${left} git ${kind} --continue in a terminal. To go back, run git ${kind} --abort.`));
   }
 
   /** In place of the commit box while a merge waits on conflicts. */
@@ -96,11 +105,11 @@ export class ChangesTab {
           if (this.abandoning) panel.act(cx, "Aborting", abortMerge, () => panel.close());
           this.abandoning = !this.abandoning;
           cx.notify();
-        }))
+        }, { disabled: Boolean(panel.busy) }))
         .child(textButton(t, "git-merge-finish", "Finish merge", (_e, cx) => {
           const { merging } = panel;
           panel.act(cx, "Merging", (repo) => finishMerge(repo, merging), () => panel.close());
-        }, { primary: true, disabled: left > 0 })));
+        }, { primary: true, disabled: Boolean(panel.busy) || left > 0 })));
   }
 
   files(t, title, files, staged) {
@@ -108,7 +117,7 @@ export class ChangesTab {
     const { panel } = this;
     const verb = staged ? "Unstage" : "Stage";
     const moveAll = (repo) => (staged ? unstage(repo, files.map((f) => f.path)) : stage(repo, ["."]));
-    const all = staged && panel.held.length ? [] : [textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => panel.act(cx, verb, moveAll), { quiet: true })];
+    const all = staged && panel.held.length ? [] : [textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => panel.act(cx, verb, moveAll), { quiet: true, disabled: Boolean(panel.busy) })];
     return [heading(t, counted(t, title, files.length), ...all), ...this.rows(t, files, staged, staged ? unstage : stage, verb)];
   }
 

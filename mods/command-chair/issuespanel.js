@@ -56,7 +56,7 @@ export class IssuesPanel extends RepoPanel {
   }
 
   show(repo) {
-    if (repo && this.shows(repo)) return;
+    if (repo && this.shows(repo) && JSON.stringify(repo.remote) === JSON.stringify(this.repo.remote)) return;
     super.show(repo);
     this.issues = null;
     this.worktrees = [];
@@ -243,12 +243,12 @@ export class IssuesPanel extends RepoPanel {
               this.act(cx, "Starting", async (repo) => {
                 await startAgent(source, repo, issue);
                 several.note(issue);
-              }), { primary: true, disabled: Boolean(several.progress) }))
+              }), { primary: true, disabled: Boolean(this.busy || several.progress) }))
           .children(agent ? [textButton(t, "issue-send", "Send to selected agent", (_e, cx) =>
-            this.act(cx, "Sending", (repo) => sendToAgent(agent, source, repo, issue)))] : [])
+            this.act(cx, "Sending", (repo) => sendToAgent(agent, source, repo, issue)), { disabled: Boolean(this.busy) })] : [])
           .child(textButton(t, "issue-web", `Open in ${source.tracker.name}`, (_e, cx) => cx.open_url(issue.url)))
           .child(textButton(t, "issue-state", open ? "Close issue" : "Reopen issue", (_e, cx) =>
-            this.change(cx, open ? "Closing" : "Reopening", (client) => client.setOpen(issue.id, !open))))
+            this.change(cx, open ? "Closing" : "Reopening", (client) => client.setOpen(issue.id, !open)), { disabled: Boolean(this.busy) }))
           .children(worktree ? [textButton(t, "issue-worktree-remove", "Remove worktree…", () => removeWorktree(worktree.path, this.repo.on))] : []),
       )
       .child(prose("issue-body", issue.author, issue.body))
@@ -261,7 +261,7 @@ export class IssuesPanel extends RepoPanel {
           await client.comment(issue.id, text);
           sent();
         });
-      }, { disabled: !this.reply.value().trim() })));
+      }, { disabled: Boolean(this.busy) || !this.reply.value().trim() })));
   }
 
   form(t) {
@@ -280,6 +280,6 @@ export class IssuesPanel extends RepoPanel {
         }, () => {
           if (at === this.at) this.go({ view: "list" });
         });
-      }, { primary: true, disabled: !this.title.value().trim() })));
+      }, { primary: true, disabled: Boolean(this.busy) || !this.title.value().trim() })));
   }
 }
