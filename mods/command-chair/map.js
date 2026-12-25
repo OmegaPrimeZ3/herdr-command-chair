@@ -182,7 +182,7 @@ export class MapRole {
       // Sectors have nothing in them then, and would cross the welcome's words.
       .children(greeting ? [this.welcome.render(t, h)] : sectors.map((s) => this.sector(t, s, fleet)))
       .children(fleet.filter((b) => b.parent).map((b) => this.link(t, b, places, w, h)))
-      .children(isDemo() ? [] : collisions().flatMap((c) => this.collision(t, c, places, w, h)))
+      .children(collisions().flatMap((c) => this.collision(t, c, places, w, h)))
       .children(fleet.map((b) => this.body(t, b, places.get(b.id), b.id === here, b.id === selected)).filter(Boolean))
       .children(this.flights.flatMap((f) => this.flight(t, f, places)))
       .children(isDemo() ? [this.demoBadge(t)] : [])

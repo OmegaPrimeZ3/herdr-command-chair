@@ -98,7 +98,7 @@ test("the made-up hour ends as the script begins, and has a wait to point out", 
   const past = demoHistory(now);
   assert.equal(observe(past, demoFleet(0, now), now), past, "frame 0 changes nothing");
   const list = rows(past, now - 3600000, now);
-  assert.equal(list.length, 8);
+  assert.equal(list.length, 10);
   assert.equal(sentence(summary(list)), "Waited for you 14 min in all. Longest: Refund webhooks, 6 min.");
 });
 
