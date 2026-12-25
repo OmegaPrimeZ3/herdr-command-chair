@@ -7,6 +7,7 @@ import { CHECK_SETTINGS, agentCheck, checkFor, requestCheck, settingsFor, snapsh
 import { isDemo } from "./demoswitch.js";
 import { agentOn, send } from "./handoff.js";
 import { MONO, art, checkbox, field, iconButton, lineButton, statusLine, textButton } from "./kit.js";
+import { runFor } from "./pipelineruns.js";
 import { readSetting, saveSetting } from "./reposettings.js";
 import { openSettings } from "./state.js";
 
@@ -106,7 +107,8 @@ export function checkRows(t, panel, s) {
   const output = small("checks-output", "Output", () => openOverlay({
     mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8, props: { role: "checks", run: r },
   }));
-  if (r.result !== "failed" || r.old || r.code == null) return [row(output, run)];
+  // The pipeline asks by itself.
+  if (r.result !== "failed" || r.old || r.code == null || (!isDemo() && runFor({ root: repo.root })?.state === "going")) return [row(output, run)];
   const askRow = (go, options) => h_flex().flex_none().pl(14).pb(6).child(small("checks-ask", "Ask its agent to fix", go, options));
   if (isDemo()) return [row(output, run), askRow(() => requestCheck(repo, s.branch, false, true))];
   const agent = agentOn(repo, s.branch);

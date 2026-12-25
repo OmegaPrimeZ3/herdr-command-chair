@@ -354,3 +354,11 @@ test("closing the diff immediately still clears only unchanged comments and repo
   assert.equal(notes().length, 1);
   assert.deepEqual(app.notices.map(n => n.body), ["Busy"]);
 });
+
+test("a comment from the simulation never starts anything once it's over", async (t) => {
+  setup(t);
+  const { demoRoot } = await import("../mods/command-chair/demorepo.js");
+  const { assign } = await import("../mods/command-chair/handoff.js");
+  await assert.rejects(assign({ root: demoRoot(), main: demoRoot(), on: null }, "main", "x", "y"), /simulation is over/);
+  assert.deepEqual([app.sent, app.started], [[], []]);
+});

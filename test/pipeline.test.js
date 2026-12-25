@@ -13,8 +13,9 @@ register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; expor
 const { app, setShared, shared } = await import("./app-stub.js");
 const { byId, textOf } = await import("./gpui-stub.js");
 const mod = "../mods/command-chair/";
-const { CHECK_SETTINGS, checkFor, snapshot } = await import(`${mod}checks.js`);
-const { startAgent } = await import(`${mod}handoff.js`);
+const { CHECK_SETTINGS, checkFor, onFinished, snapshot } = await import(`${mod}checks.js`);
+const { issueAgents, startAgent } = await import(`${mod}handoff.js`);
+const { identify } = await import(`${mod}reviewers.js`);
 const { pendingLaunch, runPending } = await import(`${mod}launcher.js`);
 const { advance, followRuns } = await import(`${mod}pipeline.js`);
 const { COMMIT_TASK, GONE_MS, SETTLE_MS } = await import(`${mod}pipelinemodel.js`);
@@ -628,4 +629,64 @@ test("the Git panel's line has the checks line's dot", async (t) => {
   const head = row.kids[0];
   assert.equal(head.kids.length, 4, "a dot, the label, Pause and Stop");
   assert.deepEqual(textOf(head.kids[0]), "");
+});
+
+/** The reviewer's own agent, seen working in the run's checkout. */
+function reviewerSeen(work, status) {
+  const { tab } = reviewFor(work.run.repo);
+  const agent = { address: "t90", tab: "tab90", tab_name: tab, status, since: Date.now() };
+  app.panes.push({ terminal: "t90", branch: work.run.branch, cwd: work.root });
+  app.agents.push(agent);
+  identify();
+  return agent;
+}
+
+test("a reviewer that finishes starts no checks, and isn't the issue's agent", async (t) => {
+  const { work } = await atReview(t);
+  await launch();
+  const reviewer = reviewerSeen(work, "done");
+  saveSetting(CHECK_SETTINGS, work.run.repo, { command: "npm test", auto: true });
+  const body = { id: reviewer.address, issue: "#5", depth: 0, status: "done" };
+  const tasks = [];
+  onFinished({ spawn: (go) => tasks.push(go()) }, [{ ...body, status: "working" }], [body]);
+  await Promise.all(tasks);
+  assert.equal(checkFor(work.run.repo), undefined);
+
+  app.agents = [reviewer]; // The builder has exited.
+  const tree = { key: "#5", path: work.root, branch: work.run.branch };
+  assert.deepEqual(issueAgents(work.run.repo, [tree]), []);
+});
+
+test("the simulation beginning while a reviewer is queued doesn't stop the run", async (t) => {
+  const { work } = await atReview(t);
+  setShared("command-chair.demo", 0);
+  await launch();
+  await new Promise(setImmediate);
+  setShared("command-chair.demo", null);
+  assert.equal(work.run.state, "going");
+  assert.equal(work.run.reviewId, null);
+});
+
+test("an hour in which the computer slept isn't an hour without progress", async (t) => {
+  const { work } = await atReview(t);
+  await launch();
+  reviewerSeen(work, "working");
+  const cx = { spawn: (go) => go() };
+  const began = Date.now();
+  t.mock.timers.enable({ apis: ["Date"], now: began });
+  followRuns(cx);
+  for (let i = 0; i < 50; i++) await new Promise(setImmediate);
+  t.mock.timers.setTime(began + 70 * 60000);
+  followRuns(cx);
+  for (let i = 0; i < 50; i++) await new Promise(setImmediate);
+  assert.equal(work.run.state, "going", work.run.why);
+});
+
+test("a run that waits for an answer costs nothing, nor a ready one in the background", async (t) => {
+  const { work } = await atReview(t);
+  work.become("blocked", 0);
+  await advance(work.id);
+  app.ran = [];
+  await advance(work.id, { now: Date.now() + 90 * 60000 });
+  assert.deepEqual(app.ran, []);
 });

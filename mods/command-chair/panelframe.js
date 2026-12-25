@@ -31,6 +31,7 @@ export class PanelFrame {
 
   close() {
     this.panel.closed = true;
+    this.panel.dispose?.();
   }
 
   get repo() {

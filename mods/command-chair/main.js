@@ -17,6 +17,7 @@ import { MapRole } from "./map.js";
 import { LaunchRole } from "./launch.js";
 import { MessageRole } from "./message.js";
 import { PanelFrame } from "./panelframe.js";
+import { PrDiffRole } from "./prdiff.js";
 import { ReplyRole } from "./reply.js";
 import { ReviewRole } from "./reviewview.js";
 import { RosterRole } from "./roster.js";
@@ -41,6 +42,7 @@ const ROLES = {
   map: () => new MapRole(),
   launch: () => new LaunchRole(),
   message: () => new MessageRole(),
+  prdiff: () => new PrDiffRole(),
   reply: () => new ReplyRole(),
   review: () => new ReviewRole(),
   roster: () => new RosterRole(),

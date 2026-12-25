@@ -31,6 +31,13 @@ export function suggest(choices, author) {
   return { list, why };
 }
 
+/** Where and in what form a reviewer writes its findings about commit `tip`. */
+export const reportLines = (tip, path) => [
+  `When you're done, write your findings as JSON to ${path}.tmp, then rename it to ${path} with mv. Write nothing else in that folder. The form:`,
+  `{ "tip": "${tip}", "summary": "...", "findings": [{ "path": "...", "line": 1, "severity": "blocker", "title": "...", "detail": "..." }] }`,
+  `"severity" is "blocker", "should-fix" or "nit". "path" is from the repository's root and "line" is a line of the file as it is now, or null for the whole file. Give an empty "findings" list when it's sound. At most ${MAX_FINDINGS} findings and ${MAX_BYTES / 1024} KB.`,
+];
+
 /** `what` is "branch" (the commits from `base` to `tip`) or "changes" (uncommitted ones on top of `tip`). */
 export function reviewTask({ what, branch, trunk, base, tip, look, path }) {
   const range = what === "branch"
@@ -41,9 +48,7 @@ export function reviewTask({ what, branch, trunk, base, tip, look, path }) {
     "Change nothing in the repository, commit nothing and don't push. Your only job is to report.",
     `What to review: ${range}`,
     ...(look.trim() ? [`Look for: ${look.trim()}`] : []),
-    `When you're done, write your findings as JSON to ${path}.tmp, then rename it to ${path} with mv. Write nothing else in that folder. The form:`,
-    `{ "tip": "${tip}", "summary": "...", "findings": [{ "path": "...", "line": 1, "severity": "blocker", "title": "...", "detail": "..." }] }`,
-    `"severity" is "blocker", "should-fix" or "nit". "path" is from the repository's root and "line" is a line of the file as it is now, or null for the whole file. Give an empty "findings" list when it's sound. At most ${MAX_FINDINGS} findings and ${MAX_BYTES / 1024} KB.`,
+    ...reportLines(tip, path),
   ].join("\n\n");
 }
 

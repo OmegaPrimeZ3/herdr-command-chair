@@ -45,6 +45,8 @@ The map expanded, with `command-chair.expand`:
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **Have another agent review the branch.** Its findings come back as a list, and the ones you tick
   go to the agent that did the work.
+- **See who's waiting for your review,** read a pull request's diff, comment on its lines, have an
+  agent read it first, and send it all as one review.
 - **Or let an issue carry itself** from its agent through your checks, a review and the fixes, to
   ready for you. Off until you turn it on.
 - **The first time, the map explains itself.** With no agent running it offers to start one or to
@@ -79,7 +81,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | Command | What it does |
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
-| `command-chair.board` | Shows the board with merge warnings, or the map again |
+| `command-chair.board` | Shows the board with the issue queue and merge warnings, or the map again |
 | `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
 | `command-chair.summary` | Opens a summary of this repository’s work to copy as Markdown |
 | `command-chair.wall` | Shows the wall in place of the map, or the map again |
@@ -90,7 +92,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
 | `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch |
-| `command-chair.issues` | Shows or hides issues |
+| `command-chair.issues` | Shows or hides Issues, where you can start or queue several agents |
 | `command-chair.motion` | Turns animation off or on |
 | `command-chair.settings` | Opens **Settings**, also behind the gear in the title bar |
 | `command-chair.looks` | Opens **Settings** at **Look and agents**, also behind **Looks** in **Commands and keys** |
@@ -231,7 +233,11 @@ repository as Git and Issues. Each open issue is a card, in the first column tha
 | To do | None of those | Starts an agent, or goes to the one it has |
 
 - A card shows its key, title, labels, its agent and what that is doing, changed files and commits, and its
-  pull request. Click the title to read the issue in Issues. Nothing is dragged or stored.
+  pull request. Click the title to read the issue in Issues.
+- Queued issues sit at the top of **To do** in order. If one gets a worktree or agent, its card
+  shows the work and keeps **Out** until it leaves the queue.
+- **Up** and **Down** move a queued issue one place. **Out** takes it off the queue.
+  **Pause** stops new starts from this queue. Press **Resume** to carry on, including after a restart.
 - Worktrees that aren't for a listed issue have cards too: an issue's branch always, any other
   once it has an agent or changes. So a merged one stays until you remove it.
 - A diff to review doesn't list files Git doesn't track yet.
@@ -303,7 +309,8 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   or pull request message. The commits listed in one are brought up to date when you open it again.
 - An action goes on when you leave its repository. If it fails there, a notification says so.
 - The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
-  review, having another agent review it, pull request, worktrees and stash.
+  review, having another agent review it, pull requests waiting for your review, pull request,
+  worktrees and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
 - A diff of several files lists them on the left, with lines added and removed. Click one to
@@ -424,8 +431,19 @@ other's files or yours.
   open in the background. One that doesn't start says why and stays ticked.
 - At most 3 agents run at once this way. **Agents at once** in **Settings**, under **Look and agents**,
   goes from 1 to 10 for every repository. It counts agents working or waiting in the repository's issue
-  worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
-  single issue doesn't count them.
+  worktrees, including the first minute after starting. An issue being carried through checks
+  and review keeps one place. **Start an agent** on a single issue doesn't count them.
+- When only some fit, the button says how many will wait, such as **Start 2, queue 3**.
+  When none fit it says **Queue 3**. Only pressing it adds issues, in tick order, up to 50
+  per repository. See the board to change the order, take one out or pause.
+- Every five seconds while this layout is open, even with the board hidden, the queue checks
+  for room and starts the next agent in the background. It skips an issue that closed or got
+  an agent or a branch, and says why in the log. While full, it checks Git every 30 seconds.
+  A failure pauses the queue and tells you why. If the queue made a branch before a pause, it
+  can finish starting there once you resume, provided the branch and files are unchanged.
+  After a restart the queue waits for **Resume** on the board.
+- In the simulation two issues are queued. After about 20 seconds the first moves to Working.
+  No agent starts.
 - No issue gets a second agent this way: one that has an agent, or had one started under a
   minute ago, is refused.
 - Starting again on the same issue goes back to its worktree. If you removed the worktree,
@@ -517,6 +535,36 @@ step and round, such as "Reviewing, round 2 of 3". The card and Git have **Pause
   goes there. Only you close it.
 - Each checkout keeps its latest review, also through a restart, for the newest 20 checkouts.
   Starting another stops waiting for the one before.
+
+### Reviewing other people's pull requests
+
+**Waiting for your review** in the **…** menu shows how many of the repository's open pull requests
+ask for you, and lists them: title, author, how long it's been open, lines added and removed,
+and the state of its checks. With more than 50 it says **50+** and lists the first 50. The list is read at most every 5 minutes, while Git is shown and the
+window is active. **Refresh** reads it now.
+
+- Click one to read its diff, at the commit it had when you clicked. Comment on its lines as in any
+  diff. The comments are kept, also through a restart, until they've been sent. They, the summary and
+  an agent's review belong to the repository on GitHub, so they don't follow a checkout whose
+  `origin` changes.
+- **Finish the review…** shows every comment, a box for a summary and the verdict: **Comment**,
+  **Ask for changes** or **Approve**. None is chosen for you. **Send** posts it all as one review,
+  public under your name. While it's being sent, also after closing and reopening, nothing else
+  can be. If GitHub's answer doesn't say whether it arrived (no answer, the app quit, or 2 minutes
+  passed), look at the pull request and say **It was sent** or **It wasn't, send again**. Until then
+  nothing is sent. Nor can a window that was already open when another sent one: close it and open it again. A summary is needed unless you approve. It's handed to `gh` in a file
+  in `data/command-chair/`, removed right after.
+- If it, or the branch it goes into, has changed since you opened it, nothing is sent. Close it and open it again. A comment
+  whose line has changed says so, and has to be edited or removed before sending.
+- **Have an agent review it first…** starts an agent in your checkout. Its commits are fetched and
+  **not checked out**, so the author's files, instructions and hooks don't run or become the agent's
+  own. It's told that everything in them is other people's words. Tick the findings you agree with
+  and press **Add as comments**. They're ordinary comments, to edit or remove. Nothing is sent by
+  itself. A finding about a line the diff doesn't show can't be a comment.
+- A pull request's title and diff are only ever shown as plain text.
+- GitHub takes reviews from here. On GitLab, with a token, merge requests that name you as reviewer
+  are listed and their diffs shown, without size or checks, and you review them on their pages.
+- The simulation has two waiting, and sends nothing.
 
 ### Finishing a branch
 
@@ -670,6 +718,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `usagemodel.js` | From those numbers to what's shown. Pure |
 | `usageview.js` | The line under the selected agent, and the mark in the list |
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
+| `queue.js`, `queuemodel.js` | Keeping and starting queued issues, their order, what counts towards the limit and when to skip one. The second is pure |
 | `startplan.js` | Which issues can start now, and what to say about it. Pure |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
 | `worktrees.js`, `issuebranch.js` | Worktrees for tasks and issues, and issue branch names |
@@ -691,6 +740,11 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
+| `waitinglist.js` | Pull requests waiting for your review: reading and listing them |
+| `prdiff.js`, `finishreview.js` | One's diff and its comments; the last look before the review is sent |
+| `prreviewview.js`, `prreview.js` | An agent's review of one: choosing and showing it; fetching its commits and starting it |
+| `prsending.js` | Which reviews are on their way or unanswered, so none is sent again unasked |
+| `prreviewmodel.js` | What's said of one, whether a review can be sent and what goes in it. Pure |
 | `looks.js` | The four looks' colors, and putting one on the layout. Pure |
 | `looksmenu.js` | The looks to pick from, and putting one on the layout |
 | `kit.js` | Shared drawing pieces |

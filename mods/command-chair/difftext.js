@@ -3,10 +3,20 @@
 
 const ESCAPES = { a: "\x07", b: "\b", t: "\t", n: "\n", v: "\v", f: "\f", r: "\r" };
 
+const utf8 = (octals) => {
+  const hex = octals.split("\\").slice(1).map((o) => `%${parseInt(o, 8).toString(16).padStart(2, "0")}`).join("");
+  try {
+    return decodeURIComponent(hex);
+  } catch {
+    return hex;
+  }
+};
+
 /** Git quotes a path with quotes, backslashes or control characters in it. */
 function unquote(path) {
   if (!path.startsWith('"')) return path;
-  return path.slice(1, -1).replace(/\\(?:([0-7]{3})|(.))/g, (_, octal, c) => (octal ? String.fromCharCode(parseInt(octal, 8)) : ESCAPES[c] ?? c));
+  // Octal escapes are the bytes of UTF-8, so a run of them is read as one.
+  return path.slice(1, -1).replace(/((?:\\[0-7]{3})+)|\\(.)/g, (_, bytes, c) => (bytes ? utf8(bytes) : ESCAPES[c] ?? c));
 }
 
 /** The path in a file's first line. Both sides are the same there, but for a rename or copy, which names them later. */

@@ -92,7 +92,8 @@ function hunkRows(file, hunk) {
 }
 
 /** What tells the diffs of one checkout apart. Only a commit and a stash are the same on every branch. */
-export function diffKey({ file, staged, hash, stash, since, work, path }, branch) {
+export function diffKey({ file, staged, hash, stash, since, work, path, pr }, branch) {
+  if (pr) return JSON.stringify(["pr", pr.number]); // Kept through new commits.
   if (file) return JSON.stringify(["file", file.path, Boolean(staged), branch]);
   if (since) return JSON.stringify([work ? "work" : "since", since, ...(path ? [path] : []), branch]); // The branch stays last.
   return JSON.stringify(hash ? ["commit", hash] : ["stash", stash]);

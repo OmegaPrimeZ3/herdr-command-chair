@@ -11,6 +11,7 @@ import { fillFor, isFolded, unfold } from "./folding.js";
 import { findNode, hidden } from "./layouttree.js";
 import { askForIssue } from "./issuefocus.js";
 import { addEntries } from "./logbook.js";
+import { resetSampleQueue } from "./queue.js";
 import { DEMO_RUN } from "./pipelineruns.js";
 import { newSpace, spaceAt } from "./worktrees.js";
 
@@ -70,12 +71,14 @@ export async function toggleDemo() {
   starting = true;
   try {
     await makeDemoRepo();
+    await resetSampleQueue();
   } finally {
     starting = false;
   }
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
   setShared("command-chair.demo-checks", []);
+  setShared("command-chair.demo-reviews", []);
   setShared(DEMO_RUN, null);
   setDemoStep(0);
 }
