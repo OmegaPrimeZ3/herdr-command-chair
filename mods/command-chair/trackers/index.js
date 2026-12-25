@@ -16,7 +16,7 @@
 // and when read also { author, body, comments: [{ author, body }] }, in Markdown.
 
 import { setShared, shared } from "herdr";
-import { repoKey } from "../repo.js";
+import { readSetting, saveSetting } from "../reposettings.js";
 import { DEMO_REMOTE } from "../demorepo.js";
 import { demo } from "./demo.js";
 import { github } from "./github.js";
@@ -35,7 +35,7 @@ const saved = () => shared(SAVED) ?? {};
 /** { tracker, config, chosen } for a repository, or null when none is set up. */
 export function sourceFor(repo) {
   if (repo.remote?.host === DEMO_REMOTE.host) return { tracker: demo, config: {}, chosen: false };
-  const own = saved()[repoKey(repo)];
+  const own = readSetting(SAVED, repo);
   if (own && byId(own.tracker)) return { tracker: byId(own.tracker), config: own.config, chosen: true };
   for (const tracker of TRACKERS) {
     const config = tracker.suggest(repo.remote);
@@ -46,10 +46,7 @@ export function sourceFor(repo) {
 
 /** `null` goes back to following the remote. Holds no tokens. */
 export function saveSource(repo, source) {
-  const all = { ...saved() };
-  delete all[repoKey(repo)];
-  if (source) all[repoKey(repo)] = { tracker: source.tracker.id, config: source.config };
-  setShared(SAVED, all);
+  saveSetting(SAVED, repo, source && { tracker: source.tracker.id, config: source.config });
 }
 
 /** Hosts known to run GitLab: those a token was saved for, or issues are read from. */

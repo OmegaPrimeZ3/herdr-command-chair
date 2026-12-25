@@ -17,6 +17,7 @@ import { merge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
 import { PrForm } from "./prform.js";
+import { createPr } from "./propose.js";
 import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
 import { stash } from "./stash.js";
@@ -41,26 +42,26 @@ export class GitPanel extends RepoPanel {
     this.mergeForm = new MergeForm({
       onMerge: (preview, message, cx) => {
         const sent = this.mergeForm.fields.sending();
+        this.tab = "changes"; // Where a merge that stopped is.
         this.act(cx, "Merging", async (repo) => {
           await merge(repo, preview, message);
           sent();
-        }, () => {
-          this.leave("merge");
-          this.tab = "changes"; // Where any conflicts are.
-        });
+        }, () => this.leave("merge"));
       },
       onCancel: cancel,
     });
     this.pullRequest = new PullRequest(this);
     this.prForm = new PrForm({
-      onCreate: (message, cx) => {
+      onCreate: (shown, message, cx) => {
         const sent = this.prForm.fields.sending();
         this.act(cx, "Creating", async (repo) => {
-          await this.createPr(repo, message);
+          await createPr(repo, shown, message);
           sent();
         }, () => {
           this.leave("pr");
           this.pullRequest.forget();
+        }, (cx) => {
+          if (this.opened === "pr") this.prForm.readAgain(cx);
         });
       },
       onCancel: cancel,
@@ -75,6 +76,7 @@ export class GitPanel extends RepoPanel {
     super.show(repo);
     this.status = null;
     this.merging = null;
+    this.held = []; // Staged files that can't be unstaged for now.
     this.stashes = [];
     this.worktrees = [];
     this.close();
@@ -95,15 +97,6 @@ export class GitPanel extends RepoPanel {
     if (this.status) readAvatars(cx, this.repo, this.status.log);
   }
 
-  /** Pushes what isn't yet, since it's made from the remote's copy of the branch. */
-  async createPr(repo, message) {
-    const forge = forgeFor(repo);
-    await forge.ready(repo);
-    const { branch, trunk, ahead, upstream } = await git.readRepo(repo);
-    if (ahead || !upstream) await git.push(repo, upstream);
-    await forge.createPr(repo, { branch, base: trunk.name, ...message });
-  }
-
   /** Named after the message box, if something is typed there. */
   stash(cx) {
     const name = this.changes.typed();
@@ -115,8 +108,8 @@ export class GitPanel extends RepoPanel {
   }
 
   push(cx) {
-    const { upstream } = this.status;
-    this.act(cx, "Pushing", (repo) => git.push(repo, upstream));
+    const { branch } = this.status;
+    this.act(cx, "Pushing", (repo) => git.push(repo, branch));
   }
 
   /** Commits on both sides can't be pulled, only merged. */
@@ -212,10 +205,10 @@ export class GitPanel extends RepoPanel {
       .children(this.stashes.length ? [tab("stashes", counted(t, "Stashes", this.stashes.length))] : []);
   }
 
-  /** Gives the job `task()` describes to the agent on this branch, or to a new one. */
+  /** Gives the job `task(repo)` describes to the agent on this branch, or to a new one. */
   askButton(t, id, s, name, task) {
     return textButton(t, id, agentOn(this.repo, s.branch) ? "Ask its agent to fix" : "Ask a new agent to fix", (_e, cx) =>
-      this.act(cx, "Asking", (repo) => assign(repo, s.branch, name, task())), { quiet: true });
+      this.act(cx, "Asking", async (repo) => assign(repo, s.branch, name, await task(repo))), { quiet: true });
   }
 
   branchRow(t, s) {
@@ -232,10 +225,10 @@ export class GitPanel extends RepoPanel {
   }
 
   remoteButtons(t, s) {
-    const canPush = s.branch && s.hasHead && (s.ahead || !s.upstream);
+    const canPush = s.branch && s.hasHead && s.toPush !== 0;
     return [
       countButton(t, "git-pull", "down", s.behind, s.upstream ? "Pull" : "Nothing to pull from yet", (_e, cx) => this.pull(cx), !s.upstream),
-      countButton(t, "git-push", "up", s.ahead, s.upstream ? "Push" : "Publish this branch", (_e, cx) => this.push(cx), !canPush),
+      countButton(t, "git-push", "up", s.toPush, s.toPush === null ? "Publish this branch" : "Push", (_e, cx) => this.push(cx), !canPush),
       iconButton("git-more", art("more"), "Fetch, merge, review, worktrees, stash…", this.opened === "more", (_e, cx) => this.open(cx, "more")),
     ];
   }

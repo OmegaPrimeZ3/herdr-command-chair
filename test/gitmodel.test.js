@@ -29,6 +29,7 @@ test("status and log read what real git prints", () => {
     writeFileSync(join(dir, "a file.txt"), "three\n");
     const both = status();
     assert.equal(both.hasHead, true);
+    assert.equal(both.head, git("rev-parse", "HEAD").trim());
     assert.deepEqual(both.staged, [{ path: "a file.txt", mark: "M" }]);
     assert.deepEqual(both.unstaged, [{ path: "a file.txt", mark: "M" }]);
     const [entry] = parseLog(git("log", `--format=${LOG_FORMAT}`));

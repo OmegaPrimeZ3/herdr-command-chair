@@ -7,7 +7,9 @@ import { Drafts } from "./drafts.js";
 import { conflictTask } from "./handofftext.js";
 import { art, counted, emptyNote, field, fileLabel, heading, iconButton, textButton } from "./kit.js";
 import { abortMerge, finishMerge } from "./merge.js";
-import * as git from "./repo.js";
+import { readSides } from "./operation.js";
+import { checkoutKey, commit, push } from "./repo.js";
+import { stage, unstage } from "./staging.js";
 
 const MAX_ROWS = 200;
 export const conflictsIn = (status) => status.unstaged.filter((f) => f.mark === "U");
@@ -25,7 +27,7 @@ export class ChangesTab {
 
   /** Each checkout keeps its own unsent message. */
   show(repo) {
-    this.drafts.show(repo && git.checkoutKey(repo));
+    this.drafts.show(repo && checkoutKey(repo));
   }
 
   /** What's typed in the message box. */
@@ -39,29 +41,28 @@ export class ChangesTab {
     return [...box, this.list(t, s)];
   }
 
-  /** With `push`, that's one action: it goes on if the person leaves in between. */
-  commit(cx, { push = false } = {}) {
+  /** Pushing after it is part of the same action, so it goes on if the person leaves in between. */
+  commit(cx, { thenPush = false } = {}) {
     const { panel } = this;
     const text = this.message.value().trim();
     if (!text || !panel.status?.staged.length || panel.merging) return;
-    const { upstream } = panel.status;
+    const { branch } = panel.status;
     const sent = this.drafts.sending();
-    panel.act(cx, push ? "Committing and pushing" : "Committing", async (repo) => {
-      await git.commit(repo, text);
+    panel.act(cx, thenPush ? "Committing and pushing" : "Committing", async (repo) => {
+      await commit(repo, text);
       sent();
-      if (push) await git.push(repo, upstream).catch((e) => { throw new Error(`Committed, but not pushed: ${e.message}`); });
+      if (thenPush) await push(repo, branch).catch((e) => { throw new Error(`Committed, but not pushed: ${e.message}`); });
     });
   }
 
   list(t, s) {
     const { panel } = this;
     const conflicts = conflictsIn(s);
-    const resolve = (repo, paths) => git.stage(repo, paths, paths);
-    const stageAll = (repo) => git.stage(repo, ["."], conflicts.map((f) => f.path));
+    const task = async (repo) => conflictTask(await readSides(repo), conflicts.map((f) => f.path));
     return v_flex().id("git-changes").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
       .children(this.files(t, "Staged", s.staged, true))
-      .children(conflicts.length ? [heading(t, counted(t, "Conflicts", conflicts.length), panel.askButton(t, "git-ask-conflicts", s, "Conflicts", () => conflictTask(panel.merging?.message.split("\n")[0] ?? null, conflicts.map((f) => f.path)))), ...this.rows(t, conflicts, false, resolve, "Mark as resolved")] : [])
-      .children(this.files(t, "Not staged", s.unstaged.filter((f) => !conflicts.includes(f)), false, stageAll))
+      .children(conflicts.length ? [heading(t, counted(t, "Conflicts", conflicts.length), panel.askButton(t, "git-ask-conflicts", s, "Conflicts", task)), ...this.rows(t, conflicts, false, stage, "Mark as resolved")] : [])
+      .children(this.files(t, "Not staged", s.unstaged.filter((f) => !conflicts.includes(f)), false))
       .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")]);
   }
 
@@ -71,7 +72,7 @@ export class ChangesTab {
     return v_flex().flex_none().px(8).pb(8).gap(6)
       .child(h_flex().child(field(t, "git-message", Input.new(this.message))))
       .children(s.staged.length ? [h_flex().gap(6).justify_end()
-        .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, { push: true }), { disabled })] : [])
+        .children(s.branch ? [textButton(t, "git-commit-push", "Commit and push", (_e, cx) => this.commit(cx, { thenPush: true }), { disabled })] : [])
         .child(textButton(t, "git-commit", s.staged.length === 1 ? "Commit 1 file" : `Commit ${s.staged.length} files`, (_e, cx) => this.commit(cx), { primary: true, disabled }))] : []);
   }
 
@@ -102,12 +103,13 @@ export class ChangesTab {
         }, { primary: true, disabled: left > 0 })));
   }
 
-  files(t, title, files, staged, moveAll = (repo) => git.unstage(repo, ["."])) {
+  files(t, title, files, staged) {
     if (!files.length) return [];
     const { panel } = this;
     const verb = staged ? "Unstage" : "Stage";
-    const all = textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => panel.act(cx, verb, moveAll), { quiet: true });
-    return [heading(t, counted(t, title, files.length), all), ...this.rows(t, files, staged, staged ? git.unstage : git.stage, verb)];
+    const moveAll = (repo) => (staged ? unstage(repo, files.map((f) => f.path)) : stage(repo, ["."]));
+    const all = staged && panel.held.length ? [] : [textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => panel.act(cx, verb, moveAll), { quiet: true })];
+    return [heading(t, counted(t, title, files.length), ...all), ...this.rows(t, files, staged, staged ? unstage : stage, verb)];
   }
 
   rows(t, files, staged, move, verb) {
@@ -119,12 +121,13 @@ export class ChangesTab {
 
   file(t, file, staged, move, verb) {
     const { panel } = this;
+    const held = staged && panel.held.includes(file.path);
     return h_flex().id(`git-${staged}-${file.path}`).flex_none().h(26).pl(12).pr(6).gap(8).items_center().cursor_pointer()
-      .hover((el) => el.bg(t.hover)).on_click(() => (file.mark === "U" ? this.openConflict(file.path) : panel.diff(file.path, { file, staged })))
+      .hover((el) => el.bg(t.hover)).on_click(() => (file.mark === "U" ? this.openConflict(file.path) : panel.diff(file.path, { file, staged, held })))
       .children(fileLabel(t, file, 170))
-      .child(iconButton(`git-move-${staged}-${file.path}`, art(staged ? "minus" : "plus"), verb, false, (_e, cx) => {
+      .children(held ? [] : [iconButton(`git-move-${staged}-${file.path}`, art(staged ? "minus" : "plus"), verb, false, (_e, cx) => {
         cx.stop_propagation();
         panel.act(cx, verb, (repo) => move(repo, [file.path]));
-      }, 12));
+      }, 12)]);
   }
 }

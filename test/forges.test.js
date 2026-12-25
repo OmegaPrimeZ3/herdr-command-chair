@@ -53,7 +53,6 @@ test("what blocks a merge is said in words, and only required checks count", () 
   assert.deepEqual(mergeBlockers(open({ mergeable: "CONFLICTING", mergeStateStatus: "DIRTY", isDraft: true })), ["It's still a draft.", "It conflicts with main."]);
   assert.match(mergeBlockers(open({ mergeStateStatus: "BEHIND" }))[0], /behind main/);
   assert.match(mergeBlockers(open({ mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN" }))[0], /Still working out/);
-  assert.match(mergeBlockers(open({ isCrossRepository: true }))[0], /fork/);
   const checks = [{ name: "build", conclusion: "FAILURE", isRequired: true }, { name: "test", conclusion: "", isRequired: true }, { name: "extra", conclusion: "FAILURE" }];
   assert.deepEqual(mergeBlockers(open({ mergeStateStatus: "BLOCKED", reviewDecision: "REVIEW_REQUIRED", statusCheckRollup: checks })),
     ["Required checks failed: build.", "Required checks are still running: test.", "It needs an approving review."]);
@@ -68,16 +67,39 @@ test("checks are listed with failures first, and only web pages can be opened", 
 const onGithub = { remote: { host: "github.com", path: "o/r" } };
 
 test("github: reads checks with their pages, and which are required when it's blocked", async (t) => {
-  const dir = programs(t, { gh: 'case "$1" in pr) cat "$DIR/pr";; api) cat "$DIR/api";; esac' });
-  writeFileSync(join(dir, "pr"), JSON.stringify([open({ number: 5, mergeStateStatus: "BLOCKED", statusCheckRollup: [
+  const dir = programs(t, { gh: 'case "$1 $2" in "pr list") echo "[{\\"number\\":5}]";; "pr view") cat "$DIR/pr";; api*) cat "$DIR/api";; esac' });
+  writeFileSync(join(dir, "pr"), JSON.stringify(open({ number: 5, mergeStateStatus: "BLOCKED", statusCheckRollup: [
     { __typename: "CheckRun", name: "build", status: "COMPLETED", conclusion: "FAILURE", detailsUrl: "https://github.com/o/r/1" },
-    { __typename: "StatusContext", context: "ci/lint", state: "PENDING", targetUrl: "https://ci.example/2" }] })]));
+    { __typename: "StatusContext", context: "ci/lint", state: "PENDING", targetUrl: "https://ci.example/2" }] })));
   writeFileSync(join(dir, "api"), JSON.stringify({ data: { repository: { pullRequest: { commits: { nodes: [{ commit: { statusCheckRollup: { contexts: { nodes: [{ name: "build", isRequired: true }, { name: "ci/lint", isRequired: false }] } } } }] } } } } }));
   const pr = await github.branchPr(onGithub, "x");
   assert.deepEqual(pr.statusCheckRollup.map((c) => [c.name, c.url, c.isRequired]), [["build", "https://github.com/o/r/1", true], ["ci/lint", "https://ci.example/2", false]]);
   assert.deepEqual(mergeBlockers(pr), ["Required checks failed: build."]);
   writeFileSync(join(dir, "api"), "oops");
   assert.match(mergeBlockers(await github.branchPr(onGithub, "x"))[0], /rules for main/);
+});
+
+test("github: a fork's pull request from a branch of the same name isn't the branch's", async (t) => {
+  const dir = programs(t, { gh: 'echo "$*" >> "$DIR/calls"; case "$2" in list) cat "$DIR/list";; view) echo "{\\"number\\":$3,\\"state\\":\\"OPEN\\"}";; esac' });
+  const list = (...all) => writeFileSync(join(dir, "list"), JSON.stringify(all.map(([number, isCrossRepository]) => ({ number, isCrossRepository }))));
+  list([9, true], [8, true], [5, false], [4, false]);
+  assert.equal((await github.branchPr(onGithub, "x")).number, 5);
+  assert.match(readFileSync(join(dir, "calls"), "utf8"), /^pr list --repo o\/r --head x /);
+  list([9, true]);
+  assert.equal(await github.branchPr(onGithub, "x"), null);
+});
+
+test("github: says how to fix a missing or logged out gh, and leaves other errors as they are", async (t) => {
+  const says = (script) => programs(t, { gh: script });
+  says('echo "To get started with GitHub CLI, please run:  gh auth login" >&2; exit 4');
+  await assert.rejects(github.branchPr(onGithub, "x"), /aren't logged in.*`gh auth login`/);
+  says('echo "HTTP 401: Bad credentials" >&2; echo "Try authenticating with:  gh auth login -h github.com" >&2; exit 1');
+  await assert.rejects(github.branchPr(onGithub, "x"), /aren't logged in/);
+  says('echo "error connecting to api.github.com" >&2; exit 1');
+  await assert.rejects(github.branchPr(onGithub, "x"), /^Error: error connecting to api\.github\.com$/);
+  process.env.PATH = says("");
+  rmSync(join(process.env.PATH, "gh"));
+  await assert.rejects(github.branchPr(onGithub, "x"), /isn't installed.*cli\.github\.com/);
 });
 
 test("github: offers the ways allowed, and merges only the commit that was shown", async (t) => {
@@ -134,9 +156,19 @@ test("gitlab: says what blocks a merge request", async (t) => {
   assert.match((await blockers({ detailed_merge_status: "checking" }))[0], /Still working out/);
   assert.match((await blockers({ detailed_merge_status: "something_new" }))[0], /rules for main/);
   assert.match((await blockers({ user: { can_merge: false } }))[0], /can't merge into main/);
-  assert.match((await blockers({ source_project_id: 2 }))[0], /fork/);
   serve(t, routes(mr({ state: "merged", merged_at: "2026-01-03T00:00:00Z" })));
   assert.equal(prState(await gitlab.branchPr(onGitlab, "x")).text, "Merged");
+});
+
+test("gitlab: a fork's merge request from a branch of the same name isn't the branch's", async (t) => {
+  keychain(t, { "gitlab:gitlab.com": "tok" });
+  const fork = { iid: 11, source_project_id: 2, target_project_id: 1 };
+  const all = routes(mr());
+  all[`GET ${AT}/merge_requests`] = [200, [fork, { iid: 9, source_project_id: 1, target_project_id: 1 }]];
+  serve(t, all);
+  assert.equal((await gitlab.branchPr(onGitlab, "x")).number, 9);
+  all[`GET ${AT}/merge_requests`] = [200, [fork]];
+  assert.equal(await gitlab.branchPr(onGitlab, "x"), null);
 });
 
 test("gitlab: creates, lists the ways allowed, and merges the commit that was shown without deleting its branch", async (t) => {

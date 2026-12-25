@@ -12,6 +12,7 @@ register(`data:text/javascript,export const resolve = (name, at, next) => name =
 const repoGit = await import("../mods/command-chair/repo.js");
 const { abortMerge, finishMerge, merge, previewMerge, readMerge } = await import("../mods/command-chair/merge.js");
 const { github } = await import("../mods/command-chair/forges/github.js");
+const { stage } = await import("../mods/command-chair/staging.js");
 const { dropStash, readStashes, restoreStash, stash } = await import("../mods/command-chair/stash.js");
 
 /** A repository on `main` with a remote, and a second clone standing in for a colleague. */
@@ -105,10 +106,10 @@ test("conflicts: can't resolve with markers left, then finish or abort", async (
   const merging = await start();
   const { unstaged } = await repoGit.readRepo(repo);
   assert.deepEqual(unstaged, [{ path: "a.txt", mark: "U" }]);
-  await assert.rejects(repoGit.stage(repo, ["a.txt"], ["a.txt"]), /conflict markers: a\.txt/);
-  await assert.rejects(repoGit.stage(repo, ["."], ["a.txt"]), /conflict markers/);
+  await assert.rejects(stage(repo, ["a.txt"]), /conflict markers: a\.txt/);
+  await assert.rejects(stage(repo, ["."]), /conflict markers/);
   writeFileSync(join(me.cwd, "a.txt"), "both\n");
-  await repoGit.stage(repo, ["a.txt"], ["a.txt"]);
+  await stage(repo, ["a.txt"]);
   await finishMerge(repo, merging);
   const message = me.git("log", "-1", "--format=%B");
   assert.match(message, /^Merge x into main\n\n- Theirs \(\w+\)\n# kept$/);
@@ -124,7 +125,7 @@ test("a merge started in a terminal is finished without Git's conflict notes", a
   assert.throws(() => me.git("merge", "x"));
   const merging = await readMerge(repo);
   writeFileSync(join(me.cwd, "a.txt"), "both\n");
-  await repoGit.stage(repo, ["a.txt"], ["a.txt"]);
+  await stage(repo, ["a.txt"]);
   await finishMerge(repo, merging);
   assert.equal(me.git("log", "-1", "--format=%B"), "Merge branch 'x'");
 });
@@ -147,7 +148,7 @@ test("pull fast-forwards; with commits on both sides it says to merge", async (t
   const preview = await previewMerge(repo, await find(repo, upstream));
   assert.deepEqual(preview.commits.map((c) => c.subject), ["More from mate", "Latest from mate"]);
   await merge(repo, preview, "Merge origin/main into main");
-  await repoGit.push(repo, upstream);
+  await repoGit.push(repo, "main");
   assert.equal((await repoGit.readRepo(repo)).ahead, 0);
 });
 
@@ -250,6 +251,6 @@ test("the simulation's repository has something to show in every tab, and a remo
   const trees = await readWorktrees(repo, await listWorktrees(repo));
   assert.deepEqual(trees.map((w) => [w.branch, w.main, w.progress]), [["feat/checkout", true, "open"], ["issue/117/refund-to-the-cent", false, "merged"]]);
   await repoGit.commit(repo, "More");
-  await repoGit.push(repo, status.upstream);
+  await repoGit.push(repo, status.branch);
   assert.equal((await repoGit.readRepo(repo)).ahead, 0);
 });

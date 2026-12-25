@@ -3,7 +3,8 @@
 // changed, or once in a while.
 
 import { readMerge } from "./merge.js";
-import { readLog, readStatus, trunkOf } from "./repo.js";
+import { countToPush, readLog, readStatus, trunkOf } from "./repo.js";
+import { heldAmong } from "./staging.js";
 import { readStashes } from "./stash.js";
 import { listWorktrees } from "./worktrees.js";
 
@@ -18,22 +19,28 @@ export class GitReader {
   async read(repo, watching) {
     const now = Date.now();
     const status = await readStatus(repo);
-    const last = this.last && now - this.last.at < RARELY_MS ? this.last : null;
+    const { branch, head, upstream, ahead, staged, unstaged } = status;
+    const tips = JSON.stringify([branch, head, upstream, ahead]);
     const seen = JSON.stringify(status);
-    // A merge stopped on conflicts shows in the status just before Git notes the merge.
-    const mergeHolds = last?.seen === seen && !last.merging && !status.unstaged.some((f) => f.mark === "U");
+    const log = this.last?.head === head ? this.last.log : await readLog(repo, status);
+    const last = this.last && now - this.last.at < RARELY_MS ? this.last : null;
+    // Conflicts show in the status just before Git notes the merge they're from.
+    const quiet = last?.seen === seen && !last.merging && !last.held.length && !unstaged.some((f) => f.mark === "U");
     const read = {
       at: last?.at ?? now,
       seen,
-      head: status.head,
-      log: this.last?.head === status.head ? this.last.log : await readLog(repo, status),
-      merging: mergeHolds ? null : await readMerge(repo),
+      tips,
+      head,
+      log,
+      toPush: last?.tips === tips ? last.toPush : await countToPush(repo, status),
+      held: quiet ? last.held : await heldAmong(repo, staged.map((f) => f.path)),
+      merging: quiet ? null : await readMerge(repo),
       trunk: last ? last.trunk : await trunkOf(repo),
       stashes: last?.stashes ?? await readStashes(repo),
       worktrees: last && !watching ? last.worktrees : await listWorktrees(repo),
     };
     this.last = read;
-    const { log, merging, trunk, stashes, worktrees } = read;
-    return { status: { ...status, log, trunk }, merging, stashes, worktrees };
+    const { toPush, held, merging, trunk, stashes, worktrees } = read;
+    return { status: { ...status, toPush, log, trunk }, held, merging, stashes, worktrees };
   }
 }

@@ -10,7 +10,7 @@ const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
 register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
 const { app, setShared, shared } = await import("./app-stub.js");
-const { presses } = await import("./gpui-stub.js");
+const { byId } = await import("./gpui-stub.js");
 const mod = "../mods/command-chair/";
 const { GitPanel } = await import(`${mod}gitpanel.js`);
 const { IssuesPanel } = await import(`${mod}issuespanel.js`);
@@ -95,7 +95,7 @@ test("commit and push finishes after the person has left, and only what was sent
   panel.changes.message.set_value("Second");
   const wait = gate();
   app.before = (line) => (line.includes("commit -m") ? wait.opened : null);
-  panel.changes.commit(cx, { push: true });
+  panel.changes.commit(cx, { thenPush: true });
   panel.show(await b.found());
   assert.equal(panel.busy, null, "another repository isn't held up");
   panel.changes.message.set_value("For b");
@@ -281,11 +281,7 @@ test("an issue action that ends late leaves other drafts and views alone", async
   const dir = folder(t);
   const wait = gate();
   const { cx, panel } = await issuesPanel(t, await onGithub(dir, "a"), { comment: () => wait.opened, create: () => wait.opened });
-  const press = (id) => {
-    presses.clear();
-    panel.render();
-    presses.get(id)({}, cx);
-  };
+  const press = (id) => byId(panel.render(), id).press(cx);
   panel.open(cx, { view: "issue", id: 1 });
   await cx.settle();
   panel.reply.set_value("On 1");

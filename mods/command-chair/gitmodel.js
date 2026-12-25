@@ -1,6 +1,6 @@
 // Reads what git and gh print. Pure: no Herdr, so it runs in Node's tests.
 
-/** `git status --porcelain=v2 --branch -z --no-renames` as staged and unstaged files. */
+/** `git status --porcelain=v2 --branch -z --no-renames` as staged and unstaged files. `head` is the commit's full hash. */
 export function parseStatus(text) {
   const status = { branch: null, head: null, hasHead: true, upstream: null, ahead: 0, behind: 0, staged: [], unstaged: [] };
   for (const entry of text.split("\0").filter(Boolean)) {
@@ -8,6 +8,8 @@ export function parseStatus(text) {
     else if (entry.startsWith("? ")) status.unstaged.push({ path: entry.slice(2), mark: "A", fresh: true });
     else readChange(status, entry);
   }
+  // Git counts no commits against a remote's branch that is gone.
+  if (status.hasHead && !text.includes("\0# branch.ab ")) status.upstream = null;
   return status;
 }
 

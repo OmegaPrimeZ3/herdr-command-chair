@@ -4,6 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
 export async function exec(command, args, { cwd } = {}) {
   const r = spawnSync(command, args, { cwd, encoding: "utf8" });
+  if (r.error) throw r.error; // The app rejects too when a program isn't installed.
   return { code: r.status, stdout: r.stdout, stderr: r.stderr };
 }
 // Like the app, refuses what isn't UTF-8, and keeps a byte order mark.
@@ -16,5 +17,6 @@ export const appHome = () => process.env.HERDR_APP_HOME;
 const kept = new Map();
 export const shared = (key) => kept.get(key);
 export const setShared = (key, value) => { kept.set(key, value); };
+export const theme = () => ({});
 const unused = () => { throw new Error("Not in tests."); };
 export { unused as focused, unused as home, unused as openOverlay, unused as panes, unused as run, unused as spaces };

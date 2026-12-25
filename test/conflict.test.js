@@ -11,7 +11,7 @@ const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const { readConflict, saveChoices, settleWhole } = await import("../mods/command-chair/conflictfile.js");
 const { readStashes, restoreStash, stash } = await import("../mods/command-chair/stash.js");
-const { stage } = await import("../mods/command-chair/repo.js");
+const { stage } = await import("../mods/command-chair/staging.js");
 
 const all = (file, choice) => new Map(file.conflicts.map((c) => [c, choice]));
 const conflict = (ours, theirs, end = "\n") => ["<<<<<<< HEAD", ...ours, "=======", ...theirs, ">>>>>>> feat/x", ""].join(end);
@@ -87,7 +87,7 @@ test("lines between two conflicts are shown once", () => {
 
 test("sides are called by their branch", () => {
   assert.equal(sideName("HEAD", "main"), "main");
-  assert.equal(sideName("HEAD", null), "HEAD");
+  assert.equal(sideName("HEAD", "HEAD"), "HEAD");
   assert.equal(sideName("HEAD:src/a.js", "main"), "main:src/a.js");
   assert.equal(sideName("HEADER", "main"), "HEADER");
   assert.equal(sideName("refs/heads/feat/x", "main"), "feat/x");
@@ -131,7 +131,7 @@ test("conflicts are saved one at a time, then the file is marked resolved", asyn
     { "a b.txt": lines({ 3: "ours 3", 25: "ours 25" }, "\r\n") }, { "a b.txt": lines({ 3: "theirs 3", 12: "theirs 12", 25: "theirs 25" }, "\r\n") });
   merge();
   let file = await readConflict(repo, "a b.txt");
-  assert.deepEqual(file.conflicts.map((c) => [sideName(c.labels.ours, file.names.branch), sideName(c.labels.theirs, file.names.branch)]), [["main", "feat/x"], ["main", "feat/x"]]);
+  assert.deepEqual(file.conflicts.map((c) => [sideName(c.labels.ours, file.names.ours), sideName(c.labels.theirs, file.names.ours)]), [["main", "feat/x"], ["main", "feat/x"]]);
   await assert.rejects(saveChoices(repo, file, new Map([[file.conflicts[0], "both"]]), true), /left/);
   await saveChoices(repo, file, new Map([[file.conflicts[0], "both"]]), false);
   assert.match(unmerged(), /a b\.txt/);
@@ -250,7 +250,7 @@ test("a stash that conflicts is settled the same way, without a merge under way"
   git("commit", "-qam", "Since");
   await assert.rejects(restoreStash(repo, (await readStashes(repo))[0].hash), /Restored with conflicts/);
   const [a, b] = [await readConflict(repo, "a"), await readConflict(repo, "b")];
-  assert.deepEqual(["ours", "theirs"].map((side) => sideName(a.conflicts[0].labels[side], a.names.branch)), ["main", "the stash"]);
+  assert.deepEqual(["ours", "theirs"].map((side) => sideName(a.conflicts[0].labels[side], a.names.ours)), ["main", "the stash"]);
   assert.equal(whatHappened(b.versions, b.names), "Deleted on main, changed on the incoming side.");
   await saveChoices(repo, a, all(a, "both"), true);
   await settleWhole(repo, b, "theirs");

@@ -1,10 +1,19 @@
 // What an agent is told about a job. Pure.
 
-/** `title` is the merge's, or null when a stash conflicted. */
-export function conflictTask(title, files) {
-  const what = title ? `The merge "${title}" stopped on conflicts in this checkout.` : "Restoring a stash left conflicts in this checkout.";
-  return `${what} Resolve them in: ${files.join(", ")}. Keep what both sides meant, and ask me if they can't both hold. `
-    + "Run the tests if there are any, then `git add` each resolved file. Don't commit or abort: I'll review it and finish.";
+/** A file's name in quotes, without anything that could start a line of its own. */
+const quoted = (path) => JSON.stringify(path.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ""));
+
+/** The first argument is readSides()'. */
+export function conflictTask({ kind, doing, ours, theirs }, files) {
+  return [
+    doing ? `${doing} stopped on conflicts in this checkout.` : "There are conflicts in this checkout, as restoring a stash can leave.",
+    kind === "rebase" ? `In a rebase Git swaps the sides: "ours" is ${ours}, and "theirs" is the work from ${theirs}.` : "",
+    `Resolve them in: ${files.map(quoted).join(", ")}. Keep what both sides meant, and ask me if they can't both hold.`,
+    "Run the tests if there are any, then `git add` each resolved file.",
+    kind === "merge" ? "Don't commit or abort: I'll review it and finish."
+      : kind ? `Don't commit, and don't continue or abort the ${kind}: I'll review it first.`
+        : "Don't commit: I'll review it first.",
+  ].filter(Boolean).join(" ");
 }
 
 export function taskFor(tracker, issue, { command, brief, branch }) {
@@ -14,6 +23,13 @@ export function taskFor(tracker, issue, { command, brief, branch }) {
   const place = branch ? `You are in a worktree made for it, on its branch ${branch}: commit there. ` : "";
   return `Work on ${tracker} issue ${issue.key}. ${place}${read}`;
 }
+
+/**
+ * The file name of an issue's copy. Each part is escaped, and escaping leaves no
+ * comma in one, so no two issues of any two projects share a name.
+ */
+export const briefName = (tracker, { host, project }, issue) =>
+  `${[tracker.id, host, project, issue.id].filter((part) => part !== undefined).map(encodeURIComponent).join(",")}.md`;
 
 export function briefText(tracker, issue) {
   const comments = issue.comments.map((c) => `## Comment by ${c.author}\n\n${c.body}\n`);

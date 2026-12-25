@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chart, grid, neighbour } from "../mods/command-chair/chart.js";
+import { LABEL_AT, chart, grid, neighbour } from "../mods/command-chair/chart.js";
 
 const lead = (id, space) => ({ id, space, root: id, depth: 0 });
 const helper = (id, root, space) => ({ id, space, root, depth: 1 });
@@ -44,4 +44,23 @@ test("arrows go to the nearest body that way, and stop at the edge", () => {
   assert.equal(go("left", [0, 1]), "lead");
   assert.equal(go("gone", [1, 0]), "lead");
   assert.equal(neighbour(new Map(), null, [1, 0]), null);
+});
+
+test("labels keep to their own agent's room, however crowded", () => {
+  for (const [w, h] of [[600, 140], [900, 400], [1000, 700]]) {
+    for (const count of [1, 4, 30]) {
+      const fleet = Array.from({ length: count }, (_, i) => lead(`l${i}`, "s"));
+      const { places } = chart([{ id: "s" }], fleet, w, h);
+      const boxes = [...places.values()].map(({ x, y, r, label }) => ({ left: x - label.width / 2, right: x + label.width / 2, top: y + r * LABEL_AT, bottom: y + r * LABEL_AT + 18 + (label.lines - 1) * 15 }));
+      boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) =>
+        assert.ok(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top, `${count} at ${w}x${h}`)));
+      if (count < 30) for (const b of boxes) assert.ok(b.bottom <= h, `${count} at ${w}x${h} fits`);
+    }
+  }
+});
+
+test("a helper's label is as wide as its share of the orbit", () => {
+  const width = (n) => chart([{ id: "s" }], [lead("l", "s"), ...Array.from({ length: n }, (_, i) => helper(`h${i}`, "l", "s"))], 900, 400).places.get("h0").label.width;
+  assert.equal(width(2), 160);
+  assert.ok(width(12) < 110);
 });

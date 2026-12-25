@@ -3,6 +3,7 @@
 import { exec } from "herdr";
 import { hunkPatch, parseDiff } from "./difftext.js";
 import { readDiff } from "./repo.js";
+import { checkHeld, checkMarkers } from "./staging.js";
 
 const MAX_PATCH = 200000;
 // Leaves whitespace exactly as it is, whatever the person's settings for `git apply` are.
@@ -13,8 +14,9 @@ export const linesOf = (text) => (text ? text.replace(/\n$/, "").split("\n") : [
 
 /** The file whose hunks can be moved one by one, or null. `files` are what parseDiff() found for `what`. */
 export function movable(what, files) {
-  // An untracked file isn't in the index yet. Two files here are one that became a link, say.
-  if (!what.file || what.file.fresh || files.length !== 1 || files[0].combined) return null;
+  // An untracked file isn't in the index yet, and one that came with a merge stays in it.
+  // Two files here are one that became a link, say.
+  if (!what.file || what.file.fresh || what.held || files.length !== 1 || files[0].combined) return null;
   return files[0];
 }
 
@@ -26,6 +28,7 @@ export async function moveHunk(repo, what, hunk) {
   const wanted = hunk.lines.join("\n");
   const found = file?.hunks.find((h) => h.lines.join("\n") === wanted);
   if (!found) throw changed;
+  await (what.staged ? checkHeld : checkMarkers)(repo, [what.file.path]);
   const patch = hunkPatch(file, found);
   const whole = `${what.staged ? "Unstage" : "Stage"} the whole file instead.`;
   if (patch.includes("\uFFFD")) throw new Error(`This hunk may have text that isn't UTF-8. ${whole}`);

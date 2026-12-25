@@ -1,39 +1,42 @@
-// Stands in for "gpui-kit" and "gpui-base", so what a panel does can be tested in Node.
-// Nothing is drawn: an element only notes what pressing it would do.
+// Stands in for the app's "gpui-kit" and "gpui-base": elements that only remember
+// what was put in them, so a panel can be drawn and pressed in Node.
 
-/** What each element drawn does when pressed, by its id. */
-export const presses = new Map();
-
+/** Takes any styling call. `kids` has its children and `press(cx)` clicks it. */
 function element() {
-  let id = null;
-  const el = new Proxy({}, {
-    get: (_t, key) => (...args) => {
-      if (key === "id") [id] = args;
-      if (key === "on_click") presses.set(id, args[0]);
-      return el;
-    },
-  });
-  return el;
+  const kids = [];
+  const known = {
+    kids,
+    child: (kid) => (kids.push(kid), self),
+    children: (more) => (kids.push(...more), self),
+    id: (id) => ((known.name = id), self),
+    on_click: (go) => ((known.press = (cx) => go(null, cx)), self),
+  };
+  const self = new Proxy(known, { get: (target, key) => (key in target ? target[key] : () => self) });
+  return self;
 }
-const drawn = { new: element, markdown: element };
 
-class TextState {
-  constructor({ value = "" } = {}) {
-    this.text = value;
-    this.handlers = {};
-  }
-  static new(options) { return new TextState(options); }
-  on(event, handler) { this.handlers[event] = handler; }
-  value() { return this.text; }
-  set_value(text) { this.text = text; }
-  focus() {}
-  /** What a person typing does. */
-  type(text, cx) {
-    this.text = text;
-    this.handlers.change?.({}, cx);
-  }
-}
+export const [div, svg, image, h_flex, v_flex] = Array(5).fill(() => element());
+
+const state = ({ value: text = "" } = {}) => {
+  const handlers = {};
+  return {
+    on(event, handler) { handlers[event] = handler; },
+    value: () => text,
+    set_value: (value) => { text = value; },
+    focus() {},
+    /** What a person's typing does. */
+    type(value, cx) {
+      text = value;
+      handlers.change?.(null, cx);
+    },
+  };
+};
+export const [InputState, TextareaState] = Array(2).fill({ new: state });
+export const [Input, Textarea] = Array(2).fill({ new: element });
+export const TextView = { markdown: element };
 export class View {}
-export { TextState as InputState, TextState as TextareaState };
-export { element as PathBuilder, element as div, element as h_flex, element as image, element as list, element as svg, element as v_flex };
-export { drawn as Background, drawn as Input, drawn as TextView, drawn as Textarea };
+
+const all = (el) => (Array.isArray(el) ? el : [el, ...(el.kids ?? [])]).flatMap((kid) => (kid === el ? [el] : all(kid)));
+/** Every word in an element or a list of them. */
+export const textOf = (el) => all(el).filter((part) => typeof part === "string").join(" ");
+export const byId = (el, id) => all(el).find((part) => part.name === id);

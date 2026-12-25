@@ -5,7 +5,7 @@
 import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { nextCommand, notify, settings, theme, window as win } from "herdr";
-import { chart, fitHeight } from "./chart.js";
+import { LABEL_AT, chart, fitHeight } from "./chart.js";
 import { collisions, readCollisions } from "./collisions.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
@@ -90,6 +90,7 @@ export class MapRole {
       this.keys.start(fleet);
       cx.notify();
     }
+    if (!isExpanded() && this.expanded) this.keys.giveBack();
     this.expanded = isExpanded();
     const before = this.seen;
     // Entering or leaving the simulation swaps the fleet; nothing happened to it.
@@ -226,7 +227,7 @@ export class MapRole {
 
   body(t, b, place, isHere, isSelected) {
     if (!place) return null;
-    const { x, y, r } = place;
+    const { x, y, r, label } = place;
     const color = statusColor(t, b.status);
     const motion = motionOn();
     const live = b.status === "working" || b.status === "blocked";
@@ -271,13 +272,17 @@ export class MapRole {
       .children(isSelected ? [centered(div(), r * 2.9).rounded_full().border(2).border_color(t.foreground).bg("#e6eeff14")] : [])
       .children(isHere ? [centered(svg(art("reticle")), r * 3.3).text_color(t.foreground)] : [])
       .child(orb)
-      .child(this.label(t, b, box, r));
+      .child(this.label(t, b, box, r, label));
   }
 
   /** Under a lead, over a helper: the link leaves a helper from below. */
-  label(t, b, box, r) {
-    const width = b.depth ? 110 : 200;
-    const top = b.depth ? box / 2 - r * 1.5 - 16 : box / 2 + r * 1.5;
+  label(t, b, box, r, { width, lines }) {
+    const top = b.depth ? box / 2 - r * 1.5 - 16 : box / 2 + r * LABEL_AT;
+    const line = (text) => div().max_w(width).truncate().text_size(11).child(text);
+    const under = [
+      ...(b.issue ? [line(b.issue).font_family(MONO).text_color(t.accent)] : []),
+      ...(!b.depth && b.activity ? [line(b.activity).text_color(statusColor(t, b.status))] : []),
+    ];
     return v_flex()
       .absolute()
       .left((box - width) / 2)
@@ -285,12 +290,7 @@ export class MapRole {
       .w(width)
       .items_center()
       .child(div().max_w(width).truncate().text_size(b.depth ? 11 : 13).font_semibold().text_color(t.foreground).child(b.name))
-      .children(b.issue
-        ? [div().max_w(width).truncate().text_size(11).font_family(MONO).text_color(t.accent).child(b.issue)]
-        : [])
-      .children(!b.depth && b.activity
-        ? [div().max_w(width).truncate().text_size(11).text_color(statusColor(t, b.status)).child(b.activity)]
-        : []);
+      .children(under.slice(0, lines - 1));
   }
 
   flight(t, f, places) {

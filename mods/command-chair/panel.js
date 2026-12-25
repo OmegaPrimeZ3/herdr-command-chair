@@ -72,10 +72,10 @@ export class RepoPanel {
 
   /**
    * Runs one action, then reads again. It goes on when the person leaves the
-   * repository, so what must follow belongs in `action`. `done` is for the
-   * screen: it runs if it worked and the repository is shown.
+   * repository, so what must follow belongs in `action`. `done` and `failed` are
+   * for the screen: one of them runs if the repository is shown.
    */
-  act(cx, label, action, done) {
+  act(cx, label, action, done, failed) {
     if (this.busy) return;
     const { repo } = this;
     this.running.set(this.keyOf(repo), label);
@@ -94,7 +94,8 @@ export class RepoPanel {
         return;
       }
       this.error = problem;
-      if (!problem) done?.(cx);
+      if (problem) failed?.(cx);
+      else done?.(cx);
       this.reload(cx);
       cx.notify();
     });
