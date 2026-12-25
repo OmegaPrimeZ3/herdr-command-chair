@@ -6,6 +6,7 @@ import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { nextCommand, notify, settings, theme, window as win } from "herdr";
 import { LABEL_AT, chart, fitHeight } from "./chart.js";
+import { CheckWatcher, onFinished } from "./checks.js";
 import { collisions, readCollisions } from "./collisions.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
@@ -35,6 +36,14 @@ export class MapRole {
     this.flightCount = 0;
     this.lastSpots = new Map();
     this.seen = currentFleet();
+    const checks = new CheckWatcher();
+    cx.timer.every(2000, (cx) => {
+      if (!isDemo()) cx.spawn(() => checks.poll());
+    });
+    cx.timer.every(500, (cx) => {
+      if (isDemo()) cx.spawn(() => checks.poll());
+    });
+    cx.timer.every(6000, (cx) => cx.spawn(() => checks.refresh(this.seen)));
     this.seenDemo = isDemo();
     cx.timer.every(WATCH_MS, (cx) => this.watch(cx));
     cx.timer.every(STEP_MS, () => {
@@ -100,6 +109,7 @@ export class MapRole {
     if (swapped) return;
     const events = diffFleet(before, fleet);
     if (events.length === 0) return;
+    onFinished(cx, before, fleet);
     record(events, fleet);
     if (motionOn()) this.launchFlights(events, cx);
     for (const { kind, body } of events) if (kind === "leave") this.lastSpots.delete(body.id);

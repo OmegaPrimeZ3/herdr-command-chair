@@ -15,6 +15,7 @@ import { repoKey } from "./repo.js";
 import { StartSeveral } from "./startseveral.js";
 import { goToSpace } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
+import { CheckSetup } from "./checkview.js";
 import { TrackerSetup } from "./trackersetup.js";
 import { WorktreeSetup } from "./worktreesetup.js";
 import { issueWorktrees, removeWorktree, spaceAt } from "./worktrees.js";
@@ -45,6 +46,7 @@ export class IssuesPanel extends RepoPanel {
       this.issues = null;
       this.open(cx, { view: "list" });
     });
+    this.checkSetup = new CheckSetup();
     this.worktreeSetup = new WorktreeSetup();
     this.starts = new Map(); // By repoKey(): its StartSeveral.
     super.init(cx);
@@ -107,6 +109,7 @@ export class IssuesPanel extends RepoPanel {
     this.unsentComment.show(at.view === "issue" ? this.commentKey(at.id) : null);
     if (at.view === "setup") {
       this.setup.show(this.repo);
+      this.checkSetup.show(this.repo);
       this.worktreeSetup.show(this.repo);
     }
   }
@@ -150,6 +153,7 @@ export class IssuesPanel extends RepoPanel {
     return v_flex().id("issues-settings").flex_1().min_h(0).overflow_y_scrollbar().gap(12)
       .child(this.setup.render(t))
       .child(this.worktreeSetup.render(t))
+      .child(this.checkSetup.render(t))
       .child(limitSetting(t));
   }
 

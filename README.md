@@ -61,7 +61,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.message` | Opens the message box with the selected agent ticked |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
-| `command-chair.git` | Shows or hides Git |
+| `command-chair.git` | Shows or hides Git, including the local checks under the branch |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
@@ -126,6 +126,24 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   issues too.
 - An agent is told where to read the issue, not sent its text. For GitHub that's a `gh`
   command. For the others it's a copy in `~/.config/herdr-app/data/command-chair/issues`.
+
+### Local checks
+
+In Issues, open the sliders and enter a command such as `npm test` under **Checks**. Save it
+once for all the repository's checkouts on this computer. Use trusted code and keep secrets
+out of the command and its output. In Git, press **Run** under the branch or **Stop** to cancel.
+
+- Tick **Run them when an agent finishes an issue** to run checks when a lead on an issue
+  branch goes from working to done or idle. It's off by default.
+- Git shows the result and its age. In Agents, point at the turning mark, green check or red
+  cross to see the same thing. A change to the commit or files marks the result **Old**.
+  Edits that leave Git's status unchanged are checked by content for up to 100 small files.
+- **Show output** opens the last 400 lines. After a failure, **Ask its agent to fix** sends the
+  command, exit code and last 60 lines to the branch's agent. Review the output first.
+- One check runs per checkout and two in all. The rest wait. Checks stay in background
+  terminals if you quit. Command Chair finds them when you return and stops any still
+  running after 30 minutes. While it's closed it can't enforce that limit.
+- In the simulation the first run fails. Stage a file and run again, or ask the simulated agent to fix it.
 
 ### Merging
 
@@ -279,6 +297,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `difftext.js` | Reads a diff, writes a patch of one hunk. Pure |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |
+| `checks.js`, `checkview.js` | Running and following local checks, their settings, controls and output |
+| `checkmodel.js` | The checks queue, limits, stale results and what to tell the agent. Pure |
 | `reposettings.js` | Keeping a setting for each repository |
 | `handoff.js`, `handofftext.js` | Giving an agent an issue or a job |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
@@ -311,6 +331,6 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `forges/` | One module per place pull requests live. `index.js` says what one must have |
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
-The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security` and `bash`. It reaches the
+The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security`, `wc` and `bash`. It reaches the
 network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
-on GitLab it also calls GitLab's.
+on GitLab it also calls GitLab's. Commands you set for checks run through `sh -c` in the checkout.
