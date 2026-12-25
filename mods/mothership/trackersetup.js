@@ -72,7 +72,7 @@ export class TrackerSetup {
   }
 
   render(t) {
-    return v_flex().id("tracker-setup").flex_1().min_h(0).overflow_y_scrollbar().px(12).pb(12).gap(12)
+    return v_flex().px(12).pb(12).gap(12)
       .child(v_flex().gap(4)
         .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Issue tracker"))
         .child(div().text_size(12).text_color(t.dim).child(`Where ${this.repo.name} keeps its issues.`)))

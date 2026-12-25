@@ -6,6 +6,14 @@ import { branchFor, issueKeyOf } from "./issuebranch.js";
 import { NETWORK_MS, git, must } from "./repo.js";
 
 const CHECKOUT_MS = 600000;
+// Skips what the main checkout lacks, and never replaces a file.
+const COPY = `
+from=$1; to=$2; shift 2
+for f; do
+  [ -e "$from/$f" ] || continue
+  [ -e "$to/$f" ] && continue
+  mkdir -p "$(dirname "$to/$f")" && cp -R "$from/$f" "$to/$f" || exit 1
+done`;
 
 // The checkout on screen can be a worktree that gets removed; the main one stays.
 const inMain = (repo, args, timeout) => git({ ...repo, root: repo.main }, args, timeout);
@@ -17,8 +25,11 @@ export async function issueWorktrees(repo) {
     .filter((w) => w.key);
 }
 
-/** This issue's worktree as { path, branch }, made if there is none. */
-export async function worktreeFor(repo, issue) {
+/**
+ * This issue's worktree as { path, branch }, made if there is none. `copy` lists
+ * files to bring over from the main checkout. A worktree just made is `fresh`.
+ */
+export async function worktreeFor(repo, issue, copy = []) {
   const there = (await issueWorktrees(repo)).find((w) => w.key === issue.key);
   if (there) return there;
   const branch = branchFor(issue);
@@ -27,7 +38,14 @@ export async function worktreeFor(repo, issue) {
   const kept = await inMain(repo, ["branch", "--list", branch]);
   const how = kept.trim() ? [path, branch] : ["--no-track", "-b", branch, path, await freshBase(repo)];
   await inMain(repo, ["worktree", "add", ...how], CHECKOUT_MS);
-  return { path, branch };
+  try {
+    await must("sh", ["-c", COPY, "copy", repo.main, path, ...copy], { on: repo.on, timeout: CHECKOUT_MS });
+  } catch (e) {
+    // Nobody has worked in it yet. Left behind, it would pass for one that was set up.
+    await inMain(repo, ["worktree", "remove", "--force", path]);
+    throw e;
+  }
+  return { path, branch, fresh: true };
 }
 
 /** The remote's default branch as it is now. Without a remote, the main checkout's commit. */
@@ -38,6 +56,7 @@ async function freshBase(repo) {
   const trunk = /^ref: refs\/heads\/(\S+)\s+HEAD$/m.exec(head)?.[1];
   if (!trunk) return "HEAD";
   await inMain(repo, ["fetch", "origin", `+refs/heads/${trunk}:refs/remotes/origin/${trunk}`], NETWORK_MS);
+  await inMain(repo, ["remote", "set-head", "origin", trunk]); // So trunkOf() knows it too.
   return `origin/${trunk}`;
 }
 

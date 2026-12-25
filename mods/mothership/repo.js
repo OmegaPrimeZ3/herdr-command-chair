@@ -20,6 +20,9 @@ const activeSpace = () => spaces().find((s) => s.active);
 const pickKey = (space) => `mothership.repo.${space?.id}`;
 export const pickRepo = (root) => setShared(pickKey(activeSpace()), root);
 
+/** What settings are kept under: the same for all of a repository's worktrees. */
+export const repoKey = (repo) => JSON.stringify([repo.on, repo.main]);
+
 /** Where to look: the focused pane's folder, then the repo picked for this space. */
 export function place() {
   const space = activeSpace();

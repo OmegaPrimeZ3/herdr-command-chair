@@ -1,10 +1,12 @@
-// Handing an issue to an agent: started on it in its own worktree, or told about it.
+// Handing work to an agent: an issue in its own worktree, or a job in a checkout.
 // An issue's words are other people's, so the agent is never sent them as its
 // orders. It's told how to read the issue, or where a copy of it is.
 
-import { agents, appHome, exec, focused, hc, knownAgents, readTextFile, writeTextFile } from "herdr";
+import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, run, writeTextFile } from "herdr";
 import { briefText, taskFor } from "./handofftext.js";
+import { withSetup } from "./setupscript.js";
 import { newSpace, worktreeFor } from "./worktrees.js";
+import { setupFor } from "./worktreesetup.js";
 
 /** Trackers no command line reads get a copy of the issue in a file. */
 async function writeBrief(tracker, issue) {
@@ -27,16 +29,44 @@ export function selectedAgent() {
   return agents().find((a) => a.address === at) ?? null;
 }
 
-/** A new space on the issue's worktree, with the agent picked most often. */
-export async function startAgent(source, repo, issue) {
-  const agent = (await knownAgents({ on: repo.on })).find((a) => a.installed);
+/** How to run the agent picked most often. */
+async function usualAgent(on) {
+  const agent = (await knownAgents({ on })).find((a) => a.installed);
   if (!agent) throw new Error("No coding agent is installed.");
-  const { path, branch } = await worktreeFor(repo, issue);
+  return agent.run;
+}
+
+async function send(agent, text) {
+  const r = await hc(["send", agent.address, text]);
+  if (r.code !== 0) throw new Error(r.stderr.trim());
+}
+
+/** A new space on the issue's worktree, set up first if it's new, with an agent. */
+export async function startAgent(source, repo, issue) {
+  const agent = await usualAgent(repo.on);
+  const { command, copy } = setupFor(repo);
+  const { path, branch, fresh } = await worktreeFor(repo, issue, copy);
   const task = await taskOf(source, repo, issue, branch);
-  newSpace(path, repo.on, { tab: `${issue.key} ${issue.title}`.slice(0, 40), argv: agent.run, task });
+  newSpace(path, repo.on, { tab: `${issue.key} ${issue.title}`.slice(0, 40), argv: fresh && command ? withSetup(command, agent) : agent, task });
 }
 
 export async function sendToAgent(agent, source, repo, issue) {
-  const r = await hc(["send", agent.address, await taskOf(source, repo, issue)]);
-  if (r.code !== 0) throw new Error(r.stderr.trim());
+  await send(agent, await taskOf(source, repo, issue));
+}
+
+/** The agent working on `branch` in this checkout: the selected one if it is, else the first. */
+export function agentOn(repo, branch) {
+  const here = agents().filter((a) => {
+    const pane = panes().find((p) => p.terminal === a.address);
+    const machine = a.address.includes("/") ? a.address.split("/")[0] : null;
+    return machine === (repo.on ?? null) && pane?.branch === branch && `${pane.cwd}/`.startsWith(`${repo.root}/`);
+  });
+  return here.find((a) => a.address === focused()?.terminal) ?? here[0] ?? null;
+}
+
+/** Gives a job to that agent, or to a new one in a tab named `name`. */
+export async function assign(repo, branch, name, task) {
+  const agent = agentOn(repo, branch);
+  if (agent) await send(agent, task);
+  else run("tab.new", { name, folder: repo.root, argv: await usualAgent(repo.on), task });
 }

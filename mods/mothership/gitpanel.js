@@ -9,6 +9,8 @@ import { BranchPicker } from "./branchpicker.js";
 import { prState, switchable } from "./gitmodel.js";
 import { branchPr, newPrUrl } from "./github.js";
 import { MONO, art, emptyNote, field, heading, iconButton, notice, textButton } from "./kit.js";
+import { agentOn, assign } from "./handoff.js";
+import { conflictTask } from "./handofftext.js";
 import { abortMerge, finishMerge, merge, readMerge } from "./merge.js";
 import { MergeForm } from "./mergeform.js";
 import { RepoPanel } from "./panel.js";
@@ -181,10 +183,16 @@ export class GitPanel extends RepoPanel {
     const stageAll = (repo) => git.stage(repo, ["."], conflicts.map((f) => f.path));
     return v_flex().id("git-changes").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
       .children(this.files(t, "Staged", s.staged, true))
-      .children(conflicts.length ? [heading(t, `Conflicts ${conflicts.length}`), ...this.rows(t, conflicts, false, resolve, "Mark as resolved")] : [])
+      .children(conflicts.length ? [heading(t, `Conflicts ${conflicts.length}`, this.askButton(t, "git-ask-conflicts", s, "Conflicts", () => conflictTask(this.merging?.message.split("\n")[0] ?? null, conflicts.map((f) => f.path)))), ...this.rows(t, conflicts, false, resolve, "Mark as resolved")] : [])
       .children(this.files(t, "Not staged", s.unstaged.filter((f) => !conflicts.includes(f)), false, stageAll))
       .children(s.staged.length || s.unstaged.length ? [] : [emptyNote("Nothing to commit.")])
       .children(this.stashes.length ? [heading(t, `Stashed ${this.stashes.length}`), ...this.stashes.map((e) => this.stashRow(t, e))] : []);
+  }
+
+  /** Gives the job `task()` describes to the agent on this branch, or to a new one. */
+  askButton(t, id, s, name, task) {
+    return textButton(t, id, agentOn(this.repo, s.branch) ? "Ask its agent to fix" : "Ask a new agent to fix", (_e, cx) =>
+      this.act(cx, "Asking", (repo) => assign(repo, s.branch, name, task())), { quiet: true });
   }
 
   stashRow(t, entry) {
@@ -260,7 +268,7 @@ export class GitPanel extends RepoPanel {
   /** In place of the commit box while a merge waits on conflicts. */
   mergeBox(t, s) {
     const left = conflictsIn(s).length;
-    const text = left ? "Fix the files under Conflicts, then press + on each to mark it resolved." : "No conflicts left.";
+    const text = left ? "Fix the files under Conflicts, or have an agent do it. Press + on each to mark it resolved." : "No conflicts left.";
     return v_flex().flex_none().mx(8).mb(8).p(8).gap(6).rounded(6).bg(t.raised).text_size(12)
       .child(div().truncate().font_semibold().text_color(t.foreground).child(this.merging.message.split("\n")[0]))
       .child(div().text_color(t.muted).child(text))

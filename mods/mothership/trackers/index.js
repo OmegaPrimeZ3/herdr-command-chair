@@ -16,6 +16,7 @@
 // and when read also { author, body, comments: [{ author, body }] }, in Markdown.
 
 import { setShared, shared } from "herdr";
+import { repoKey } from "../repo.js";
 import { github } from "./github.js";
 import { gitlab } from "./gitlab.js";
 import { jira } from "./jira.js";
@@ -27,7 +28,6 @@ const SAVED = "mothership.trackers";
 
 const byId = (id) => TRACKERS.find((t) => t.id === id);
 const saved = () => shared(SAVED) ?? {};
-const repoKey = (repo) => JSON.stringify([repo.on, repo.main]);
 
 /** { tracker, config, chosen } for a repository, or null when none is set up. */
 export function sourceFor(repo) {

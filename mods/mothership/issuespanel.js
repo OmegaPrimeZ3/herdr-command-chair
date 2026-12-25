@@ -11,6 +11,7 @@ import { RepoPanel } from "./panel.js";
 import { goToSpace } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
 import { TrackerSetup } from "./trackersetup.js";
+import { WorktreeSetup } from "./worktreesetup.js";
 import { issueWorktrees, removeWorktree, spaceAt } from "./worktrees.js";
 
 const READ_MS = 60000;
@@ -28,6 +29,7 @@ export class IssuesPanel extends RepoPanel {
       this.issues = null;
       this.open(cx, { view: "list" });
     });
+    this.worktreeSetup = new WorktreeSetup();
     super.init(cx);
   }
 
@@ -50,7 +52,10 @@ export class IssuesPanel extends RepoPanel {
     this.error = null;
     this.restart();
     this.reply.set_value("");
-    if (at.view === "setup") this.setup.show(this.repo);
+    if (at.view === "setup") {
+      this.setup.show(this.repo);
+      this.worktreeSetup.show(this.repo);
+    }
   }
 
   open(cx, at) {
@@ -80,11 +85,17 @@ export class IssuesPanel extends RepoPanel {
   render() {
     const t = theme();
     const problem = this.error ?? this.readError;
-    const views = { list: () => this.list(t), issue: () => this.detail(t), new: () => this.form(t), setup: () => this.setup.render(t) };
+    const views = { list: () => this.list(t), issue: () => this.detail(t), new: () => this.form(t), setup: () => this.settings(t) };
     return v_flex().flex_1().min_h(0)
       .child(this.toolbar(t))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .child(views[this.at.view]());
+  }
+
+  settings(t) {
+    return v_flex().id("issues-settings").flex_1().min_h(0).overflow_y_scrollbar().gap(12)
+      .child(this.setup.render(t))
+      .child(this.worktreeSetup.render(t));
   }
 
   worktreeOf(issue) {
@@ -109,7 +120,7 @@ export class IssuesPanel extends RepoPanel {
       .child(div().flex_1())
       .children(status)
       .child(iconButton("issues-refresh", art("refresh"), "Refresh", false, (_e, cx) => this.reload(cx)))
-      .child(iconButton("issues-setup", art("tune"), `${this.source.tracker.name}: tracker settings`, false, (_e, cx) => this.open(cx, { view: "setup" })))
+      .child(iconButton("issues-setup", art("tune"), `Settings: ${this.source.tracker.name} and new worktrees`, false, (_e, cx) => this.open(cx, { view: "setup" })))
       .child(textButton(t, "issues-new", "New", (_e, cx) => this.open(cx, { view: "new" }), { primary: true }));
   }
 

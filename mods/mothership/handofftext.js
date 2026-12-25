@@ -1,4 +1,11 @@
-// What an agent is told about an issue. Pure.
+// What an agent is told about a job. Pure.
+
+/** `title` is the merge's, or null when a stash conflicted. */
+export function conflictTask(title, files) {
+  const what = title ? `The merge "${title}" stopped on conflicts in this checkout.` : "Restoring a stash left conflicts in this checkout.";
+  return `${what} Resolve them in: ${files.join(", ")}. Keep what both sides meant, and ask me if they can't both hold. `
+    + "Run the tests if there are any, then `git add` each resolved file. Don't commit or abort: I'll review it and finish.";
+}
 
 export function taskFor(tracker, issue, { command, brief, branch }) {
   const read = command ? `Read it first with: ${command}`
