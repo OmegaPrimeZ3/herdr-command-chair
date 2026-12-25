@@ -16,6 +16,8 @@ The map expanded, with `command-chair.expand`:
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
+- **Come back to a summary.** After 3 minutes or more in another app, the log says who needs you, who finished
+  and who exited meanwhile. Click a line to go there.
 - **Answer from the map.** Click a red body, or the alert in the title bar, and that agent's
   live terminal opens over whatever you're doing. It closes once the agent has its answer.
 - **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
@@ -252,6 +254,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `panelframe.js` | The frame around Git and around Issues: finds the repository |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
+| `awaycard.js`, `away.js` | What happened while you were away: its card in the log; what to say. The second is pure |
 | `logbook.js`, `issuesearch.js` | What the log keeps; narrowing issues. Pure |
 | `diff.js`, `stagehunk.js` | The diff dialog; staging one hunk |
 | `difftext.js` | Reads a diff, writes a patch of one hunk. Pure |

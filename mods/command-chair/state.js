@@ -43,6 +43,9 @@ export function record(events, fleet) {
     id: body.id,
     name: body.name,
     parent: names.get(body.parent) ?? null,
+    status: body.status,
+    issue: body.issue,
+    inside: body.inside,
   }));
   setShared("command-chair.log", addEntries(logEntries(), fresh.reverse()));
 }
