@@ -8,7 +8,7 @@ import { readAvatars } from "./avatars.js";
 import { BranchPicker } from "./branchpicker.js";
 import { ChangesTab, conflictsIn } from "./changestab.js";
 import { forgeFor } from "./forges/index.js";
-import { switchable } from "./gitmodel.js";
+import { changedCount, switchable } from "./gitmodel.js";
 import { agentOn, assign } from "./handoff.js";
 import { historyTab } from "./history.js";
 import { art, countButton, counted, emptyNote, iconButton, notice, textButton } from "./kit.js";
@@ -20,6 +20,8 @@ import { PullRequest } from "./pullrequest.js";
 import * as git from "./repo.js";
 import { readStashes, stash } from "./stash.js";
 import { StashTab } from "./stashtab.js";
+import { WorktreeOverview } from "./worktreeoverview.js";
+import { listWorktrees } from "./worktrees.js";
 
 const READ_MS = 4000;
 
@@ -51,6 +53,7 @@ export class GitPanel extends RepoPanel {
       }),
       onCancel: cancel,
     });
+    this.overview = new WorktreeOverview(this, cancel);
     this.tab = "changes";
     super.init(cx);
   }
@@ -61,12 +64,16 @@ export class GitPanel extends RepoPanel {
     this.status = null;
     this.merging = null;
     this.stashes = [];
+    this.worktrees = [];
     this.close();
     this.pullRequest.forget();
   }
 
   tick(cx) {
-    this.refresh(cx, READ_MS, async (repo) => ({ status: await git.readRepo(repo), merging: await readMerge(repo), stashes: await readStashes(repo) }));
+    this.refresh(cx, READ_MS, async (repo) => ({
+      status: await git.readRepo(repo), merging: await readMerge(repo), stashes: await readStashes(repo), worktrees: await listWorktrees(repo),
+    }));
+    if (this.opened === "worktrees") this.overview.tick(cx);
     this.pullRequest.tick(cx, this.repo, this.status);
     if (this.status) readAvatars(cx, this.repo, this.status.log);
   }
@@ -96,7 +103,7 @@ export class GitPanel extends RepoPanel {
     else this.act(cx, "Pulling", git.pull);
   }
 
-  /** Opens "branches", "merge", "pr" or "more", or closes it. `from` is a branch to merge right away. */
+  /** Opens "branches", "merge", "pr", "worktrees" or "more", or closes it. `from` is a branch to merge right away. */
   open(cx, what, from) {
     if (this.opened === what && !from) {
       this.close();
@@ -104,9 +111,10 @@ export class GitPanel extends RepoPanel {
       return;
     }
     const { repo, status } = this;
-    if (what === "pr" || what === "more") {
+    if (["pr", "worktrees", "more"].includes(what)) {
       this.opened = what;
       if (what === "pr") this.prForm.show(cx, repo, status);
+      if (what === "worktrees") this.overview.open(cx);
       cx.notify();
       return;
     }
@@ -154,6 +162,7 @@ export class GitPanel extends RepoPanel {
   body(t, s) {
     if (this.opened === "merge" && !this.merging) return [this.mergeForm.render(t, this.busy)];
     if (this.opened === "pr") return [this.prForm.render(t, this.busy)];
+    if (this.opened === "worktrees") return [this.overview.render(t)];
     return this.tabbed(t, s);
   }
 
@@ -164,15 +173,13 @@ export class GitPanel extends RepoPanel {
   }
 
   tabs(t, s) {
-    // A file can be both staged and changed again since.
-    const count = new Set([...s.staged, ...s.unstaged].map((f) => f.path)).size;
     const shown = this.tab === "stashes" && !this.stashes.length ? "changes" : this.tab;
     const tab = (id, label) => textButton(t, `git-tab-${id}`, label, (_e, cx) => {
       this.tab = id;
       cx.notify();
     }, { quiet: true, active: shown === id });
     return h_flex().flex_none().px(8).pb(8).gap(6)
-      .child(tab("changes", counted(t, "Changes", count)))
+      .child(tab("changes", counted(t, "Changes", changedCount(s))))
       .child(tab("history", "History"))
       .children(this.stashes.length ? [tab("stashes", counted(t, "Stashes", this.stashes.length))] : []);
   }
@@ -201,7 +208,7 @@ export class GitPanel extends RepoPanel {
     return [
       countButton(t, "git-pull", "down", s.behind, s.upstream ? "Pull" : "Nothing to pull from yet", (_e, cx) => this.pull(cx), !s.upstream),
       countButton(t, "git-push", "up", s.ahead, s.upstream ? "Push" : "Publish this branch", (_e, cx) => this.push(cx), !canPush),
-      iconButton("git-more", art("more"), "Fetch, merge, review, stash…", this.opened === "more", (_e, cx) => this.open(cx, "more")),
+      iconButton("git-more", art("more"), "Fetch, merge, review, worktrees, stash…", this.opened === "more", (_e, cx) => this.open(cx, "more")),
     ];
   }
 
@@ -221,6 +228,7 @@ export class GitPanel extends RepoPanel {
         ? [item("review", `Review what's new since ${s.trunk.name}`, () => this.diff(`${s.branch ?? "This commit"}, since ${s.trunk.name}`, { since: s.trunk.ref }))]
         : [])
       .children(this.pullRequest.canCreate(s) ? [item("pr", "Create a pull request…", (cx) => this.open(cx, "pr"))] : [])
+      .child(item("worktrees", counted(t, "Worktrees", this.worktrees.length), (cx) => this.open(cx, "worktrees")))
       .children(dirty ? [item("stash", name ? `Stash changes as "${name}"` : "Stash changes", (cx) => this.stash(cx))] : []);
   }
 }

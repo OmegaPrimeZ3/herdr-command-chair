@@ -83,7 +83,7 @@ terminal isn't in one, they list the repositories under its folder; the one you 
 to both and is kept for the space. Click its name to pick another.
 
 - The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
-  review, pull request and stash.
+  review, pull request, worktrees and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
   and who wrote them. Click a file or a commit to read its diff.
 - Authors' pictures come from GitHub, for repositories there, by asking which account wrote
@@ -134,6 +134,18 @@ other's files or yours.
   agent turns red and waits for you.
 - Worktrees go in `~/.herdr/worktrees/<repository>`, or the folder set in Herdr's
   `settings.json` under `worktrees`.
+
+### Every worktree in one place
+
+**Worktrees** in the **…** menu lists the repository's checkouts: the main one, then merged ones,
+then the rest by latest commit. Each shows its agent, uncommitted files, commits on no remote
+and the age of its last commit.
+
+- **Merged** means the default branch, as last fetched, has all its commits, or its latest pull
+  request was merged and nothing was committed since. That covers squash merges (GitHub only).
+  A new branch without commits isn't marked.
+- **Open** goes to its space, or makes one. **Remove…** opens Herdr's own dialog. The main
+  checkout and locked worktrees have no **Remove…**.
 
 ### Finishing a branch
 
@@ -214,6 +226,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `collisions.js` | Agents changing the same files |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
 | `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
+| `worktreeoverview.js`, `worktreestate.js` | The list of worktrees; reading how each stands |
+| `worktreemodel.js` | Which worktrees are merged, and their order. Pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
 | `kit.js` | Shared drawing pieces |

@@ -1,5 +1,6 @@
 // The repository the simulation's Git and Issues panels work on. It's a real one
-// in Herdr's data folder, made anew each time, with a remote beside it.
+// in Herdr's data folder, made anew each time, with a remote and a merged
+// worktree beside it.
 
 import { appHome } from "herdr";
 import { must } from "./repo.js";
@@ -27,6 +28,11 @@ save "Start the storefront"
 printf 'export const refund = (order) => order.total;\\n' > src/refund.js
 save "Add refunds"
 git remote add origin "$1/origin.git"; git push -qu origin main
+git switch -qc issue/117/refund-to-the-cent
+printf 'export const refund = (order) => Math.round(order.total * 100) / 100;\\n' > src/refund.js
+save "Refund to the cent"
+git switch -q main; git merge -q --no-ff -m "Merge issue/117/refund-to-the-cent" issue/117/refund-to-the-cent; git push -q
+git worktree add -q "$1/refund-to-the-cent" issue/117/refund-to-the-cent
 git switch -qc feat/tax
 printf 'export const tax = 0.0825;\\nexport const rounded = (n) => Math.round(n * 100) / 100;\\n' > src/tax.js
 save "Round the tax to a cent"; git push -qu origin feat/tax
