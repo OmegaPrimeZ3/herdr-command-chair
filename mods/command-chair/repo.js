@@ -108,8 +108,9 @@ export async function countToPush(repo, { branch, hasHead, upstream, ahead }) {
 }
 
 /** The branch others merge into, as last fetched, or null. */
-export async function trunkOf(repo) {
-  return pickTrunk(await git(repo, [...READ, "for-each-ref", `--format=${BRANCH_FORMAT}`, ...TRUNK_REFS]));
+export async function trunkOf(repo, withHead = false) {
+  const format = BRANCH_FORMAT + (withHead ? "%09%(objectname)" : "");
+  return pickTrunk(await git(repo, [...READ, "for-each-ref", `--format=${format}`, ...TRUNK_REFS]));
 }
 
 /** The checked out branch's own commits, oldest first. */

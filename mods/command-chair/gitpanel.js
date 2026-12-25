@@ -8,6 +8,8 @@ import { readAvatars } from "./avatars.js";
 import { BranchPicker } from "./branchpicker.js";
 import { ChangesTab, conflictsIn } from "./changestab.js";
 import { checkRows } from "./checkview.js";
+import { Forecast } from "./forecast.js";
+import { forecastBranch, forecastRow } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
 import { changedCount, switchable } from "./gitmodel.js";
 import { GitReader } from "./gitreader.js";
@@ -76,6 +78,7 @@ export class GitPanel extends RepoPanel {
   show(repo) {
     this.changes.show(repo);
     super.show(repo);
+    this.forecast = new Forecast();
     this.status = null;
     this.merging = null;
     this.operation = null; // A rebase, cherry-pick or revert under way, from readSides().
@@ -96,6 +99,7 @@ export class GitPanel extends RepoPanel {
     const { reader } = this;
     this.refresh(cx, READ_MS, (repo) => reader.read(repo, this.opened === "worktrees"));
     if (this.opened === "worktrees") this.overview.tick(cx);
+    forecastBranch(cx, this);
     this.pullRequest.tick(cx, this.repo, this.status);
     if (this.status) readAvatars(cx, this.repo, this.status.log);
   }
@@ -176,6 +180,7 @@ export class GitPanel extends RepoPanel {
     const problem = this.error ?? this.readError;
     return v_flex().flex_1().min_h(0)
       .child(this.branchRow(t, s))
+      .children(forecastRow(t, this, s))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(checkRows(t, this, s))
       .children(reviewRow(t, this.repo, s.head))

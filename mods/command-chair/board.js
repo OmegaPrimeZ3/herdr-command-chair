@@ -9,6 +9,8 @@ import { readBoardTrees } from "./boardread.js";
 import { runAwayFromMap } from "./commands.js";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
+import { Forecast } from "./forecast.js";
+import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
 import { agentsOn, issueAgents, openIssue, startAgent, startedOn } from "./handoff.js";
 import { askForIssue } from "./issuefocus.js";
@@ -60,6 +62,7 @@ export class BoardRole extends RepoPanel {
       return;
     }
     super.show(repo);
+    this.forecast = new Forecast();
     this.trees = null;
     this.trunk = null;
     this.prs = new PrLookup();
@@ -101,6 +104,7 @@ export class BoardRole extends RepoPanel {
     if (source) listed.refresh(cx, ISSUES_MS, async () => ({ issues: await (await clientFor(source)).list(false, "") }));
     this.refresh(cx, TREES_MS, readBoardTrees);
     this.prs.ask(cx, repo, this.trees ?? []);
+    forecastTrees(cx, this, true);
   }
 
   // ---- what's on it
@@ -254,6 +258,7 @@ export class BoardRole extends RepoPanel {
           .child(stateMark(t, agent.status, { size: 6 }))
           .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(agent.name)))
         .child(div().truncate().text_color(t.muted).child(agent.activity || STATUS_LABEL[agent.status]))] : [])
+      .children(warnings(t, this, card.tree))
       .children(facts ? [div().truncate().text_size(11).text_color(t.dim).child(facts)] : [])
       .children(pr ? [h_flex().gap(6).items_center().text_size(11)
         .child(div().flex_none().font_family(MONO).text_color(t.dim).child(`${forgeFor(this.repo).mark}${pr.pr.number}`))

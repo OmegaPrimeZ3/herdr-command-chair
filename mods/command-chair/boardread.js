@@ -7,8 +7,8 @@ import { eachOf, readWorktrees } from "./worktreestate.js";
 
 /** { trunk, trees }: readWorktrees(), each with `commits` the trunk lacks. */
 export async function readBoardTrees(repo) {
-  const trunk = await trunkOf({ ...repo, root: repo.main });
-  const trees = await readWorktrees(repo, await listWorktrees(repo));
+  const trunk = await trunkOf({ ...repo, root: repo.main }, true);
+  const trees = await readWorktrees(repo, await listWorktrees(repo), trunk);
   const own = async ({ branch, head }) => (trunk && head && branch !== trunk.name
     ? Number(await inMain(repo, [...READ, "rev-list", "--count", `${trunk.ref}..${head}`]))
     : 0);
