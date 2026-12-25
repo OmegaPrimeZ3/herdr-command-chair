@@ -6,11 +6,13 @@ const SECTION = "layout:command-chair";
 // `offer` is the key suggested when the person has none for it.
 export const GROUPS = [
   { name: "Agents", commands: [
+    { command: "command-chair.launch", does: "Start an agent on a task", offer: "cmd-shift-l" },
     { command: "command-chair.reply", does: "Answer the agent that has waited longest", offer: "cmd-shift-a" },
     { command: "command-chair.message", does: "Message one agent or several", offer: "cmd-shift-e" },
   ] },
   { name: "Map", commands: [
     { command: "command-chair.expand", does: "Fill the window with the map, or bring the terminals back", offer: "cmd-shift-m" },
+    { command: "command-chair.board", does: "Show the board of issues in place of the map", offer: "cmd-shift-b" },
     { command: "command-chair.keys", does: "Move around the map with the keyboard", offer: "cmd-shift-k" },
     { command: "command-chair.half", does: "Split the height evenly between map and terminals", offer: "cmd-shift-h" },
     { command: "command-chair.fit", does: "Keep the map only as tall as its agents need", offer: "cmd-shift-f" },

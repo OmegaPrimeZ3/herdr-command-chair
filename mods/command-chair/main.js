@@ -3,6 +3,8 @@
 import { View } from "gpui-kit";
 import { props } from "herdr";
 import { BarRole } from "./bar.js";
+import { ChecksRole } from "./checkview.js";
+import { BoardRole } from "./board.js";
 import { ConflictRole } from "./conflict.js";
 import { DiffRole } from "./diff.js";
 import { GitPanel } from "./gitpanel.js";
@@ -10,6 +12,7 @@ import { IssuesPanel } from "./issuespanel.js";
 import { KeysRole } from "./keyslist.js";
 import { LogRole } from "./log.js";
 import { MapRole } from "./map.js";
+import { LaunchRole } from "./launch.js";
 import { MessageRole } from "./message.js";
 import { PanelFrame } from "./panelframe.js";
 import { ReplyRole } from "./reply.js";
@@ -18,6 +21,8 @@ import { VitalsRole } from "./vitals.js";
 
 const ROLES = {
   bar: () => new BarRole(),
+  checks: () => new ChecksRole(),
+  board: () => new BoardRole(),
   conflict: () => new ConflictRole(),
   diff: () => new DiffRole(),
   git: () => new PanelFrame("git", "Git", new GitPanel()),
@@ -25,6 +30,7 @@ const ROLES = {
   keys: () => new KeysRole(),
   log: () => new LogRole(),
   map: () => new MapRole(),
+  launch: () => new LaunchRole(),
   message: () => new MessageRole(),
   reply: () => new ReplyRole(),
   roster: () => new RosterRole(),

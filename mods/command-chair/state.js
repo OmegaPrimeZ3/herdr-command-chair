@@ -2,6 +2,7 @@
 // share.
 
 import { agents, focused, layout, openOverlay, panes, run, setShared, shared, spaces, terminals } from "herdr";
+import { place } from "./repo.js";
 import { buildFleet } from "./fleet.js";
 import { demoFleet, demoSpaces } from "./demo.js";
 import { makeDemoRepo } from "./demorepo.js";
@@ -70,6 +71,7 @@ export async function toggleDemo() {
   }
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
+  setShared("command-chair.demo-checks", []);
   setDemoStep(0);
 }
 
@@ -175,6 +177,15 @@ export function openReply(body) {
 /** The list of commands and their keys. */
 export function openKeys() {
   openOverlay({ mod: "command-chair", kind: "dialog", width: 620, height: 520, props: { role: "keys" } });
+}
+
+export function openLaunch() {
+  const space = spaces().find(s => s.active);
+  const where = place() ?? { tries: space?.folder ? [space.folder] : [], on: space?.machine ?? null };
+  openOverlay({
+    mod: "command-chair", kind: "dialog", modal: true, width: 620, height: 520,
+    props: { role: "launch", where, space: space?.id },
+  });
 }
 
 /** The message box, with this agent ticked if it can be sent one. */
