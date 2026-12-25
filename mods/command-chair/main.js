@@ -3,6 +3,7 @@
 import { View } from "gpui-kit";
 import { props } from "herdr";
 import { BarRole } from "./bar.js";
+import { ChecksRole } from "./checkview.js";
 import { BoardRole } from "./board.js";
 import { ConflictRole } from "./conflict.js";
 import { DiffRole } from "./diff.js";
@@ -19,6 +20,7 @@ import { VitalsRole } from "./vitals.js";
 
 const ROLES = {
   bar: () => new BarRole(),
+  checks: () => new ChecksRole(),
   board: () => new BoardRole(),
   conflict: () => new ConflictRole(),
   diff: () => new DiffRole(),

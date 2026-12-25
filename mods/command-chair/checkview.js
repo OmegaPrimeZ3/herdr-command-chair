@@ -1,0 +1,116 @@
+// The check command, its controls in Git and the last screenfuls of output.
+import { div, svg } from "gpui-kit";
+import { Input, InputState, h_flex, v_flex } from "gpui-base";
+import { closeOverlay, openOverlay, props, theme } from "herdr";
+import { active, checkLabel, fixTask, old } from "./checkmodel.js";
+import { CHECK_SETTINGS, agentCheck, checkFor, requestCheck, settingsFor, snapshot, stopCheck } from "./checks.js";
+import { isDemo } from "./demoswitch.js";
+import { agentOn, send } from "./handoff.js";
+import { MONO, art, checkbox, dot, field, iconButton, textButton } from "./kit.js";
+import { saveSetting } from "./reposettings.js";
+
+export class CheckSetup {
+  constructor() {
+    this.input = InputState.new({ placeholder: "e.g. npm test" });
+    this.input.on("change", (_e, cx) => this.changed(cx));
+    this.input.on("submit", (_e, cx) => this.save(cx));
+  }
+
+  show(repo) {
+    this.repo = repo;
+    const { command, auto } = settingsFor(repo);
+    this.input.set_value(command);
+    this.auto = auto;
+    this.saved = false;
+  }
+
+  changed(cx) {
+    this.saved = false;
+    cx.notify();
+  }
+
+  save(cx) {
+    const command = this.input.value().trim();
+    saveSetting(CHECK_SETTINGS, this.repo, { command, auto: this.auto });
+    this.saved = true;
+    cx.notify();
+  }
+
+  render(t) {
+    const box = v_flex().px(12).pb(12).gap(8)
+      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Checks"));
+    const note = (s) => div().text_size(12).text_color(t.dim).child(s);
+    if (this.repo.on) return box.child(note("Open a checkout on this computer to run checks."));
+    return box.child(note(isDemo() ? "Simulated. No command will run." : "Runs on this computer, even if you quit the app. Use only trusted code."))
+      .child(h_flex().child(field(t, "checks-command", Input.new(this.input))))
+      .child(checkbox(t, "checks-auto", "Run them when an agent finishes an issue", this.auto, (_e, cx) => {
+        this.auto = !this.auto;
+        this.changed(cx);
+      }))
+      .child(h_flex().justify_end().items_center().gap(8).children(this.saved ? [note("Saved.")] : [])
+        .child(textButton(t, "checks-save", "Save", (_e, cx) => this.save(cx))));
+  }
+}
+
+const color = (t, r) => r?.old ? t.dim : ({ passed: t.done, failed: t.blocked, running: t.accent }[r?.result] ?? t.muted);
+
+export function checkMark(t, b, motion) {
+  const r = agentCheck(b);
+  if (!r) return [];
+  const mark = div().id(`checks-mark-${b.id}`).flex_none().tooltip(`Checks: ${checkLabel(r)}`).text_color(color(t, r));
+  if (r.result !== "running") return [mark.child(({ passed: "✓", failed: "✕", queued: "…", stopped: "■" })[r.result])];
+  const beam = svg(art("beam")).size(14).text_color(color(t, r));
+  return [mark.child(motion ? beam.spin(1500) : beam)];
+}
+
+export function checkRows(t, panel, s) {
+  const { repo } = panel;
+  const r = checkFor(repo);
+  const { command } = settingsFor(repo);
+  if (repo.on || (!command && !active(r))) return [];
+  const shown = r && r.command !== command && !active(r) ? null : r;
+  const tone = color(t, shown);
+  const small = (id, label, go, options) => textButton(t, id, label, go, { quiet: true, ...options }).h(24).px(7).text_size(11);
+  const row = h_flex().flex_none().pl(16).pr(8).pb(6).items_center().gap(2)
+    .child(dot(shown ? tone : t.dim, 6))
+    .child(div().flex_1().min_w(0).truncate().pl(6).tooltip(shown?.command ?? command).text_color(tone).text_size(12)
+      .child(shown ? `Checks ${checkLabel(shown).toLowerCase()}` : "Checks not run yet"));
+  const run = active(r) ? small("checks-stop", "Stop", () => stopCheck(r), { disabled: r.stop })
+    : small("checks-run", shown ? "Run again" : "Run", (_e, cx) => panel.act(cx, "Running checks", () => requestCheck(repo, s.branch)), { disabled: Boolean(panel.busy) });
+  if (!shown || active(r)) return [row.child(run)];
+  const output = small("checks-output", "Output", () => openOverlay({
+    mod: "command-chair", kind: "dialog", width: 0.7, height: 0.8, props: { role: "checks", run: r },
+  }));
+  row.child(output).child(run);
+  if (r.result !== "failed" || r.old || r.code == null) return [row];
+  const askRow = (go, options) => h_flex().flex_none().pl(14).pb(6).child(small("checks-ask", "Ask its agent to fix", go, options));
+  if (isDemo()) return [row, askRow(() => requestCheck(repo, s.branch, false, true))];
+  const agent = agentOn(repo, s.branch);
+  const ask = (_e, cx) => panel.act(cx, "Asking", async () => {
+    const now = await snapshot(repo);
+    if (isDemo() || old(r, now) || now.branch !== s.branch || checkFor(repo)?.name !== r.name)
+      throw new Error("The checkout changed. Run checks again.");
+    if (agentOn(repo, s.branch)?.address !== agent.address)
+      throw new Error("The agent changed. Choose its checkout again.");
+    await send(agent.address, fixTask(r));
+  });
+  return [row, askRow(ask, { disabled: !agent || Boolean(panel.busy) })];
+}
+
+export class ChecksRole {
+  init() {
+    this.asked = props();
+  }
+
+  render() {
+    const t = theme();
+    const { run, overlay } = this.asked;
+    return v_flex().size_full().bg(t.popover)
+      .child(h_flex().flex_none().h(40).px(12).items_center()
+        .child(div().flex_1().min_w(0).truncate().text_size(13).text_color(t.foreground)
+          .child([run.command, checkLabel(run), run.code != null && `Exit code ${run.code}`].filter(Boolean).join(" · ")))
+        .child(iconButton("checks-close", "mods/workspace-chrome/x.svg", "Close", false, () => closeOverlay(overlay))))
+      .child(v_flex().id("checks-lines").flex_1().min_h(0).overflow_y_scrollbar().px(14).font_family(MONO).text_size(12).text_color(t.foreground)
+        .children((run.tail || "No output.").split("\n").map(line => div().flex_none().child(line || " "))));
+  }
+}
