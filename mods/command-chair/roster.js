@@ -4,10 +4,11 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { setAgentOrder, theme } from "herdr";
+import { checkMark } from "./checkview.js";
 import { isDemo } from "./demoswitch.js";
 import { byUrgency, elapsed } from "./fleet.js";
 import { MONO, STATUS_LABEL, art, dot, emptyNote, iconButton, panel, statusColor } from "./kit.js";
-import { currentFleet, currentSpaces, focusedId, openBody, openMessage, openSpace } from "./state.js";
+import { currentFleet, currentSpaces, focusedId, motionOn, openBody, openMessage, openSpace } from "./state.js";
 
 const CLOCK_MS = 30000;
 
@@ -69,6 +70,7 @@ export class RosterRole {
           .child(div().truncate().text_size(11).text_color(["blocked", "error"].includes(b.status) ? t.blocked : t.dim)
             .child(b.activity || STATUS_LABEL[b.status])),
       )
+      .children(checkMark(t, b, motionOn()))
       .child(div().flex_none().text_size(11).font_family(MONO).text_color(t.dim).child(elapsed(b.since, Date.now())))
       .children(b.inside ? [] : [iconButton(`command-chair-message-${b.id}`, art("message"), "Message this agent", false, (_e, cx) => {
         cx.stop_propagation();

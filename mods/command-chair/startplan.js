@@ -4,7 +4,7 @@
 const USUAL = 3;
 const MOST = 10;
 // An agent takes a moment to report itself. Until then, having started it is all there is to go by.
-const GRACE_MS = 60000;
+export const GRACE_MS = 60000;
 const ACTIVE = new Set(["working", "blocked"]);
 
 export const asLimit = (n) => Math.min(MOST, Math.max(1, Math.round(n ?? USUAL)));

@@ -2,7 +2,7 @@
 
 import { gh, ghJson } from "../github.js";
 
-const LIMIT = "50";
+const LIMIT = 50;
 
 const issueOf = (i) => ({
   id: i.number,
@@ -20,6 +20,7 @@ export const github = {
   id: "github",
   name: "GitHub",
   markup: "Markdown",
+  limit: LIMIT,
   fields: [{ key: "project", label: "Repository", placeholder: "e.g. owner/name" }],
   suggest: (remote) => (remote?.host === "github.com" ? { project: remote.path } : null),
   clean({ project }) {
@@ -33,7 +34,7 @@ export const github = {
   client({ project }) {
     const at = ["--repo", project];
     return {
-      list: async (mine, words) => (await ghJson(["issue", "list", ...at, "--limit", LIMIT, ...(mine ? ["--assignee", "@me"] : []), ...(words ? [`--search=${words} sort:updated-desc`] : []), "--json", LIST])).map(issueOf),
+      list: async (mine, words) => (await ghJson(["issue", "list", ...at, "--limit", String(LIMIT), ...(mine ? ["--assignee", "@me"] : []), ...(words ? [`--search=${words} sort:updated-desc`] : []), "--json", LIST])).map(issueOf),
       async read(id) {
         const i = await ghJson(["issue", "view", String(id), ...at, "--json", `${LIST},body,author,comments`]);
         const by = (x) => x.author?.login ?? "ghost";

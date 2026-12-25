@@ -2,6 +2,8 @@
 
 import { api, cleanHost, query } from "./http.js";
 
+const LIMIT = 50;
+
 const issueOf = (i) => ({
   id: i.iid,
   key: `#${i.iid}`,
@@ -21,6 +23,7 @@ export const gitlab = {
   id: "gitlab",
   name: "GitLab",
   markup: "Markdown",
+  limit: LIMIT,
   fields: [
     { key: "host", label: "Host", placeholder: "gitlab.com" },
     { key: "project", label: "Project", placeholder: "e.g. group/project" },
@@ -36,7 +39,7 @@ export const gitlab = {
   client(config, token) {
     const call = projectApi(config, token);
     return {
-      list: async (mine, words) => (await call("GET", `/issues?${query({ state: "opened", scope: mine ? "assigned_to_me" : "all", order_by: "updated_at", per_page: 50, ...(words && { search: words }) })}`)).map(issueOf),
+      list: async (mine, words) => (await call("GET", `/issues?${query({ state: "opened", scope: mine ? "assigned_to_me" : "all", order_by: "updated_at", per_page: LIMIT, ...(words && { search: words }) })}`)).map(issueOf),
       async read(id) {
         // Notes need a login even on public projects: show the issue without them.
         const [i, notes] = await Promise.all([

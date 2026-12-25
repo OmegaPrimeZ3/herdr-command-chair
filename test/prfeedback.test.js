@@ -79,8 +79,8 @@ test("ticked ones go to the branch's agent, which is told where to read them", a
   assert.match(textOf(draw()), /Send 2 to its agent/);
   await press("git-pr-send");
   assert.equal(panel.error, null);
-  const [verb, , to, task] = app.sent[0];
-  assert.deepEqual([verb, to], ["send", "t1"]);
+  const [to, task] = app.sent[0];
+  assert.equal(to, "t1");
   assert.match(task, /#5.*gh one.*gh log/);
   assert.doesNotMatch(task, /Why/);
   assert.equal(byId(draw(), "git-pr-send"), undefined, "unticked once sent");

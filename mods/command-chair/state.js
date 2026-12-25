@@ -2,6 +2,7 @@
 // share.
 
 import { agents, focused, layout, openOverlay, panes, run, setShared, shared, spaces, terminals } from "herdr";
+import { place } from "./repo.js";
 import { buildFleet } from "./fleet.js";
 import { demoFleet, demoSpaces } from "./demo.js";
 import { makeDemoRepo } from "./demorepo.js";
@@ -70,6 +71,7 @@ export async function toggleDemo() {
   }
   setShared(KEPT, logEntries());
   setShared("command-chair.log", []);
+  setShared("command-chair.demo-checks", []);
   setDemoStep(0);
 }
 
@@ -169,6 +171,15 @@ export function openReply(body) {
         { type: "block", content: { terminal: body.terminal } },
       ],
     },
+  });
+}
+
+export function openLaunch() {
+  const space = spaces().find(s => s.active);
+  const where = place() ?? { tries: space?.folder ? [space.folder] : [], on: space?.machine ?? null };
+  openOverlay({
+    mod: "command-chair", kind: "dialog", modal: true, width: 620, height: 520,
+    props: { role: "launch", where, space: space?.id },
   });
 }
 
