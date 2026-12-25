@@ -18,6 +18,7 @@ The map expanded, with `command-chair.expand`:
   helper and back when the helper finishes or exits. Nothing else makes one.
 - **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
 - **A timeline in place of the map** shows who worked when, who waited for you and for how long.
+- **A wall in place of the map** shows the end of every agent's screen, side by side.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **See who's running out of room.** How full an agent's context is and the tokens it has used,
   for Claude Code and Codex.
@@ -74,6 +75,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.board` | Shows the board in place of the map, or the map again |
 | `command-chair.timeline` | Shows the timeline in place of the map, or the map again |
+| `command-chair.wall` | Shows the wall in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
 | `command-chair.launch` | Starts an agent or template here or in a new worktree, with **Saved** for reusable instructions |
@@ -157,7 +159,7 @@ the window is active. Only numbers, ids and folders are read out of them, no con
 
 ## The board
 
-The title bar has three icons, for the map, the board and the timeline, with the shown one lit.
+The title bar has four icons, for the map, the board, the timeline and the wall, with the shown one lit.
 The columns icon, or `command-chair.board`, shows the board where the map was.
 The choice is kept over restarts, and making room works the same for both. It's about the same
 repository as Git and Issues. Each open issue is a card, in the first column that fits:
@@ -194,6 +196,23 @@ last 15 minutes, hour, 4 hours or day, with helpers under who launched them.
 - It's kept for a day, 2,000 stretches at most, in
   `~/.config/herdr-app/data/command-chair/timeline.json`. It holds agents' names, programs,
   statuses and times. It only records while this layout is the one shown.
+
+## The wall
+
+The squares icon in the title bar, or `command-chair.wall`, shows a tile for each agent: its name,
+state, how long, what it's doing, and the last lines of its screen.
+
+- Those waiting for you come first, with a red border, then errors, working, finished and idle.
+  A tile only moves when its agent goes from one of those to another.
+- Click a tile to go to the agent, or to answer it when it's waiting. The tiles are text, so typing
+  never goes into one, and no agent's terminal is resized.
+- **Hide finished** leaves out finished and idle agents.
+- Tiles grow to fill the space and are at least 260 x 120. When they don't all fit, the wall scrolls.
+- Screens are read only while the wall can be seen and the window is active, one after another, and only
+  for tiles in view: every 3 seconds, or 15 for a finished, idle or errored agent. What's on them is
+  drawn as plain text and never saved or logged. An empty input box at the bottom is left out, with
+  the hints under it.
+- A sub-agent running inside another has no screen of its own. Its tile says which one to look at.
 
 ## Git and issues
 
@@ -458,12 +477,15 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `repofinder.js` | Which repository the panels and the board are about |
 | `board.js`, `boardread.js` | The board; reading its worktrees |
 | `boardmodel.js` | Which column each card is in. Pure |
-| `stage.js` | Whether the map, the board or the timeline is shown |
-| `commands.js` | The commands all three answer |
+| `stage.js` | Whether the map, the board, the timeline or the wall is shown |
+| `commands.js` | The commands all four answer |
 | `timeline.js` | The timeline |
 | `timelinemodel.js` | Who was in what state when, and what a range of it shows. Pure |
 | `timelinelog.js` | Recording it, and keeping it in a file |
 | `demotimeline.js` | The simulation's past hour. Pure |
+| `wall.js`, `wallread.js` | The wall; reading agents' screens for it |
+| `wallmodel.js` | The wall's order and grid, what of a screen goes in a tile, when to read it. Pure |
+| `demoscreens.js` | The simulation's screens. Pure |
 | `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
