@@ -34,6 +34,7 @@ export class InstructionPicker {
 
   show(cx) {
     this.open = true;
+    this.managing = false; // Whether each one shows what can be done with it.
     this.search.set_value("");
     this.run(cx, async () => {
       if (this.demo && this.items) {
@@ -67,12 +68,12 @@ export class InstructionPicker {
     });
   }
 
-  button(t, id, label, action) {
+  button(t, id, label, action, options) {
     return textButton(t, "instructions-" + id, label, (_e, cx) => {
       this.error = null;
       action(cx);
       cx.notify();
-    }, { disabled: this.busy });
+    }, { ...options, disabled: this.busy });
   }
 
   controls(t) {
@@ -102,22 +103,20 @@ export class InstructionPicker {
     if (this.deleting) return panel.child(h_flex().gap(6).items_center()
       .child(note("Delete " + this.deleting.name + "?").flex_1().truncate())
       .child(this.button(t, "confirm", "Delete", cx => this.change(cx, this.deleting, null))));
-    panel.child(h_flex().gap(6).flex_none()
-      .child(field(t, "instructions-search", Input.new(this.search)))
-      .child(this.button(t, "new", "Save this as…", () => this.ask())));
+    panel.child(h_flex().flex_none().child(field(t, "instructions-search", Input.new(this.search))));
     if (this.busy) return panel.child(note("Loading…"));
     const rows = v_flex().id("instructions-list").flex_1().min_h(0).overflow_y_scrollbar();
     const shown = matches(this.items, this.search.value());
     if (!shown.length) rows.child(note("No matches."));
     shown.forEach((item, i) => {
       const row = h_flex().flex_none().items_center();
-      const action = (id, label, fn) => this.button(t, id + "-" + i, label, fn);
-      if (item.repo) row.child(note(item.repo).max_w(90).truncate().tooltip(item.repo).pr(6));
+      const action = (id, label, fn) => this.button(t, id + "-" + i, label, fn, { quiet: true }).h(26).px(6);
       row.child(action("insert", item.name, () => {
         this.text.set_value(appendInstruction(this.text.value(), item.body));
         this.close();
-      }).flex_1().min_w(0).tooltip(item.name + "\n" + item.body));
-      if (!item.repo) row.child(action("rename", "Rename", () => this.ask(item)))
+      }).flex_1().min_w(0).text_color(t.foreground).tooltip(item.name + "\n" + item.body));
+      if (item.repo) row.child(note(item.repo).text_size(11).text_color(t.dim).flex_none().max_w(90).truncate().tooltip("From this repository").px(6));
+      else if (this.managing) row.child(action("rename", "Rename", () => this.ask(item)))
         .child(action("edit", "Edit", () => {
           if (this.text.value()) this.error = "Clear the text box before editing.";
           else {
@@ -129,6 +128,8 @@ export class InstructionPicker {
         .child(action("delete", "Delete", () => { this.deleting = item; }));
       rows.child(row);
     });
-    return panel.child(rows);
+    return panel.child(rows).child(h_flex().flex_none().justify_between()
+      .child(this.button(t, "new", "Save what's typed…", () => this.ask(), { quiet: true }))
+      .child(this.button(t, "manage", this.managing ? "Done" : "Manage", () => { this.managing = !this.managing; }, { quiet: true })));
   }
 }

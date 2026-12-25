@@ -99,7 +99,8 @@ before pressing **Send** or **Start**. Repository instructions come first, marke
 repository's name. **Message agents** uses the original recipient's checkout when available.
 Otherwise both dialogs use the current repository. Edit repository instructions there.
 
-- **Save this as…** saves the whole draft under a name. To change a personal instruction,
+- **Save what's typed…** keeps the whole draft under a name. **Manage** shows what can be done with
+  each: to change a personal instruction,
   start with an empty box, press **Edit**, change the text and press **Save changes**.
   **Rename** changes the heading in place. **Delete** asks first.
 - Personal instructions live in `data/command-chair/instructions/` under Herdr's home.
