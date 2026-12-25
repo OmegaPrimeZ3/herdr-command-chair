@@ -18,6 +18,8 @@ The map expanded, with `command-chair.expand`:
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **Answer from the map.** Click a red body, or the alert in the title bar, and that agent's
   live terminal opens over whatever you're doing. It closes once the agent has its answer.
+- **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
+  says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
   pull, push and merge, read any diff, and see the branch's pull request with its checks.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
@@ -53,6 +55,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
+| `command-chair.message` | Opens the message box with the selected agent ticked |
 | `command-chair.fit` | Lets the map size itself again after you dragged it |
 | `command-chair.git` | Shows or hides Git |
 | `command-chair.issues` | Shows or hides issues |
@@ -213,6 +216,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `collisions.js` | Agents changing the same files |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
 | `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
+| `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
 | `kit.js` | Shared drawing pieces |

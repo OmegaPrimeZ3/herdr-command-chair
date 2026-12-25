@@ -141,6 +141,15 @@ export function openReply(body) {
   });
 }
 
+/** The message box, with this agent ticked if it can be sent one. */
+export function openMessage(id) {
+  openOverlay({
+    // Modal, so a stray click doesn't close it before it says who got the message.
+    mod: "command-chair", kind: "dialog", modal: true, width: 520, height: 360,
+    props: { role: "message", terminal: id },
+  });
+}
+
 export function openSpace(space) {
   if (!isDemo()) run("space.select", { id: space.id });
 }
