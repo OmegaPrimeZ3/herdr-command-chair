@@ -6,6 +6,7 @@ import { checking, openOverlay, run, spaces, theme, window as win } from "herdr"
 import { countByStatus, waiting } from "./fleet.js";
 import { art, iconButton, own, stateMark } from "./kit.js";
 import { CLEAR } from "./looks.js";
+import { restoreLook } from "./looksmenu.js";
 import { shownView, showView, wakeMap } from "./stage.js";
 import { currentFleet, panelShows, isExpanded, motionOn, openKeys, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
 
@@ -13,7 +14,9 @@ const VIEWS = [["map", "map", "Map"], ["board", "board", "Board"], ["timeline", 
 
 export class BarRole {
   init(cx) {
-    if (!checking()) wakeMap(cx);
+    if (checking()) return;
+    restoreLook();
+    wakeMap(cx);
   }
 
   render() {

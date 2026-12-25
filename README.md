@@ -102,7 +102,7 @@ welcome again. To add keys by hand, put this in `~/.config/herdr-app/keys.json`:
 - **Deep space**, the one it ships with, **Ember**, a warm dark one, **Daylight**, a light one,
   and **High contrast**, black with white text and wider borders.
 - The choice is written into this layout only, by Herdr, so your other layouts and your own
-  theme stay as they are. It survives restarts. Running `tools/install.sh` again puts Deep space back.
+  theme stay as they are. It survives restarts and updates.
 - Text keeps a contrast of at least 4.5:1 in all four, and the states differ in lightness as well as
   hue, for red-green color blindness.
 

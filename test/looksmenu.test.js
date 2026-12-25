@@ -8,7 +8,7 @@ const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpu
 register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
 const { app } = await import("./app-stub.js");
 const { byId, textOf } = await import("./gpui-stub.js");
-const { LooksRole } = await import("../mods/command-chair/looksmenu.js");
+const { LooksRole, restoreLook } = await import("../mods/command-chair/looksmenu.js");
 const { LOOKS, restyled } = await import("../mods/command-chair/looks.js");
 
 const layout = JSON.parse(readFileSync(new URL("../layouts/command-chair.json", import.meta.url), "utf8"));
@@ -44,4 +44,17 @@ test("another layout is never restyled, even one with a row named like the map's
     assert.deepEqual(app.started, []);
     assert.equal(app.notices.length, 1);
   }
+});
+
+test("the chosen look is put back once an update brought the first one", () => {
+  byId(open(layout).render(cx), "look-ember").press(cx);
+  open(layout);
+  restoreLook();
+  assert.deepEqual(app.started, [["layout.set", { layout: restyled(layout, LOOKS[1]) }]]);
+  open(restyled(layout, LOOKS[1]));
+  restoreLook();
+  assert.deepEqual(app.started, [], "and left alone while it's there");
+  open({ id: "root", type: "row", children: [] });
+  restoreLook();
+  assert.deepEqual(app.started, []);
 });

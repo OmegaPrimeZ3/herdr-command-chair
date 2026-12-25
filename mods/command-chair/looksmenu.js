@@ -3,13 +3,14 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { closeOverlay, layout, notify, props, run, theme } from "herdr";
+import { closeOverlay, layout, notify, props, run, setShared, shared, theme } from "herdr";
 import { art, iconButton, stateMark, statusColor } from "./kit.js";
 import { LOOKS, currentLook, hasMap, restyled } from "./looks.js";
 import { motionOn } from "./state.js";
 
 const STATES = ["working", "blocked", "error", "done", "idle"];
 const BODY = 26;
+const CHOSEN = "command-chair.look";
 
 function choose(look) {
   const tree = layout();
@@ -17,7 +18,15 @@ function choose(look) {
     notify({ title: "The look wasn't changed", body: "Switch to the Command Chair layout, then choose again." });
     return;
   }
+  setShared(CHOSEN, look.id);
   run("layout.set", { layout: restyled(tree, look) });
+}
+
+/** Installing a newer version brings the layout's own look back. This puts the chosen one on again. */
+export function restoreLook() {
+  const look = LOOKS.find(({ id }) => id === shared(CHOSEN));
+  const tree = layout();
+  if (look && hasMap(tree) && currentLook(tree.colors ?? {}) !== look) run("layout.set", { layout: restyled(tree, look) });
 }
 
 /** One body in each state, drawn in the look's own colors. */
