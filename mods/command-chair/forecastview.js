@@ -2,13 +2,12 @@
 
 import { window as win } from "herdr";
 import { div } from "gpui-kit";
-import { h_flex } from "gpui-base";
 import { isDemoRoot } from "./demorepo.js";
 import { isDemo } from "./demoswitch.js";
 import { checkTips } from "./forecast.js";
 import { agentOn, assign } from "./handoff.js";
 import { forecastTask } from "./handofftext.js";
-import { textButton } from "./kit.js";
+import { lineButton, statusLine } from "./kit.js";
 import { boardShown } from "./stage.js";
 import { panelShows } from "./state.js";
 
@@ -48,7 +47,7 @@ export function warnings(t, view, tree) {
 export function forecastRow(t, panel, status) {
   if (!status.trunk || panel.merging || panel.operation || status.branch === status.trunk.name || panel.pullRequest.hasLanded(status)) return [];
   const rows = panel.forecast.forTree(status, status.trunk);
-  const peers = rows.filter(r => !r.trunk).map(r => label(t, r).mx(8));
+  const peers = rows.filter(r => !r.trunk).map(r => statusLine(t.blocked, r.text, { tooltip: r.tip }));
   const row = rows.find(r => r.trunk);
   if (!row) return peers;
   const { branch, trunk } = status;
@@ -60,6 +59,6 @@ export function forecastRow(t, panel, status) {
       to, check: () => checkTips(repo, status),
     });
   });
-  return [h_flex().px(8).items_center().child(label(t, row).flex_1())
-    .child(textButton(t, "git-forecast-ask", `Ask ${who} to bring ${trunk.name} in`, ask, { quiet: true, disabled: Boolean(panel.busy) })), ...peers];
+  const button = lineButton(t, "git-forecast-ask", `Ask ${who}`, ask, { disabled: Boolean(panel.busy) }).tooltip(`Have ${trunk.name} brought in, and the conflicts settled`);
+  return [statusLine(t.blocked, row.text, { tooltip: row.tip, buttons: [button] }), ...peers];
 }
