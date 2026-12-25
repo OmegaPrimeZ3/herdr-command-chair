@@ -21,7 +21,7 @@ The map expanded, with `command-chair.expand`:
 - **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
   says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
-  pull, push and merge, read any diff, and see the branch's pull request with its checks.
+  pull, push and merge, read any diff, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **A red line joins two agents changing the same files.** Point at its label to see which.
@@ -171,7 +171,7 @@ then the rest by latest commit. Each shows its agent, uncommitted files, commits
 and the age of its last commit.
 
 - **Merged** means the default branch, as last fetched, has all its commits, or its latest pull
-  request was merged with every commit you have here. That covers squash merges (GitHub only).
+  request was merged with every commit you have here. That covers squash merges.
   A new branch without commits isn't marked.
 - **Open** goes to its space, or makes one. **Remove…** opens Herdr's own dialog. The main
   checkout and locked worktrees have no **Remove…**.
@@ -179,12 +179,18 @@ and the age of its last commit.
 ### Finishing a branch
 
 - **Review what's new** shows everything the branch's commits change, against the remote's default branch.
-- **Create a pull request…** (GitHub only) is in the **…** menu too. It fills in the title and the commits, and "Closes #12"
-  on an issue's branch. Edit it, then **Push and create**.
+- **Create a pull request…** is in the **…** menu too, on GitHub and GitLab, where it says merge
+  request. It fills in the title and the commits, and "Closes #12" on an issue's branch. Edit it, then **Push and create**.
+- Click the arrow or the state on the pull request's card to list its checks, and a check to open
+  its page. The title opens the pull request's own page.
+- **Merge…** shows the ways the repository allows, and asks first. When it can't be merged, there is
+  no button and the opened card says why, such as conflicts, a required check or a missing review.
+  If someone has pushed since the card was read, nothing is merged. No rule is ever bypassed, and
+  the branch isn't deleted unless GitHub is set to do that. One from a fork is merged on its page.
 - When checks fail or a reviewer comments, **Ask its agent to fix** tells the agent on that
   branch what failed and where to read it. If there is none, it starts one. The agent commits
   but doesn't push.
-- Once it's merged, **Remove this worktree…** cleans up.
+- Once it's merged with every commit you have here, **Remove this worktree…** cleans up.
 
 ### Agents in each other's way
 
@@ -209,14 +215,18 @@ sliders icon. The choice is kept for that repository; **Follow the remote** undo
 under `herdr-command-chair`. Herdr's own files never hold it. GitLab and Jira tokens are kept
 per host, and sent only to that host.
 
+Merge requests use the same GitLab token, even when the issues are in another tracker. Without
+one, those of public projects can be read, but not created or merged. For a GitLab whose address
+doesn't start with `gitlab.`, save its token here once so it's known to be one.
+
 "Close" in Jira takes the first step of the project's workflow that ends in a done status,
 and in Shortcut the first done state.
 
 ## Limits
 
 - Jira Data Center isn't supported, nor two Shortcut workspaces at once.
-- Pull requests in the Git panel are GitHub's only: there are no GitLab merge requests.
-
+- Pull requests work on github.com and GitLab, not on GitHub Enterprise Server or Bitbucket.
+- GitLab names one thing at a time that blocks a merge request, so another can follow it.
 - Herdr reports who launched a helper, but not messages between agents, so the map
   doesn't show messages.
 - The title bar leaves room for the macOS window buttons. It draws none of its own, so
@@ -254,7 +264,9 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `conflicttext.js` | Finds the conflicts in a text, and puts it back together. Pure |
 | `stash.js` | Putting work aside |
 | `branchpicker.js` | The list of branches to switch to or merge |
-| `pullrequest.js`, `prform.js`, `messagefields.js` | The branch's pull request, and its form |
+| `pullrequest.js`, `prmerge.js` | The branch's pull request with its checks; merging it |
+| `prform.js`, `messagefields.js` | The form for a new one |
+| `prmodel.js` | What a pull request's fields mean, and what blocks it. Pure |
 | `avatars.js` | Authors' pictures |
 | `collisions.js` | Agents changing the same files |
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
@@ -272,4 +284,5 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `changestab.js`, `history.js`, `stashtab.js` | The Git panel's tabs |
 
 The mod runs `git`, `gh`, `hc`, `find`, `mkdir`, `sh`, `grep`, `curl`, `security` and `bash`. It reaches the
-network through `git` and `gh`, and calls the API of the tracker you choose.
+network through `git` and `gh`, and calls the API of the tracker you choose. For a repository
+on GitLab it also calls GitLab's.

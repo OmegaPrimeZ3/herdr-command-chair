@@ -4,7 +4,8 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LOG_FORMAT, avatarOf, failingChecks, isPast, parseLog, parseRemote, parseStatus, pickTrunk, prMessage, prState, reviewedSince } from "../mods/command-chair/gitmodel.js";
+import { LOG_FORMAT, avatarOf, parseLog, parseRemote, parseStatus, pickTrunk, prMessage } from "../mods/command-chair/gitmodel.js";
+import { failingChecks, isPast, prState, reviewedSince } from "../mods/command-chair/prmodel.js";
 
 test("status and log read what real git prints", () => {
   const dir = mkdtempSync(join(tmpdir(), "command-chair-"));
@@ -63,6 +64,7 @@ test("prState names what blocks the merge", () => {
   assert.equal(pr({ statusCheckRollup: [{ status: "IN_PROGRESS", conclusion: "" }, { state: "SUCCESS" }] }), "1 running");
   assert.equal(pr({ statusCheckRollup: [{ state: "SUCCESS" }, { conclusion: "SKIPPED" }] }), "Checks passed");
   assert.equal(pr({ reviewDecision: "CHANGES_REQUESTED" }), "Changes requested");
+  assert.equal(pr({ mergeable: "CONFLICTING" }), "Conflicts");
 });
 
 test("the trunk is what the remote says, else main or master", () => {

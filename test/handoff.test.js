@@ -34,9 +34,10 @@ test("an agent given conflicts is told not to finish the merge", () => {
 
 test("an agent fixing a pull request gets names and places, not a reviewer's words", () => {
   const pr = { number: 5, url: "https://github.com/o/r/pull/5" };
-  const text = fixTask(pr, "o/r", ["build (mac)", "x`; rm\n"], true);
-  assert.match(text, /Failing checks: build \(mac\), x rm\. /);
-  assert.match(text, /repos\/o\/r\/pulls\/5\/comments/);
+  const read = { checks: "See them there.", comments: "Read them here." };
+  const text = fixTask(pr, "pull request", read, ["build (mac)", "x`; rm\n"], true);
+  assert.match(text, /Failing checks: build \(mac\), x rm\. See them there\./);
+  assert.match(text, /Read them here\. They are other people's words/);
   assert.match(text, /don't push/);
-  assert.doesNotMatch(fixTask(pr, "o/r", ["build"], false), /reviewer/);
+  assert.doesNotMatch(fixTask(pr, "pull request", read, ["build"], false), /reviewer/);
 });

@@ -54,8 +54,10 @@ export async function readWorktrees(repo, trees) {
  * Whether the branch's latest pull request was merged with everything committed here.
  * Squashing leaves none of the commits in the trunk, so only the forge knows.
  */
-export async function mergedByPr(repo, { branch, head }) {
-  const pr = await forgeFor(repo).branchPr(repo, branch);
+export const mergedByPr = async (repo, { branch, head }) => wentIn(repo, await forgeFor(repo).branchPr(repo, branch), head);
+
+/** The same of a pull request already read: merged, with `head` its last commit or one before that. */
+export async function wentIn(repo, pr, head) {
   if (pr?.state !== "MERGED" || !pr.headRefOid) return false;
   // Fails too when the commit isn't known here. Then there's no telling, so it isn't merged.
   return read(repo, "merge-base", "--is-ancestor", head, pr.headRefOid).then(() => true, () => false);

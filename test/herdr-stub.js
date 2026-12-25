@@ -13,5 +13,8 @@ export async function writeTextFile(path, text, expected) {
   writeFileSync(path, text);
 }
 export const appHome = () => process.env.HERDR_APP_HOME;
+const kept = new Map();
+export const shared = (key) => kept.get(key);
+export const setShared = (key, value) => { kept.set(key, value); };
 const unused = () => { throw new Error("Not in tests."); };
-export { unused as focused, unused as home, unused as openOverlay, unused as panes, unused as run, unused as setShared, unused as shared, unused as spaces };
+export { unused as focused, unused as home, unused as openOverlay, unused as panes, unused as run, unused as spaces };

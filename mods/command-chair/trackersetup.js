@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { MONO, field, notice, textButton } from "./kit.js";
-import { TRACKERS, draftFor, saveSource, sourceFor } from "./trackers/index.js";
+import { TRACKERS, draftFor, noteToken, saveSource, sourceFor } from "./trackers/index.js";
 import { askForToken, readToken } from "./trackers/secrets.js";
 
 export class TrackerSetup {
@@ -56,6 +56,7 @@ export class TrackerSetup {
       const has = (await readToken(account)) !== null;
       if (this.token()?.account !== account || this.hasToken === has) return;
       this.hasToken = has;
+      if (has) noteToken(this.tracker, this.config());
       cx.notify();
     });
   }
