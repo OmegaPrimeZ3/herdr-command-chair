@@ -1315,7 +1315,24 @@ test("helpers without a pane count too, one for each checkout and never for shar
   t.after(() => { app.terminals = []; });
   await readCollisions();
   assert.deepEqual(collisions(), [{ a: "h1", b: "h3", files: ["new.txt"] }]);
-  app.terminals = [];
+
+  // A reviewer beside the first isn't warned of as well.
+  setShared("command-chair.reviewers", [{ name: "review: x", tab: "r", terminal: "t2" }]);
+  app.agents.push({ address: "t2", tab: "r", tab_name: "review: x", status: "working" });
+  app.panes.push({ pane: "p2", terminal: "t2", cwd: trees[0] });
   await readCollisions();
+  assert.deepEqual(collisions(), [{ a: "h1", b: "h3", files: ["new.txt"] }]);
+
+  // The simulation reads none of it, and folders outside a repository are looked up once a round.
+  setShared("command-chair.demo", 0);
+  app.ran = [];
+  await readCollisions();
+  assert.deepEqual(app.ran, []);
+  for (const key of ["command-chair.demo", "command-chair.reviewers"]) setShared(key, null);
+  app.terminals = Array.from({ length: 10 }, (_, i) => helper(`o${i}`, dir));
+  app.ran = [];
+  await readCollisions();
+  assert.ok(app.ran.length <= 3, `${app.ran.length} programs`);
   assert.deepEqual(collisions(), []);
+  app.terminals = [];
 });

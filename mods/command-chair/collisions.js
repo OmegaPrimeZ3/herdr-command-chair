@@ -63,16 +63,21 @@ async function readSome(repos) {
 }
 
 export async function readCollisions() {
+  if (isDemo()) return; // It has its own.
   const found = [];
   const at = new Map(panes().map((p) => [p.terminal, p.cwd]));
   const everyone = [
-    ...agents().map((a) => ({ id: a.address, cwd: at.get(a.address), live: ["working", "blocked"].includes(a.status) && !isReviewer(a) })),
+    // A reviewer changes nothing: whoever it reviews stands for the branch.
+    ...agents().filter((a) => !isReviewer(a)).map((a) => ({ id: a.address, cwd: at.get(a.address), live: ["working", "blocked"].includes(a.status) })),
     ...helpers().map((t) => ({ id: t.address, cwd: t.cwd, helper: true })),
   ];
   if (everyone.length > 1) {
+    const asked = new Map(); // Several often share a folder.
     for (const { id, cwd, live = false, helper } of everyone) {
       const on = machineOf(id);
-      const repo = cwd && await repoAt(on, cwd).catch(() => null);
+      const folder = JSON.stringify([on, cwd]);
+      if (!asked.has(folder)) asked.set(folder, cwd ? await repoAt(on, cwd).catch(() => null) : null);
+      const repo = asked.get(folder);
       if (!repo) continue;
       const project = JSON.stringify([on, repo.main]);
       // Helpers of one checkout work there together, so only the first of them stands for its changes.
