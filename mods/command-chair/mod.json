@@ -17,6 +17,7 @@
     { "title": "Command Chair: fit the map to its agents", "command": "command-chair.fit", "group": "Command Chair", "words": "height automatic resize small" },
     { "title": "Command Chair: turn motion on or off", "command": "command-chair.motion", "group": "Command Chair", "words": "animation cpu battery" },
     { "title": "Command Chair: choose a look", "command": "command-chair.looks", "group": "Command Chair", "words": "theme colors light dark warm contrast" },
+    { "title": "Command Chair: settings", "command": "command-chair.settings", "group": "Command Chair", "words": "preferences setup tracker checks worktree options" },
     { "title": "Command Chair: find anything", "command": "command-chair.find", "group": "Command Chair", "words": "search go to jump agents issues branches files" },
     { "title": "Command Chair: commands and keys", "command": "command-chair.help", "group": "Command Chair", "words": "help shortcuts keyboard bindings" },
     { "title": "Command Chair: start or stop the simulation", "command": "command-chair.demo", "group": "Command Chair", "words": "demo fake agents" }

@@ -89,7 +89,8 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch |
 | `command-chair.issues` | Shows or hides issues |
 | `command-chair.motion` | Turns animation off or on |
-| `command-chair.looks` | Opens **Looks**, also behind **Looks** in **Commands and keys** |
+| `command-chair.settings` | Opens **Settings**, also behind the gear in the title bar |
+| `command-chair.looks` | Opens **Settings** at **Look and agents**, also behind **Looks** in **Commands and keys** |
 | `command-chair.find` | Opens **Find anything**, also behind the magnifier in the title bar. Suggested key: `cmd-k` |
 | `command-chair.help` | Opens **Commands and keys**, also behind the **?** in the title bar |
 | `command-chair.demo` | Runs a labelled simulation with sample agents, Git and issues. Nothing in it is real or sent anywhere, and your log comes back after |
@@ -131,9 +132,28 @@ and **Escape** closes it. A click and a right-click do the same.
   an issue, worktree, branch or file it looks again, and does nothing if the folder is another
   repository by then. Nothing is switched if another branch has been checked out meanwhile.
 
+### Settings
+
+The gear in the title bar, or `command-chair.settings`, opens one dialog with a section for each:
+
+| Section | For | What's in it |
+|---|---|---|
+| **Issues and tracker** | This repository | Which tracker, where, and its token |
+| **New worktrees** | This repository | Files to copy and a command to run first |
+| **Checks** | This repository | The check command, and whether to run it by itself |
+| **Pipeline** | This repository | Whether issues carry themselves through, and by which steps |
+| **Look and agents** | Everything | The look, **Motion**, and **Agents at once** |
+
+- It's about the repository Git and Issues show when you open it, named on top, and stays about it
+  while open. Without one, only **Look and agents** has anything to set.
+- **Look and agents** applies as you press. The other sections are kept when you press **Save**. Until then a
+  section says **Not saved yet** and has a dot, and what you typed stays while you look at others.
+- Closing with the **×** then asks first. **Escape** closes without asking, and what you typed is
+  there when you open **Settings** for that repository again, until the app restarts.
+
 ### Looks
 
-**Looks** shows a small map in each, and clicking one changes the whole layout at once:
+**Look and agents** shows a small map in each, and clicking one changes the whole layout at once:
 
 - **Deep space**, the one it ships with, **Ember**, a warm dark one, **Daylight**, a light one,
   and **High contrast**, black with white text and wider borders.
@@ -323,11 +343,12 @@ there later shows up within about 10 seconds. Answering an agent in its window d
 
 ### Local checks
 
-In Issues, open the sliders and enter a command such as `npm test` under **Checks**. Save it
+In **Settings**, under **Checks**, enter a command such as `npm test`. Save it
 once for all the repository's checkouts on this computer. Checks use your interactive login
 shell (`$SHELL -ilc`, falling back to `/bin/sh`) so tools set up in your shell's startup files
 are available. Use trusted code and keep secrets
 out of the command and its output. In Git, press **Run** under the branch or **Stop** to cancel.
+With no command yet, Git has **Set up checks** there instead; its **✕** hides it for that repository.
 
 - Tick **Run them when an agent finishes an issue** to run checks when a lead on an issue
   branch goes from working to done or idle. It's off by default. If the agent finishes again
@@ -398,8 +419,8 @@ other's files or yours.
   pushed aren't in it. Without an `origin` remote, it starts from the main checkout's commit.
 - **Tick several issues** in the list to start an agent on each, one after another. Their spaces
   open in the background. One that doesn't start says why and stays ticked.
-- At most 3 agents run at once this way. The sliders icon in Issues has **Agents at once**, from 1
-  to 10 for every repository. It counts agents working or waiting in the repository's issue
+- At most 3 agents run at once this way. **Agents at once** in **Settings**, under **Look and agents**,
+  goes from 1 to 10 for every repository. It counts agents working or waiting in the repository's issue
   worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
   single issue doesn't count them.
 - No issue gets a second agent this way: one that has an agent, or had one started under a
@@ -411,7 +432,7 @@ other's files or yours.
   branches loses its issue key on the map.
 - **Remove worktree** opens Herdr's own dialog, which warns about uncommitted changes. The
   branch stays.
-- The sliders icon in Issues also has **New worktrees**, for each repository: files to copy
+- **New worktrees** in **Settings** says, for each repository, which files to copy
   from the main checkout, and a command to run before the agent starts, such as `npm install`.
   In a bare repository they come from the default branch's worktree.
   Only files Git ignores can be copied, so none ends up in a commit. If the command fails, the
@@ -433,10 +454,10 @@ and the age of its last commit.
 
 ### From issue to ready
 
-In Issues, open the sliders and tick **Carry issues through by themselves** under **Carry issues
-through**, then **Save**. It's off by default and set for each repository. Pick the steps (checks
-need a command under **Checks**, a review needs who reviews), how many rounds are allowed (1 to 5,
-3 at first), and what goes back from a review: blockers, or blockers and should-fix.
+In **Settings**, under **Pipeline**, tick **Carry issues through by themselves**, then **Save**. It's
+off by default and set for each repository. Pick the steps (checks need a command under **Checks**, a
+review needs who reviews), how many rounds are allowed (1 to 5, 3 at first), and what goes back from
+a review: blockers, or blockers and should-fix.
 
 An agent you then start on an issue from Command Chair goes on by itself:
 
@@ -533,8 +554,9 @@ Only agents with a pane count, and only by the folder their terminal is in.
 
 ### Choosing a tracker
 
-A GitHub or GitLab remote sets its own tracker. To use another, open Issues and press the
-sliders icon. The choice is kept for that repository; **Follow the remote** undoes it.
+A GitHub or GitLab remote sets its own tracker. To use another, press the sliders icon in Issues,
+which opens **Settings** at **Issues and tracker**. With no tracker yet, Issues and the board have
+**Set up a tracker** for it. The choice is kept for that repository; **Follow the remote** undoes it.
 
 | Tracker | Asks for | Token |
 |---|---|---|
@@ -584,6 +606,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
 | `welcome.js` | What the map says before there's an agent |
 | `readiness.js`, `readinessmodel.js` | Finding which tools are there; what to say about missing ones. The second is pure |
+| `settings.js` | The **Settings** dialog and its list of sections |
+| `looksettings.js` | Its section for the look, motion and agents at once |
 | `keyslist.js`, `keysmodel.js` | **Commands and keys**; its rows and the line to copy. The second is pure |
 | `panelframe.js` | The frame around Git and around Issues |
 | `repofinder.js` | Which repository the panels and the board are about |
@@ -664,7 +688,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
 | `looks.js` | The four looks' colors, and putting one on the layout. Pure |
-| `looksmenu.js` | The **Looks** dialog |
+| `looksmenu.js` | The looks to pick from, and putting one on the layout |
 | `kit.js` | Shared drawing pieces |
 | `demo.js`, `demorepo.js`, `demoswitch.js` | The simulation's agents, its repository, and whether it's on |
 | `forges/` | One module per place pull requests live. `index.js` says what one must have |

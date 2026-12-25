@@ -22,7 +22,7 @@ import { PrLookup } from "./prlookup.js";
 import { repoKey } from "./repo.js";
 import { RepoFinder } from "./repofinder.js";
 import { boardShown } from "./stage.js";
-import { currentFleet, openBody, openReply, openWorktree, showIssue } from "./state.js";
+import { currentFleet, openBody, openReply, openSettings, openWorktree, showIssue } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
 import { issueWorktrees, removeWorktree } from "./worktrees.js";
 
@@ -202,7 +202,8 @@ export class BoardRole extends RepoPanel {
       .child(this.header(t))
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(this.prs.problem ? [notice(t, `Can't read ${forgeFor(this.repo)?.noun ?? "pull request"}s. ${this.prs.problem}`)] : [])
-      .children(this.source ? [] : [notice(t, "No tracker is set up. Open Issues to choose one.")])
+      .children(this.source ? [] : [notice(t, "No tracker is set up."), h_flex().flex_none().px(8).pb(6)
+        .child(textButton(t, "board-set-up", "Set up a tracker", () => openSettings("tracker", this.repo)))])
       .child(columns
         ? div().id("board-columns").flex().flex_row().flex_1().min_h(0).gap(8).px(8).pb(8).overflow_x_scrollbar()
           .children(columns.map((column) => this.column(t, column)))
