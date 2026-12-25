@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseDiff } from "../mods/command-chair/difftext.js";
-import { MAX_COMMENT, MAX_KEPT, diffKey, keepNote, readRows, writeTask } from "../mods/command-chair/diffnotes.js";
+import { MAX_COMMENT, MAX_KEPT, diffKey, keepNote, readRows, refusal, writeTask } from "../mods/command-chair/diffnotes.js";
 
 const rowsOf = (...lines) => readRows(parseDiff(lines));
 const file = (path, ...hunks) => [`diff --git a/${path} b/${path}`, `--- a/${path}`, `+++ b/${path}`, ...hunks];
@@ -53,23 +53,24 @@ test("notes are kept apart by what's compared", () => {
   const keys = [
     diffKey({ file: { path: "a" }, staged: false }, "main"),
     diffKey({ file: { path: "a" }, staged: true }, "main"),
+    diffKey({ file: { path: "a" }, staged: false }, "other"),
     diffKey({ hash: "abc" }, "main"),
     diffKey({ stash: "abc" }, "main"),
     diffKey({ since: "origin/main" }, "main"),
     diffKey({ since: "origin/main" }, "other"),
   ];
   assert.equal(new Set(keys).size, keys.length);
-  assert.equal(diffKey({ file: { path: "a", mark: "A" }, staged: false, held: true }, "x"), keys[0]);
+  assert.equal(diffKey({ file: { path: "a", mark: "A" }, staged: false, held: true }, "main"), keys[0]);
 });
 
-test("keeping a note replaces its own, and the oldest go past the limit", () => {
+test("keeping a note replaces its own, and nothing is cut or dropped to make room", () => {
   let all = [];
-  for (let i = 0; i < MAX_KEPT + 5; i += 1) all = keepNote(all, { id: String(i), comment: "c" });
-  assert.equal(all.length, MAX_KEPT);
-  assert.equal(all[0].id, "5");
-  all = keepNote(all, { id: "6", comment: "x".repeat(MAX_COMMENT + 9) });
-  assert.equal(all[1].comment.length, MAX_COMMENT);
-  assert.equal(all.length, MAX_KEPT);
+  for (let i = 0; i < MAX_KEPT; i += 1) all = keepNote(all, { id: String(i), comment: "c" });
+  assert.equal(keepNote(all, { id: "6", comment: "d" }).length, MAX_KEPT);
+  assert.equal(refusal(all, { id: "6", comment: "d" }), null);
+  assert.match(refusal(all, { id: "new", comment: "d" }), /200 comments/);
+  assert.equal(refusal([], { id: "new", comment: "x".repeat(MAX_COMMENT) }), null);
+  assert.match(refusal([], { id: "new", comment: "x".repeat(MAX_COMMENT + 9) }), /9 characters over/);
 });
 
 test("the message says what was read, where each line is, and what to do with it", () => {

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -45,7 +45,7 @@ function setup(t) {
   setShared("command-chair.diffnotes.typing", null);
   setDemoStep(null);
   Object.assign(app, {
-    agents: [{ address: "t1", status: "idle" }], panes: [{ terminal: "t1", cwd: root, branch: "main" }], focused: null, sent: [], sendFails: null,
+    agents: [{ address: "t1", status: "idle" }], panes: [{ terminal: "t1", cwd: root, branch: "main" }], focused: null, sent: [], started: [], sendFails: null,
   });
   const repo = { root, main: root, on: null, name: "r" };
   const open = async (what = { file: { path: "a.txt", mark: "M" }, staged: false }) => {
@@ -163,7 +163,7 @@ test("nothing is sent once the lines or the branch aren't as shown", async (t) =
 
   git("switch", "-qc", "other");
   await d.press("diffnotes-send");
-  assert.match(textOf(d.draw()), /Another branch/);
+  assert.match(textOf(d.draw()), /Another branch[^]*kept with main/);
   assert.equal(app.sent.length, 0);
 });
 
@@ -187,4 +187,116 @@ test("a hunk is still staged by its @@ line", async (t) => {
   d.clickLine(d.role.lines.find((l) => l.startsWith("@@")));
   await d.cx.settle();
   assert.match(git("diff", "--cached"), /\+TWO/);
+});
+
+test("an agent in a repository of its own inside the checkout isn't this one's", async (t) => {
+  const { root, open } = setup(t);
+  const nested = join(root, "vendor");
+  mkdirSync(nested);
+  execFileSync("git", ["init", "-q", "-b", "main"], { cwd: nested });
+  app.panes = [{ terminal: "t1", cwd: nested, branch: "main" }];
+  const d = await open();
+  d.comment("+TWO", "Lower case.");
+  await d.press("diffnotes-send");
+  assert.deepEqual(app.sent, []);
+  assert.equal(app.started[0][0], "tab.new");
+
+  // One in the checkout is chosen over it, also while the nested one is selected.
+  app.agents.push({ address: "t2", status: "idle" });
+  app.panes.push({ terminal: "t2", cwd: root, branch: "main" });
+  app.focused = { terminal: "t1" };
+  d.comment("+TWO", "Again.");
+  await d.press("diffnotes-send");
+  assert.deepEqual(app.sent.map(([address]) => address), ["t2"]);
+});
+
+test("a file's comments stay with the branch they were written on", async (t) => {
+  const { git, open } = setup(t);
+  const d = await open();
+  d.comment("+TWO", "For main.");
+  d.clickLine(" one");
+  d.type("Also for main.");
+  git("switch", "-qc", "other");
+  app.panes[0].branch = "other";
+  d.role.run(d.cx, () => {});
+  await d.cx.settle();
+  d.enter();
+  assert.match(textOf(d.draw()), /Kept with main/);
+  assert.doesNotMatch(textOf((await open()).draw()), /for main/i);
+  assert.deepEqual(app.sent, []);
+  git("switch", "-q", "main");
+  assert.match(textOf((await open()).draw()), /For main\.[^]*Also for main\./);
+});
+
+test("a comment too long, or one too many, is refused and stays typed", async (t) => {
+  const { open } = setup(t);
+  const d = await open();
+  d.clickLine("+TWO");
+  const long = "x".repeat(2001);
+  d.type(long);
+  d.enter();
+  assert.match(textOf(d.draw()), /1 character over/);
+  assert.deepEqual([notes().length, d.role.notes.input.value()], [0, long]);
+
+  setShared(KEPT, Array.from({ length: 200 }, (_, i) => ({ id: String(i), checkout: "elsewhere", comment: "c" })));
+  d.type("One more.");
+  d.enter();
+  assert.match(textOf(d.draw()), /200 comments/);
+  assert.deepEqual([notes().length, notes()[0].id, d.role.notes.input.value()], [200, "0", "One more."]);
+});
+
+test("what's typed is kept for each diff it was left in", async (t) => {
+  const { git, open } = setup(t);
+  const commit = { hash: git("rev-parse", "--short", "HEAD").trim() };
+  const leave = async (what, line, text) => {
+    const d = await open(what);
+    d.clickLine(line);
+    d.type(text);
+    d.role.close();
+  };
+  await leave(undefined, "+TWO", "On the file");
+  await leave(commit, "+two", "On the commit");
+  const file = await open();
+  assert.equal(file.role.notes.input.value(), "On the file");
+  file.enter();
+  file.role.close();
+  assert.equal((await open()).role.notes.draft, null);
+  assert.equal((await open(commit)).role.notes.input.value(), "On the commit");
+});
+
+test("of lines that read alike with their neighbours, only the same number is taken", async (t) => {
+  await t.test("both in the diff", async (t) => {
+    const { git, write, open } = setup(t);
+    write("one\ntwo\nthree\none\ntwo\nthree\n");
+    git("commit", "-qam", "Twice");
+    write("one\nTWO\nthree\none\nTWO\nthree\n");
+    (await open()).comment("+TWO", "The first.");
+    assert.match(textOf((await open()).draw()), /a\.txt:2/);
+    write("one\n2\nthree\none\nTWO\nthree\n");
+    assert.match(textOf((await open()).draw()), /This line has changed/);
+  });
+  await t.test("one outside the diff when written", async (t) => {
+    const { git, write, open } = setup(t);
+    const text = (first, last, end) => ["one", first, "three", ..."abcdefgh", "one", last, "three", end, ""].join("\n");
+    write(text("two", "TWO", "end"));
+    git("commit", "-qam", "Twice");
+    write(text("TWO", "TWO", "end"));
+    (await open()).comment("+TWO", "The first.");
+    write(text("2", "TWO", "END"));
+    assert.match(textOf((await open()).draw()), /This line has changed/);
+  });
+});
+
+test("the whole line is matched and sent", async (t) => {
+  const { write, open } = setup(t);
+  const long = "x".repeat(600);
+  write(`one\n${long}A\nthree\n`);
+  const d = await open();
+  d.comment(`+${long}A`, "Too long.");
+  write(`one\n${long}B\nthree\n`);
+  await d.press("diffnotes-send");
+  assert.deepEqual([app.sent.length, notes().length], [0, 1]);
+  write(`one\n${long}A\nthree\n`);
+  await (await open()).press("diffnotes-send");
+  assert.ok(app.sent[0][1].includes(`Line: ${long}A\n`));
 });

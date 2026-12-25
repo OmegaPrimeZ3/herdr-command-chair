@@ -115,9 +115,12 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   out, or to a new one, with each file, line number, the line and your words. It's told to
   commit nothing for uncommitted changes or a stash, and otherwise to commit but not push.
 - Comments stay until they're sent, also through a restart. Each checkout keeps its own, for each
-  file's changes (staged and unstaged apart), commit, stash and branch comparison, and sends
-  only those of the diff you're looking at. The newest 200 are kept.
-- A comment whose line has changed says so. If the diff or the branch has changed since you read
+  file's changes (staged and unstaged apart) and branch comparison on each branch, and each commit
+  and stash, and sends only those of the diff you're looking at. A comment over 2,000 characters,
+  or a 201st waiting one, is refused and stays typed. Text left in the box is put back when you
+  open that diff again, for the latest 20 diffs.
+- A comment whose line has changed says so, as does one that moved if its file has another line
+  like it with the same neighbours. If the diff or the branch has changed since you read
   it, nothing is sent and you see how it is now. Combined diffs, as of conflicts, take no
   comments on removed lines, and lines past the first 5,000 none at all.
 - Authors' pictures come from GitHub, for repositories there, by asking which account wrote

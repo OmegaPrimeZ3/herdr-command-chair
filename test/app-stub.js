@@ -9,6 +9,7 @@ export const app = {
   notices: [],
   sent: [], // What was typed at agents, as [address, text].
   sendFails: null, // What `hc send` says, to refuse.
+  started: [], // What run() was asked to do.
   before: null, // (line) => a promise to wait for before that program runs.
 };
 export async function exec(command, args, options) {
@@ -37,10 +38,12 @@ export const layout = () => ({});
 export const terminals = () => [];
 export const theme = () => ({});
 export const settings = () => ({});
+export const knownAgents = async () => [{ installed: true, run: ["agent"] }];
+export const run = (command, args) => { app.started.push([command, args]); };
 export const hc = async (args) => {
   if (app.sendFails) return { code: 1, stdout: "", stderr: app.sendFails };
   app.sent.push(args.slice(2));
   return { code: 0, stdout: "", stderr: "" };
 };
 const unused = () => { throw new Error("Not in tests."); };
-export { unused as knownAgents, unused as nextCommand, unused as openOverlay, unused as run, unused as watchFolder };
+export { unused as nextCommand, unused as openOverlay, unused as watchFolder };

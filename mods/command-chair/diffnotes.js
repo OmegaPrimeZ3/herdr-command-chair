@@ -1,13 +1,13 @@
 // Comments on lines of a diff: which line a row is, finding it again in a newer
 // diff, and what the agent is told. Pure.
 //
-// A note is { path, side, line, text, before, after, comment }. `side` is "new"
-// for a line as it is after the change and "old" for a removed one, `line` is
-// its number on that side, and `before` and `after` are its neighbours there.
+// A note is { path, side, line, text, before, after, twin, comment }. `side` is
+// "new" for a line as it is after the change and "old" for a removed one, `line`
+// is its number on that side, `before` and `after` are its neighbours there, and
+// `twin` says the file had another line just like it.
 
 export const MAX_KEPT = 200;
 export const MAX_COMMENT = 2000;
-const MAX_TEXT = 400;
 // Farther than this, a line that reads the same is taken to be another one.
 const NEAR = 100;
 
@@ -30,13 +30,27 @@ export function readRows(files) {
   }
   const find = (note) => {
     const away = (row) => Math.abs(at.get(row).line - note.line);
-    const found = (alike.get(keyOf(note)) ?? []).filter((row) => away(row) <= NEAR && sameSurroundings(note, at.get(row)));
+    const found = (alike.get(keyOf(note)) ?? []).filter((row) => away(row) <= (note.twin ? 0 : NEAR) && sameSurroundings(note, at.get(row)));
     return found.sort((a, b) => away(a) - away(b))[0] ?? null;
   };
   return { at, find };
 }
 
 const keyOf = ({ path, side, text }) => JSON.stringify([path, side, text]);
+
+/** What tells a row from every other in one diff. */
+export const spotOf = ({ path, side, line }) => JSON.stringify([path, side, line]);
+
+/** The spots of lines that read like another, neighbours and all. `rows` are readRows()' of whole files. */
+export function twins({ at }) {
+  const alike = new Map();
+  for (const place of at.values()) {
+    const key = JSON.stringify([keyOf(place), place.before, place.after]);
+    if (!alike.has(key)) alike.set(key, []);
+    alike.get(key).push(spotOf(place));
+  }
+  return new Set([...alike.values()].filter((spots) => spots.length > 1).flat());
+}
 
 /** One neighbour still the same, so a "}" elsewhere isn't taken for this one. */
 function sameSurroundings(a, b) {
@@ -59,7 +73,7 @@ function hunkRows(file, hunk) {
     // A combined diff's removed lines are from one of several files: they have no number.
     if (removed && columns > 1) return;
     const added = marks.includes("+");
-    const text = line.slice(columns, columns + MAX_TEXT);
+    const text = line.slice(columns);
     const place = { path: file.path, side: removed ? "old" : "new", line: removed ? old : now, text };
     rows.push([hunk.at + 1 + i, place]);
     if (!added) {
@@ -77,19 +91,25 @@ function hunkRows(file, hunk) {
   return rows;
 }
 
-/** What tells the diffs of one checkout apart. A branch's commits are compared on whatever is checked out. */
+/** What tells the diffs of one checkout apart. Only a commit and a stash are the same on every branch. */
 export function diffKey({ file, staged, hash, stash, since }, branch) {
-  if (file) return JSON.stringify(["file", file.path, Boolean(staged)]);
+  if (file) return JSON.stringify(["file", file.path, Boolean(staged), branch]);
   if (since) return JSON.stringify(["since", since, branch]);
   return JSON.stringify(hash ? ["commit", hash] : ["stash", stash]);
 }
 
-/** `all` with `note` in place of the one with its id, or at the end. The oldest go past the limit. */
-export function keepNote(all, note) {
-  const kept = { ...note, comment: note.comment.slice(0, MAX_COMMENT) };
-  const list = all.some((n) => n.id === kept.id) ? all.map((n) => (n.id === kept.id ? kept : n)) : [...all, kept];
-  return list.slice(-MAX_KEPT);
+const has = (all, { id }) => all.some((n) => n.id === id);
+
+/** Why `note` can't be kept among `all`, or null. */
+export function refusal(all, note) {
+  const over = note.comment.length - MAX_COMMENT;
+  if (over > 0) return `This comment is ${over} character${over === 1 ? "" : "s"} over ${MAX_COMMENT}. Shorten it, then press Enter.`;
+  if (all.length >= MAX_KEPT && !has(all, note)) return `${MAX_KEPT} comments are waiting to be sent, across all diffs. Send or remove some first.`;
+  return null;
 }
+
+/** `all` with `note` in place of the one with its id, or at the end. */
+export const keepNote = (all, note) => (has(all, note) ? all.map((n) => (n.id === note.id ? note : n)) : [...all, note]);
 
 /** Nothing that could start a line of its own. */
 const oneLine = (text) => text.replaceAll("\t", "    ").replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, "");

@@ -4,14 +4,18 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { setShared, shared } from "herdr";
-import { diffKey, keepNote, readRows } from "./diffnotes.js";
+import { parseDiff } from "./difftext.js";
+import { diffKey, keepNote, readRows, refusal, spotOf, twins } from "./diffnotes.js";
 import { agentOn } from "./handoff.js";
 import { MONO, field, textButton } from "./kit.js";
 import { sendNotes } from "./notesend.js";
-import { checkoutKey, readStatus } from "./repo.js";
+import { checkoutKey, readDiff, readStatus } from "./repo.js";
+import { linesOf } from "./stagehunk.js";
 
 const KEPT = "command-chair.diffnotes";
-const TYPING = "command-chair.diffnotes.typing"; // What was in the box when the dialog closed.
+const TYPING = "command-chair.diffnotes.typing"; // What was in the box when a dialog closed, one per diff.
+const MAX_TYPING = 20;
+const WHOLE = 1000000; // Lines of context: every line of each file.
 const HEIGHT = 150;
 
 export class NotesBar {
@@ -37,11 +41,13 @@ export class NotesBar {
   async read(files) {
     const first = this.rows === undefined;
     this.branch = (await readStatus(this.repo)).branch;
+    // The diff shown leaves out most of each file, where a line's twin may be.
+    this.twins = twins(readRows(parseDiff(linesOf(await readDiff(this.repo, this.what, WHOLE)))));
     this.rows = readRows(files);
     this.key = { checkout: checkoutKey(this.repo), what: diffKey(this.what, this.branch) };
     this.refresh();
-    const typing = shared(TYPING);
-    if (first && typing && sameDiff(typing.key, this.key)) {
+    const typing = first && typed().find((e) => sameDiff(e.key, this.key));
+    if (typing) {
       this.open(typing.note);
       this.input.set_value(typing.text);
       this.dirty = this.isDirty();
@@ -68,13 +74,19 @@ export class NotesBar {
   pick(at, cx) {
     if (!this.canNote(at)) return;
     const there = this.shown.find((s) => s.at === at);
-    this.open({ ...(there?.note ?? { comment: "" }), ...this.rows.at.get(at) });
+    this.open({ ...(there?.note ?? { comment: "" }), ...this.here(at) });
     cx.notify();
   }
 
   edit({ note, at }, cx) {
-    this.open({ ...note, ...(at === null ? {} : this.rows.at.get(at)) });
+    this.open({ ...note, ...(at === null ? {} : this.here(at)) });
     cx.notify();
+  }
+
+  /** What a note written on row `at` is anchored to. */
+  here(at) {
+    const place = this.rows.at.get(at);
+    return { ...place, twin: this.twins.has(spotOf(place)) };
   }
 
   isDirty() {
@@ -96,14 +108,23 @@ export class NotesBar {
   keep(cx) {
     const { key, ...note } = this.draft ?? {};
     const comment = this.input.value().trim();
+    let elsewhere = null;
     if (key && comment) {
       const id = note.id ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
-      setShared(KEPT, keepNote(shared(KEPT) ?? [], { ...note, ...key, id, comment }));
+      const all = shared(KEPT) ?? [];
+      const kept = { ...note, ...key, id, comment };
+      this.said = refusal(all, kept);
+      if (this.said) return cx.notify(); // It stays in the box.
+      setShared(KEPT, keepNote(all, kept));
+      // Another branch was checked out while it was typed: it isn't in this list.
+      if (!sameDiff(key, this.key)) elsewhere = `Kept with ${JSON.parse(key.what).at(-1)}, where you wrote it.`;
     }
     this.cancel(cx);
+    this.said = elsewhere;
   }
 
   cancel(cx) {
+    this.forget(this.draft?.key);
     this.draft = null;
     this.dirty = false;
     this.said = null;
@@ -138,10 +159,17 @@ export class NotesBar {
     cx.notify();
   }
 
+  /** Drops what was typed and left in the diff `key` is for. */
+  forget(key) {
+    if (key && typed().some((e) => sameDiff(e.key, key))) setShared(TYPING, typed().filter((e) => !sameDiff(e.key, key)));
+  }
+
   close() {
-    const { key, ...note } = this.draft ?? {};
-    if (this.isDirty()) setShared(TYPING, { key, note, text: this.input.value() });
-    else if (this.key && sameDiff(shared(TYPING)?.key, this.key)) setShared(TYPING, null);
+    if (!this.draft) return;
+    const { key, ...note } = this.draft;
+    if (!this.isDirty()) return this.forget(key);
+    const others = typed().filter((e) => !sameDiff(e.key, key));
+    setShared(TYPING, [...others, { key, note, text: this.input.value() }].slice(-MAX_TYPING));
   }
 
   /** `busy` is the dialog doing something else. Returns the elements to draw, if any. */
@@ -149,7 +177,7 @@ export class NotesBar {
     if (!this.draft && !this.shown.length && !this.said) return [];
     const said = this.said ? [div().flex_none().px(12).py(4).text_size(11).text_color(t.muted).child(this.said)] : [];
     if (!this.draft && !this.shown.length) return [v_flex().flex_none().border_t(1).border_color(t.border).children(said)];
-    return [v_flex().flex_none().h(HEIGHT + (this.draft ? 40 : 0)).border_t(1).border_color(t.border)
+    return [v_flex().flex_none().h(HEIGHT + (this.draft ? 40 : 0) + (this.said ? 24 : 0)).border_t(1).border_color(t.border)
       .child(v_flex().id("diffnotes-list").flex_1().min_h(0).overflow_y_scrollbar().py(4).children(this.shown.map((s) => this.row(t, s))))
       .children(this.draft ? [this.box(t)] : [])
       .children(said)
@@ -190,4 +218,5 @@ export class NotesBar {
   }
 }
 
-const sameDiff = (a, b) => a?.checkout === b.checkout && a.what === b.what;
+const typed = () => shared(TYPING) ?? [];
+const sameDiff = (a, b) => a.checkout === b.checkout && a.what === b.what;
