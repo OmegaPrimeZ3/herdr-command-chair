@@ -10,7 +10,7 @@ const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const { commitsSince, readBranches, readDiff, readRepo } = await import("../mods/command-chair/repo.js");
 const { finishMerge, merge, previewMerge, readMerge } = await import("../mods/command-chair/merge.js");
-const { heldAmong, stage, unstage } = await import("../mods/command-chair/staging.js");
+const { heldAmong, stage, stageShown, unstage } = await import("../mods/command-chair/staging.js");
 const { readSides } = await import("../mods/command-chair/operation.js");
 const { readConflict } = await import("../mods/command-chair/conflictfile.js");
 const { linesOf, movable, moveHunk } = await import("../mods/command-chair/stagehunk.js");
@@ -295,8 +295,11 @@ test("staging the listed files leaves conflicts without markers alone", async (t
   write("other.txt", "mine\n");
   const listed = (await readRepo(repo)).unstaged.filter((f) => f.mark !== "U").map((f) => f.path);
   assert.deepEqual(listed, ["other.txt"]);
-  await stage(repo, listed);
+  await stageShown(repo, listed);
   assert.deepEqual((await readRepo(repo)).unstaged.map((f) => f.path), ["pic.bin"]);
+  // It was listed as an ordinary change before the merge.
+  await assert.rejects(stageShown(repo, ["pic.bin"]), /Nothing was staged\. There are conflicts now in: pic\.bin/);
+  assert.equal((await readRepo(repo)).unstaged[0].mark, "U");
 });
 
 test("after a stash came back cleanly, a file about conflict markers can be staged", async (t) => {

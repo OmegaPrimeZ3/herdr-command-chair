@@ -107,6 +107,13 @@ export async function stage(repo, paths) {
   });
 }
 
+/** Stages files that were shown without conflicts. One may have got a conflict since, which only the person settles. */
+export async function stageShown(repo, paths) {
+  const open = await unmerged(repo, paths);
+  if (open.length) throw new Error(`Nothing was staged. There are conflicts now in: ${someOf(open)}`);
+  await stage(repo, paths);
+}
+
 export async function unstage(repo, paths) {
   await checkHeld(repo, paths);
   await inParts(paths, async (some) => {

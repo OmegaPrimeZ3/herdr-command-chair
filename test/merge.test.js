@@ -259,7 +259,7 @@ test("a merge is only for the branch the form named, and so is a commit", async 
   const { me, repo } = setup(t);
   me.git("branch", "x");
   me.git("switch", "-qc", "other");
-  await assert.rejects(previewMerge(repo, await find(repo, "x"), "main"), /other is checked out now, not main/);
+  await assert.rejects(previewMerge(repo, await find(repo, "x"), "main"), /main isn't checked out any more/);
   writeFileSync(join(me.cwd, "n.txt"), "n");
   me.git("add", ".");
   await assert.rejects(repoGit.commit(repo, "main", "N"), /other is checked out now, not main\. Nothing was committed/);
@@ -284,4 +284,16 @@ test("a branch is pushed where Git is set to push it, not where it's pulled from
   await repoGit.push(repo, "main");
   assert.equal(at("origin"), me.git("rev-parse", "HEAD"));
   assert.equal(me.git("rev-parse", "--abbrev-ref", "main@{upstream}"), "origin/main");
+});
+
+test("a branch checked out while the other one is fetched isn't merged into", async (t) => {
+  const { me, repo } = setup(t);
+  me.git("push", "-q", "origin", "main:topic");
+  me.git("fetch", "-q");
+  const branch = await find(repo, "origin/topic");
+  me.git("branch", "other");
+  // Git runs this in place of its own side of the fetch.
+  me.git("config", "remote.origin.uploadpack", `git -C '${me.cwd}' switch -q other; git-upload-pack`);
+  await assert.rejects(previewMerge(repo, branch, "main"), /main isn't checked out any more/);
+  assert.equal(me.git("branch", "--show-current"), "other");
 });

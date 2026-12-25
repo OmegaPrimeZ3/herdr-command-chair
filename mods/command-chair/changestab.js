@@ -9,7 +9,7 @@ import { art, counted, emptyNote, field, fileLabel, heading, iconButton, textBut
 import { abortMerge, finishMerge } from "./merge.js";
 import { readSides } from "./operation.js";
 import { checkoutKey, commit, push } from "./repo.js";
-import { stage, unstage } from "./staging.js";
+import { stage, stageShown, unstage } from "./staging.js";
 
 const MAX_ROWS = 200;
 export const conflictsIn = (status) => status.unstaged.filter((f) => f.mark === "U");
@@ -117,9 +117,9 @@ export class ChangesTab {
     const { panel } = this;
     const verb = staged ? "Unstage" : "Stage";
     // Only those listed here: "." would settle conflicts that have no markers, such as in a picture.
-    const moveAll = (repo) => (staged ? unstage : stage)(repo, files.map((f) => f.path));
+    const moveAll = (repo) => (staged ? unstage : stageShown)(repo, files.map((f) => f.path));
     const all = staged && panel.held.length ? [] : [textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => panel.act(cx, verb, moveAll), { quiet: true, disabled: Boolean(panel.busy) })];
-    return [heading(t, counted(t, title, files.length), ...all), ...this.rows(t, files, staged, staged ? unstage : stage, verb)];
+    return [heading(t, counted(t, title, files.length), ...all), ...this.rows(t, files, staged, staged ? unstage : stageShown, verb)];
   }
 
   rows(t, files, staged, move, verb) {
