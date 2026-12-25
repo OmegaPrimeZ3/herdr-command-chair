@@ -11,7 +11,7 @@ const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
 const repoGit = await import("../mods/command-chair/repo.js");
 const { abortMerge, finishMerge, merge, previewMerge, readMerge } = await import("../mods/command-chair/merge.js");
-const { createPr } = await import("../mods/command-chair/github.js");
+const { github } = await import("../mods/command-chair/forges/github.js");
 const { dropStash, readStashes, restoreStash, stash } = await import("../mods/command-chair/stash.js");
 
 /** A repository on `main` with a remote, and a second clone standing in for a colleague. */
@@ -226,7 +226,26 @@ test("a pull request is made with exactly the message written", async (t) => {
   writeFileSync(join(dir, "gh"), `#!/bin/sh\nprintf '%s\\0' "$@" > "${dir}/args"\n`);
   chmodSync(join(dir, "gh"), 0o755);
   process.env.PATH = `${dir}:${path}`;
-  await createPr("o/r", { branch: "issue/12/x", base: "main", title: "--draft; $(x)", body: "- One\n\nCloses #12" });
+  await github.createPr({ remote: { path: "o/r" } }, { branch: "issue/12/x", base: "main", title: "--draft; $(x)", body: "- One\n\nCloses #12" });
   assert.deepEqual(readFileSync(join(dir, "args"), "utf8").split("\0").slice(0, -1),
     ["pr", "create", "--repo", "o/r", "--head", "issue/12/x", "--base", "main", "--title=--draft; $(x)", "--body=- One\n\nCloses #12"]);
+});
+
+test("the simulation's repository has something to show in every tab, and a remote that works", async (t) => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
+  process.env.HERDR_APP_HOME = home;
+  t.after(() => rmSync(home, { recursive: true }));
+  const { demoRoot, makeDemoRepo } = await import("../mods/command-chair/demorepo.js");
+  const { forgeFor } = await import("../mods/command-chair/forges/index.js");
+  await makeDemoRepo();
+  await makeDemoRepo(); // Again, over the last one.
+  const repo = await repoGit.findRepo({ tries: [demoRoot()], on: null });
+  assert.equal(repo.remote.host, "demo.invalid");
+  const status = await repoGit.readRepo(repo);
+  assert.deepEqual([status.branch, status.staged.length, status.unstaged.length, status.trunk.name], ["feat/checkout", 1, 2, "main"]);
+  assert.equal((await readStashes(repo)).length, 1);
+  assert.equal((await forgeFor(repo).branchPr(repo, "feat/checkout")).number, 140);
+  await repoGit.commit(repo, "More");
+  await repoGit.push(repo, status.upstream);
+  assert.equal((await repoGit.readRepo(repo)).ahead, 0);
 });

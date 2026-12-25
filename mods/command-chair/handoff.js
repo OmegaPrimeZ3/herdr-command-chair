@@ -3,6 +3,7 @@
 // orders. It's told how to read the issue, or where a copy of it is.
 
 import { agents, appHome, exec, focused, hc, knownAgents, panes, readTextFile, run, writeTextFile } from "herdr";
+import { isDemo } from "./demoswitch.js";
 import { briefText, taskFor } from "./handofftext.js";
 import { withSetup } from "./setupscript.js";
 import { newSpace, worktreeFor } from "./worktrees.js";
@@ -29,14 +30,20 @@ export function selectedAgent() {
   return agents().find((a) => a.address === at) ?? null;
 }
 
+function refuseInDemo() {
+  if (isDemo()) throw new Error("The simulation doesn't start or message real agents.");
+}
+
 /** How to run the agent picked most often. */
 async function usualAgent(on) {
+  refuseInDemo();
   const agent = (await knownAgents({ on })).find((a) => a.installed);
   if (!agent) throw new Error("No coding agent is installed.");
   return agent.run;
 }
 
 async function send(agent, text) {
+  refuseInDemo();
   const r = await hc(["send", agent.address, text]);
   if (r.code !== 0) throw new Error(r.stderr.trim());
 }

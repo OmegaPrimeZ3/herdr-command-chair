@@ -1,9 +1,9 @@
-// The branch's pull request on GitHub: its state, and what to do next about it.
+// The branch's pull request: its state, and what to do next about it.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { failingChecks, isPast, prState, reviewedSince } from "./gitmodel.js";
-import { branchPr } from "./github.js";
+import { forgeFor } from "./forges/index.js";
 import { fixTask } from "./handofftext.js";
 import { MONO, textButton } from "./kit.js";
 import { removeWorktree } from "./worktrees.js";
@@ -24,14 +24,14 @@ export class PullRequest {
   }
 
   tick(cx, repo, status) {
-    if (repo.remote?.host !== "github.com" || !status?.branch) return;
+    if (!forgeFor(repo) || !status?.branch) return;
     const { branch } = status;
     if (this.branch === branch && Date.now() - this.at < READ_MS) return;
     if (this.branch !== branch) this.pr = undefined;
     this.branch = branch;
     this.at = Date.now();
     cx.spawn(async (cx) => {
-      const pr = await branchPr(repo.remote.path, branch).catch(() => undefined);
+      const pr = await forgeFor(repo).branchPr(repo, branch).catch(() => undefined);
       if (repo !== this.panel.repo || this.branch !== branch) return;
       this.pr = pr;
       cx.notify();
