@@ -11,9 +11,9 @@ import { hcError } from "./messaging.js";
 import { carries, carry } from "./pipelineruns.js";
 import { findRepo, git, mustBeOn, repoKey } from "./repo.js";
 import { withSetup } from "./setupscript.js";
-import { GRACE_MS } from "./startplan.js";
+import { recentStarts } from "./startplan.js";
 import { clientFor } from "./trackers/index.js";
-import { newSpace, spaceAt, worktreeFor } from "./worktrees.js";
+import { issueWorktrees, newSpace, spaceAt, worktreeFor } from "./worktrees.js";
 import { setupFor } from "./worktreesetup.js";
 
 /** Trackers no command line reads get a copy of the issue in a file. */
@@ -86,21 +86,25 @@ export async function send(address, text, { ifIdle = false } = {}) {
 /**
  * An agent in a space on the issue's worktree, set up first if it's new. With
  * `background` the person stays where they are. `base` is worktreeFor()'s.
+ * beforeNew checks the branch before checkout. beforeStart checks the limit at launch.
  * Refuses when the issue has an agent already, or had one started a moment ago.
  */
-export async function startAgent(source, repo, issue, { background = false, base } = {}) {
+export async function startAgent(source, repo, issue, { background = false, base, beforeNew, beforeStart } = {}) {
   checkMayStart(repo);
   const agent = await usualAgent(repo.on);
   const { command, copy } = setupFor(repo);
-  const { path, branch, fresh, made } = await worktreeFor(repo, issue, copy, base);
+  const { path, branch, fresh, made } = await worktreeFor(repo, issue, copy, base, beforeNew);
   const task = await taskOf(source, repo, issue, branch);
   // The pipeline takes only work that begins here, never a branch with a past.
   const carried = made && carries(repo) && await startOf(path, repo.on);
   const name = `${issue.key} ${issue.title}`.slice(0, 40);
   const first = { argv: fresh && command ? withSetup(command, agent) : agent, task, focus: !background };
+  const trees = beforeStart && await issueWorktrees(repo);
   const space = spaceAt(path, repo.on);
   // Getting here takes a while. Nothing is awaited between these checks and the launch.
   checkMayStart(repo);
+  if (trees && !trees.some(tree => tree.branch === branch)) throw new Error("The worktree changed. Check its branch.");
+  beforeStart?.(trees);
   if (writersOn({ ...repo, root: path }, branch).length) throw new Error("It already has an agent.");
   if (startedOn(repo).has(issue.key)) throw new Error("An agent was just started on it. Give it a minute.");
   if (space) run("tab.new", { space: space.id, folder: path, name, ...first });
@@ -124,7 +128,7 @@ export async function openIssue(source, id) {
 
 // When agents were started lately: one takes a moment to report itself.
 const STARTED = "command-chair.started";
-const recent = () => Object.entries(shared(STARTED) ?? {}).filter(([, at]) => Date.now() - at < GRACE_MS);
+const recent = () => recentStarts(Object.entries(shared(STARTED) ?? {}), Date.now());
 const noteStarted = (repo, key) => setShared(STARTED, { ...Object.fromEntries(recent()), [JSON.stringify([repoKey(repo), key])]: Date.now() });
 
 /** The keys of the repository's issues an agent was just started on. */

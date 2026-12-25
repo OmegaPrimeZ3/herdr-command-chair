@@ -14,6 +14,7 @@ import { noteIssues } from "./known.js";
 import { MONO, art, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { repoKey } from "./repo.js";
+import { releaseOwned } from "./queue.js";
 import { StartSeveral } from "./startseveral.js";
 import { goToSpace, openSettings } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
@@ -63,6 +64,10 @@ export class IssuesPanel extends RepoPanel {
     this.unsentIssue.show(repo && this.keyOf(repo));
     this.words = "";
     this.find.set_value("");
+  }
+
+  dispose() {
+    for (const batch of this.starts.values()) releaseOwned(batch);
   }
 
   severalFor(repo) {
@@ -195,24 +200,24 @@ export class IssuesPanel extends RepoPanel {
     return v_flex().flex_1().min_h(0)
       .child(h_flex().flex_none().px(8).pb(8).child(field(t, "issues-find", Input.new(this.find))))
       .children(this.several.bar(t, this.source, standing, Boolean(this.busy)))
-      .child(this.results(t, standing.taken));
+      .child(this.results(t, standing));
   }
 
   /** Typing narrows what's loaded at once. Enter asks the tracker. */
-  results(t, taken) {
+  results(t, { taken, queued }) {
     if (!this.issues) return this.readError ? div() : emptyNote(this.words ? `Searching for "${this.words}"…` : "Reading issues…");
     const typed = this.typed();
     const asked = typed === this.words;
     const shown = asked ? this.issues : matchingIssues(this.issues, typed);
     const none = typed ? `No open issue here matches "${typed}".` : this.mine ? "No open issues assigned to you." : "No open issues.";
     return v_flex().id("issues-list").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
-      .children(shown.map((issue) => this.row(t, issue, taken.has(issue.key))))
+      .children(shown.map((issue) => this.row(t, issue, taken.has(issue.key), queued.has(issue.key))))
       .children(shown.length ? [] : [emptyNote(none)])
       .children(asked ? [] : [h_flex().px(8).pt(4).child(textButton(t, "issues-search", `Search all of ${this.source.tracker.name}`, (_e, cx) => this.search(cx)))]);
   }
 
-  row(t, issue, taken) {
-    const facts = [...(taken ? ["Has an agent"] : this.worktreeOf(issue) ? ["Has a worktree"] : []), ...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ");
+  row(t, issue, taken, queued) {
+    const facts = [...(queued ? ["Queued"] : taken ? ["Has an agent"] : this.worktreeOf(issue) ? ["Has a worktree"] : []), ...issue.labels, ...issue.people.map((p) => `@${p}`)].join("  ");
     // The box stays outside what opens the issue, so ticking doesn't.
     const opens = h_flex().id(`issue-${issue.id}`).flex_1().min_w(0).pr(12).py(6).gap(8).items_start().cursor_pointer()
       .on_click((_e, cx) => this.open(cx, { view: "issue", id: issue.id }))
@@ -224,7 +229,7 @@ export class IssuesPanel extends RepoPanel {
       )
       .child(div().flex_none().pt(1).text_size(11).text_color(t.dim).child(elapsed(Date.parse(issue.updated), Date.now())));
     return h_flex().id(`issue-row-${issue.id}`).flex_none().items_start().hover((el) => el.bg(t.hover))
-      .child(this.several.box(t, issue, taken))
+      .child(this.several.box(t, issue, taken || queued, queued))
       .child(opens);
   }
 
@@ -251,10 +256,7 @@ export class IssuesPanel extends RepoPanel {
           .child(space
             ? textButton(t, "issue-go", "Go to its worktree", () => goToSpace(space), { primary: true })
             : textButton(t, "issue-start", "Start an agent", (_e, cx) =>
-              this.act(cx, "Starting", async (repo) => {
-                await startAgent(source, repo, issue);
-                several.note(issue);
-              }), { primary: true, disabled: Boolean(this.busy || several.progress) }))
+              this.act(cx, "Starting", (repo) => startAgent(source, repo, issue)), { primary: true, disabled: Boolean(this.busy || several.progress) }))
           .children(agent ? [textButton(t, "issue-send", "Send to selected agent", (_e, cx) =>
             this.act(cx, "Sending", (repo) => sendToAgent(agent, source, repo, issue)), { disabled: Boolean(this.busy) })] : [])
           .child(textButton(t, "issue-web", `Open in ${source.tracker.name}`, (_e, cx) => cx.open_url(issue.url)))

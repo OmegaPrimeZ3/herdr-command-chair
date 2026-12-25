@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asLimit, once, planFor, planText, resultText, standing, startEach } from "../mods/command-chair/startplan.js";
+import { asLimit, once, planFor, planText, recentStarts, resultText, standing, startEach } from "../mods/command-chair/startplan.js";
 
 const stub = new URL("./herdr-stub.js", import.meta.url).href;
 register(`data:text/javascript,export const resolve = (name, at, next) => name === "herdr" ? { url: "${stub}", shortCircuit: true } : next(name, at);`);
@@ -19,14 +19,14 @@ test("the limit is 3 unless set, and stays between 1 and 10", () => {
 
 test("an issue with an agent is taken; only those at work use up room", () => {
   const agents = [{ key: "#1", status: "working" }, { key: "#2", status: "blocked" }, { key: "#3", status: "idle" }, { key: "#4", status: "done" }];
-  const { taken, running } = standing(agents, new Map(), 0);
+  const { taken, running } = standing(agents, new Set());
   assert.deepEqual([[...taken], running], [["#1", "#2", "#3", "#4"], 2]);
 });
 
 test("an agent just started counts before it reports, once, and not for ever", () => {
   const started = new Map([["#1", 1000]]);
   const at = (agents, now) => {
-    const { taken, running } = standing(agents, started, now);
+    const { taken, running } = standing(agents, recentStarts(started, now).map(([key]) => key));
     return [taken.has("#1"), running];
   };
   assert.deepEqual(at([], 2000), [true, 1]);
@@ -44,8 +44,8 @@ test("the button says how many fit, and which are left for later", () => {
   };
   assert.deepEqual(said(five.slice(0, 1), 3, 0), ["Start 1 agent", "#1"]);
   assert.deepEqual(said(five.slice(0, 3), 3, 0), ["Start 3 agents", "#1, #2, #3"]);
-  assert.deepEqual(said(five, 3, 1), ["Start 2 of 5: 3 agents at most", "Now: #1, #2. Later: #3, #4, #5."]);
-  assert.deepEqual(said(five.slice(0, 2), 1, 4), ["No room now: 1 agent at most", "Later: #1, #2."]);
+  assert.deepEqual(said(five, 3, 1), ["Start 2, queue 3", "Now: #1, #2. Later: #3, #4, #5."]);
+  assert.deepEqual(said(five.slice(0, 2), 1, 4), ["Queue 2", "Later: #1, #2."]);
 });
 
 test("what's only needed once is made once, even when it fails", async () => {
@@ -105,4 +105,20 @@ test("worktrees are made one at a time from one fetch, and one failing doesn't s
   const made = await issueWorktrees(repo);
   assert.deepEqual(made.map((w) => w.key), ["#1", "#3"]);
   for (const { path } of made) assert.equal(git(path, "log", "-1", "--format=%s"), "Newer on the remote");
+});
+
+test("a queue start refuses a branch only on origin, even with another title", async t => {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
+  t.after(() => rmSync(dir, { recursive: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: dir, stdio: "pipe" });
+  git("init", "-qb", "main");
+  git("-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "First");
+  git("init", "-q", "--bare", "origin.git");
+  git("remote", "add", "origin", join(dir, "origin.git"));
+  git("push", "origin", "HEAD:refs/heads/issue/8/old");
+  const repo = { root: dir, main: dir, name: "shop" };
+  await assert.rejects(worktreeFor(repo, issue(8), [], undefined, made => {
+    if (!made) throw new Error("Existing branch");
+  }), /Existing branch/);
+  assert.deepEqual(await issueWorktrees(repo), []);
 });

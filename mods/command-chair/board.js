@@ -14,11 +14,13 @@ import { forecastTrees, warnings } from "./forecastview.js";
 import { forgeFor } from "./forges/index.js";
 import { issueAgents, openIssue, startAgent, startedOn, writersOn } from "./handoff.js";
 import { noteIssues } from "./known.js";
-import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, notice, stateMark, textButton } from "./kit.js";
+import { HEADER_PX, MONO, STATUS_LABEL, emptyNote, lineButton, notice, stateMark, textButton } from "./kit.js";
 import { RepoPanel } from "./panel.js";
 import { runFor } from "./pipelineruns.js";
 import { cardRun, carryNote } from "./pipelineview.js";
 import { PrLookup } from "./prlookup.js";
+import { changeQueue, pauseQueue, queueFor } from "./queue.js";
+import { ordinal } from "./queuemodel.js";
 import { repoKey } from "./repo.js";
 import { RepoFinder } from "./repofinder.js";
 import { boardShown } from "./stage.js";
@@ -128,7 +130,7 @@ export class BoardRole extends RepoPanel {
   }
 
   /** null while there's still something to read. */
-  columns() {
+  columns(queue = queueFor(this.repo)) {
     const { issues } = this.listed;
     if (!this.trees || (this.source && !issues && !this.listed.readError)) return null;
     const prs = new Map(this.trees.flatMap((tree) => {
@@ -136,7 +138,8 @@ export class BoardRole extends RepoPanel {
       return pr ? [[tree.path, { pr, landed: merged }]] : [];
     }));
     const runOf = (key, tree) => runFor({ root: tree?.path, key });
-    return cards(issues ?? [], this.trees, this.agents(), prs, startedOn(this.repo), runOf);
+    const started = queue.sample ? new Set(queue.sample) : startedOn(this.repo);
+    return cards(issues ?? [], this.trees, this.agents(), prs, started, runOf, queue.items);
   }
 
   // ---- what a card leads to
@@ -196,17 +199,19 @@ export class BoardRole extends RepoPanel {
     const root = v_flex().id("command-chair-board").size_full().overflow_hidden();
     if (!this.repo) return root.child(this.finder.noRepo(t));
     if (!this.inMode) return root.child(emptyNote("Looking for a repository…"));
+    const queue = queueFor(this.repo);
     const problem = this.error ?? this.readError ?? this.listed.readError;
-    const columns = this.columns();
+    const columns = this.columns(queue);
     return root
       .child(this.header(t))
+      .children(queue.paused && queue.items.length ? [notice(t, "Queue paused. Press Resume in To do to start again.")] : [])
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(this.prs.problem ? [notice(t, `Can't read ${forgeFor(this.repo)?.noun ?? "pull request"}s. ${this.prs.problem}`)] : [])
       .children(this.source ? [] : [notice(t, "No tracker is set up."), h_flex().flex_none().px(8).pb(6)
         .child(textButton(t, "board-set-up", "Set up a tracker", () => openSettings("tracker", this.repo)))])
       .child(columns
         ? div().id("board-columns").flex().flex_row().flex_1().min_h(0).gap(8).px(8).pb(8).overflow_x_scrollbar()
-          .children(columns.map((column) => this.column(t, column)))
+          .children(columns.map((column) => this.column(t, column, queue)))
         : this.readError ? div() : emptyNote("Reading…"));
   }
 
@@ -220,8 +225,10 @@ export class BoardRole extends RepoPanel {
         .text_color(t.solid_foreground ?? t.background).child("Simulation")] : []);
   }
 
-  column(t, { id, title, cards: all }) {
+  column(t, { id, title, cards: all }, { paused, items }) {
     const color = t[COLORS[id]];
+    const repo = this.repo;
+    const toggle = paused ? "resume" : "pause";
     const more = all.length - MOST_CARDS;
     // Laid over its place, so that long words in it don't make it wider than its share.
     return div().relative().flex_1().min_w(COLUMN_PX).h_full()
@@ -229,6 +236,9 @@ export class BoardRole extends RepoPanel {
         .child(div().flex_none().h(2).bg(color))
         .child(h_flex().flex_none().h(HEADER_PX).px(10).gap(6).items_center()
           .child(div().flex_1().min_w(0).truncate().text_size(12).font_semibold().text_color(t.muted).child(title))
+          .children(id === "todo" && items.length ? [
+            lineButton(t, "queue-" + toggle, paused ? "Resume" : "Pause", () => pauseQueue(repo, !paused)),
+          ] : [])
           .child(div().flex_none().text_size(11).font_family(MONO).text_color(all.length ? color : t.dim).child(String(all.length))))
         .child(v_flex().id(`board-column-${id}`).flex_1().min_h(0).overflow_y_scrollbar().px(6).pb(6).gap(6)
           .children(all.slice(0, MOST_CARDS).map((card) => this.card(t, card)))
@@ -244,7 +254,7 @@ export class BoardRole extends RepoPanel {
 
   card(t, card) {
     const { id, key, issue, agent, pr } = card;
-    const next = this.next(card);
+    const next = card.position ? null : this.next(card);
     const facts = factsText(card.tree);
     const title = div().id(`board-title-${id}`).max_h(TWO_LINES).overflow_hidden().whitespace_normal().text_size(12).text_color(t.foreground).child(card.title);
     const press = (go) => (_e, cx) => {
@@ -270,6 +280,14 @@ export class BoardRole extends RepoPanel {
         .child(div().flex_1().min_w(0).truncate().text_color(t[pr.state.color]).child(pr.state.text))] : [])
       .children(cardRun(t, card))
       .children(next?.starts && !card.tree ? carryNote(t, this.repo) : []);
+    if (card.queued) {
+      const repo = this.repo;
+      const button = (action, label, by, disabled) => lineButton(t, `queue-${action}-${issue.id}`, label,
+        press(() => changeQueue(repo, key, by)), { disabled }).px(4);
+      if (card.position) return box.child(div().text_size(11).text_color(t.accent).child("Queued, " + ordinal(card.position)))
+        .child(h_flex().children([button("up", "Up", -1, card.position === 1), button("down", "Down", 1, card.last), button("out", "Out", 0)]));
+      box.child(h_flex().items_center().child(div().flex_1().text_size(11).text_color(t.accent).child("Queued")).child(button("out", "Out", 0)));
+    }
     if (!next) return box;
     return box.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(press(next.go))
       // As wide as the card and no wider, however narrow that is.

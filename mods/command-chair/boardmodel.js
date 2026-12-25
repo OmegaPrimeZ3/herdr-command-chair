@@ -71,9 +71,10 @@ function cardOf({ issue, key, tree, agents, pr, started, run }) {
  *                 with no folder, the `key` of its issue
  *   pullRequests  Map of a worktree's path to { pr, landed }
  *   started       issue keys an agent was started on a moment ago
+ *   queued        waiting issues in queue order, even those outside the tracker list
  *   runOf         (key, tree) => the pipeline's run of that work, or null
  */
-export function cards(issues, worktrees, agents, pullRequests, started = new Set(), runOf = () => null) {
+export function cards(issues, worktrees, agents, pullRequests, started = new Set(), runOf = () => null, queued = []) {
   const inTree = (tree) => agents.filter((a) => a.tree === tree.path);
   const keyed = worktrees.map((tree) => ({ tree, key: issueKeyOf(tree.branch) }));
   // The one to show for an issue with several: where an agent is, else where there is work.
@@ -85,11 +86,21 @@ export function cards(issues, worktrees, agents, pullRequests, started = new Set
     agents: tree ? inTree(tree) : agents.filter((a) => a.key === key),
     pr: tree && pullRequests.get(tree.path),
   });
+  const waiting = new Map(queued.map((item, index) => [item.key, index + 1]));
+  const issueCard = issue => {
+    const card = make(issue.key, treeOf.get(issue.key), issue);
+    const position = waiting.get(issue.key);
+    if (!position) return card;
+    if (card.tree || card.agent || card.column !== "todo") return { ...card, queued: true };
+    return { ...card, queued: true, position, last: position === queued.length };
+  };
   const listed = new Set(issues.map((i) => i.key));
   const all = [
-    ...issues.map((issue) => make(issue.key, treeOf.get(issue.key), issue)),
-    ...[...treeOf].filter(([key]) => !listed.has(key)).map(([key, tree]) => make(key, tree, null)),
+    ...queued.filter(item => !listed.has(item.key)).map(issueCard),
+    ...issues.map(issueCard),
+    ...[...treeOf].filter(([key]) => !listed.has(key) && !waiting.has(key)).map(([key, tree]) => make(key, tree, null)),
     ...keyed.filter(({ key, tree }) => !key && (inTree(tree).length || hasWork(tree))).map(({ tree }) => make(null, tree, null)),
   ];
+  if (queued.length) all.sort((a, b) => (a.position ?? queued.length + 1) - (b.position ?? queued.length + 1));
   return COLUMNS.map((column) => ({ ...column, cards: all.filter((card) => card.column === column.id) }));
 }

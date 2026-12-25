@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, symlinkSync, rmSync, writeFileSync } from "node:fs";
 import { register } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -27,7 +27,7 @@ async function setup(t) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "command-chair-")));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   Object.assign(app, { agents: [], panes: [], spaces: [], focused: null, active: true, layout: {}, ran: [], started: [] });
-  for (const key of ["command-chair.demo", "command-chair.started"]) setShared(key, null);
+  for (const key of ["command-chair.demo", "command-chair.started", "command-chair.queue", "command-chair.agent-limit"]) setShared(key, null);
   process.env.HERDR_APP_HOME = dir;
   const root = join(dir, "a");
   const tree = join(dir, "five");
@@ -290,3 +290,297 @@ test("both cards name the other issue for a committed conflict", async t => {
   assert.match(textOf(byId(drawn, "board-card-" + six)), /Conflicts with #5/);
   assert.equal(app.ran.filter(line => line.includes("merge-tree")).length, 3);
 });
+
+test("queued cards include unlisted issues, can move and leave, and wait for Resume after restart", async (t) => {
+  const { repo } = await setup(t);
+  const { role, press } = await board(t, repo);
+  const queue = await import(mod + "queue.js");
+  queue.enqueue(repo, sourceFor(repo), [issue(7), issue(6)]);
+  assert.deepEqual(column(role, "todo").map(c => c.key), ["#7", "#6"]);
+  assert.match(textOf(role.render()), /Queued, 2nd/);
+  press("queue-up-6");
+  assert.equal(column(role, "todo")[0].key, "#6");
+  press("queue-out-6");
+  press("queue-pause");
+  assert.match(textOf(role.render()), /Resume/);
+  press("queue-resume");
+  const restarted = await import(mod + "queue.js?restart");
+  assert.ok(restarted.queueFor(repo).paused);
+  restarted.followQueue(context());
+  assert.equal(app.started.length, 0);
+  press("queue-out-7");
+});
+
+test("map starts once in the background, skips closed and branched issues, pauses on failure", async (t) => {
+  const { repo, dir, root } = await setup(t);
+  const { saveSource } = await import(mod + "trackers/index.js");
+  const { enqueue, followQueue, queueFor } = await import(mod + "queue.js");
+  setShared("command-chair.agent-limit", 1);
+  const source = sourceFor(repo);
+  saveSource(repo, source);
+  run(root, "remote", "remove", "origin");
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ worktrees: { directory: join(dir, "trees") } }));
+  let reads = 0;
+  t.mock.method(github, "client", () => ({ read: async id => {
+    reads++;
+    if (id === 9) throw new Error("Offline");
+    return { ...issue(id), open: id !== 7 };
+  } }));
+  const cx = context();
+  const tick = async () => { followQueue(cx); followQueue(cx); await cx.settle(); };
+  enqueue(repo, source, [6, 7, 8, 9].map(issue));
+  await tick();
+  assert.equal(app.started.length, 1);
+  assert.equal(app.started[0][1].focus, false);
+  assert.equal(run(app.started[0][1].folder, "branch", "--show-current"), "issue/6/issue-6");
+  await tick();
+  assert.equal(reads, 1);
+  setShared("command-chair.started", {});
+  await tick();
+  assert.match(shared("command-chair.log")[0].note, /closed/);
+  run(root, "branch", "issue/8/another-title");
+  await tick();
+  assert.match(shared("command-chair.log")[0].note, /branch/);
+  await tick();
+  assert.ok(queueFor(repo).paused);
+  assert.match(app.notices.at(-1).body, /Offline/);
+  await tick();
+  assert.equal(reads, 4);
+  assert.equal(app.started.length, 1);
+});
+
+test("Issues queues only on the labelled press and a map tick waits for the batch", async t => {
+  const found = await setup(t);
+  const { repo } = found;
+  treeForSix(found);
+  const wait = slow();
+  const { followQueue, queueFor } = await import(mod + "queue.js");
+  setShared("command-chair.agent-limit", 1);
+  const { cx } = await board(t, repo, { list: async () => [6, 7, 8, 9].map(issue), read: wait.read });
+  const panel = new IssuesPanel();
+  panel.init(cx);
+  panel.show(repo);
+  panel.tick(cx);
+  await cx.settle();
+  const button = id => byId(panel.list({}), id);
+  for (const id of [6, 7, 8]) button("issue-tick-" + id).press(cx);
+  assert.match(textOf(button("issues-start")), /Start 1, queue 2/);
+  assert.equal(queueFor(repo).items.length, 0);
+  button("issues-start").press(cx);
+  await wait.reached();
+  assert.deepEqual(queueFor(repo).items.map(i => i.id), [7, 8]);
+  app.ran = [];
+  followQueue(cx);
+  assert.deepEqual(app.ran, []);
+  wait.release();
+  await cx.settle();
+  assert.equal(app.started.length, 1);
+  assert.equal(app.started[0][1].focus, false);
+  assert.match(textOf(button("issue-row-7")), /Queued/);
+  button("issue-tick-9").press(cx);
+  assert.equal(textOf(button("issues-start")), "Queue 1");
+  button("issues-start").press(cx);
+  await cx.settle();
+  assert.deepEqual(queueFor(repo).items.map(i => i.id), [7, 8, 9]);
+  assert.equal(app.started.length, 1);
+});
+
+test("pause during the tracker read stops the launch before making a worktree", async t => {
+  const { repo } = await setup(t);
+  const { enqueue, followQueue, pauseQueue, queueFor } = await import(mod + "queue.js");
+  const wait = slow();
+  const { cx } = await board(t, repo, { read: wait.read });
+  enqueue(repo, sourceFor(repo), [issue(6)]);
+  followQueue(cx);
+  await wait.reached();
+  pauseQueue(repo, true);
+  wait.release();
+  await cx.settle();
+  assert.equal(app.started.length, 0);
+  assert.equal(queueFor(repo).items.length, 1);
+  assert.ok(!app.ran.some(line => line.includes("worktree add")));
+});
+
+test("the simulation queues two cards and moves the first without touching Git or agents", async t => {
+  await setup(t);
+  const { toggleDemo } = await import(mod + "state.js");
+  const { demoRoot } = await import(mod + "demorepo.js");
+  const { followQueue, queueFor } = await import(mod + "queue.js");
+  await toggleDemo();
+  const repo = { main: demoRoot(), on: null };
+  app.ran = [];
+  const cx = context();
+  followQueue(cx);
+  assert.equal(queueFor(repo).items.length, 2);
+  setShared("command-chair.demo", 8);
+  followQueue(cx);
+  await cx.settle();
+  assert.deepEqual(queueFor(repo).sample, ["#119"]);
+  assert.equal(queueFor(repo).items.length, 1);
+  assert.deepEqual([app.ran, app.started, app.sent], [[], [], []]);
+  await toggleDemo();
+});
+
+test("a working agent arriving during setup uses the last place before launch", async t => {
+  const { repo, dir, root, tree } = await setup(t);
+  const { saveSource } = await import(mod + "trackers/index.js");
+  const { enqueue, followQueue } = await import(mod + "queue.js");
+  setShared("command-chair.agent-limit", 1);
+  const source = sourceFor(repo);
+  saveSource(repo, source);
+  run(root, "remote", "remove", "origin");
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ worktrees: { directory: join(dir, "trees") } }));
+  t.mock.method(github, "client", () => ({ read: async id => issue(id) }));
+  const { saveSetting } = await import(mod + "reposettings.js");
+  saveSetting("command-chair.setup", repo, { command: "prepare", copy: [] });
+  app.before = line => {
+    if (!line.includes("worktree add")) return;
+    app.agents = [{ address: "t1", status: "working" }];
+    app.panes = [{ terminal: "t1", branch: "issue/5/fix-it", cwd: tree }];
+  };
+  t.after(() => { app.before = null; });
+  const cx = context();
+  enqueue(repo, source, [issue(6)]);
+  followQueue(cx);
+  await cx.settle();
+  assert.equal(app.agents.length, 1);
+  assert.equal(app.started.length, 0);
+  app.agents = [];
+  followQueue(cx);
+  await cx.settle();
+  assert.equal(app.started.length, 1);
+  assert.ok(app.started[0][1].argv.includes("prepare"));
+});
+
+test("a tracker change pauses before reading the wrong issue", async t => {
+  const { repo } = await setup(t);
+  const { saveSource } = await import(mod + "trackers/index.js");
+  const { enqueue, followQueue, queueFor } = await import(mod + "queue.js");
+  enqueue(repo, sourceFor(repo), [issue(6)]);
+  saveSource(repo, { tracker: github, config: { project: "other/project" } });
+  const cx = context();
+  followQueue(cx);
+  await cx.settle();
+  assert.ok(queueFor(repo).paused);
+  assert.match(app.notices.at(-1).body, /tracker changed/);
+  assert.ok(!app.ran.some(line => line.startsWith("gh ")));
+});
+
+test("a batch and the queue can start behind a worktree directory symlink", async t => {
+  const { repo, dir, root } = await setup(t);
+  const { saveSource } = await import(mod + "trackers/index.js");
+  const { enqueue, followQueue } = await import(mod + "queue.js");
+  const { StartSeveral } = await import(mod + "startseveral.js");
+  const source = sourceFor(repo);
+  saveSource(repo, source);
+  run(root, "remote", "remove", "origin");
+  mkdirSync(join(dir, "trees"));
+  symlinkSync(join(dir, "trees"), join(dir, "link"));
+  writeFileSync(join(dir, "settings.json"), JSON.stringify({ worktrees: { directory: join(dir, "link") } }));
+  t.mock.method(github, "client", () => ({ read: async id => issue(id) }));
+  const cx = context();
+  const batch = new StartSeveral(repo, () => {});
+  batch.start(cx, source, { now: [issue(6)], later: [] });
+  await cx.settle();
+  enqueue(repo, source, [issue(7)]);
+  followQueue(cx);
+  await cx.settle();
+  assert.equal(app.started.length, 2);
+});
+
+test("a queued issue keeps its waiting agent, worktree, action and Out", async t => {
+  const { repo, tree } = await setup(t);
+  const { enqueue, queueFor } = await import(mod + "queue.js");
+  const { role, press } = await board(t, repo);
+  enqueue(repo, sourceFor(repo), [issue(5)]);
+  app.agents = [{ address: "t1", status: "blocked", program: { name: "Claude" }, space: "s" }];
+  app.panes = [{ terminal: "t1", cwd: tree, branch: "issue/5/fix-it" }];
+  assert.equal(column(role, "needs")[0]?.tree.path, tree);
+  assert.match(textOf(byId(role.render(), "board-go-" + tree)), /Reply/);
+  press("queue-pause");
+  assert.ok(queueFor(repo).paused);
+  press("queue-out-5");
+  assert.equal(queueFor(repo).items.length, 0);
+  assert.equal(column(role, "needs").length, 1);
+});
+
+test("closing Issues or the map releases a cancelled start without a finally", async t => {
+  const { repo } = await setup(t);
+  const { PanelFrame } = await import(mod + "panelframe.js");
+  const queue = await import(mod + "queue.js");
+  const panel = new IssuesPanel();
+  const frame = new PanelFrame("issues", "Issues", panel);
+  const cx = { spawn() {}, notify() {} };
+  app.checking = true;
+  frame.init(cx);
+  panel.show(repo);
+  panel.several.start(cx, sourceFor(repo), { now: [issue(6)], later: [issue(7)] });
+  assert.equal(queue.reserve(repo), null);
+  frame.close();
+  const owner = {};
+  queue.followQueue(cx, owner);
+  assert.equal(queue.reserve(repo), null);
+  queue.releaseOwned(owner);
+  const release = queue.reserve(repo);
+  assert.ok(release);
+  release();
+});
+
+test("a full repository avoids repeated Git reads but reacts when the agent finishes", async t => {
+  const { repo, tree } = await setup(t);
+  const { enqueue, followQueue } = await import(mod + "queue.js");
+  const { cx } = await board(t, repo, { read: async id => ({ ...issue(id), open: false }) });
+  setShared("command-chair.agent-limit", 1);
+  app.agents = [{ address: "t1", status: "working" }];
+  app.panes = [{ terminal: "t1", cwd: tree, branch: "issue/5/fix-it" }];
+  enqueue(repo, sourceFor(repo), [issue(6)]);
+  const tick = async () => { followQueue(cx); await cx.settle(); };
+  await tick();
+  app.ran = [];
+  await tick();
+  await tick();
+  assert.equal(app.ran.length, 0);
+  app.agents[0].status = "done";
+  await tick();
+  assert.match(shared("command-chair.log")[0].note, /closed/);
+});
+
+for (const mode of ["pause", "copy failure", "new work"]) {
+  test("retry after " + mode + " during a queued checkout respects the worktree", async t => {
+    const { repo, dir, root } = await setup(t);
+    const { saveSource } = await import(mod + "trackers/index.js");
+    const { enqueue, followQueue, queueFor, pauseQueue } = await import(mod + "queue.js");
+    const { saveSetting } = await import(mod + "reposettings.js");
+    const source = sourceFor(repo);
+    saveSource(repo, source);
+    saveSetting("command-chair.setup", repo, { command: "prepare", copy: [] });
+    run(root, "remote", "remove", "origin");
+    writeFileSync(join(dir, "settings.json"), JSON.stringify({ worktrees: { directory: join(dir, "trees") } }));
+    t.mock.method(github, "client", () => ({ read: async id => issue(id) }));
+    app.before = line => {
+      if (mode === "copy failure") {
+        if (line.startsWith("sh -c") && line.includes("cp -R")) throw new Error("Copy failed");
+      } else if (line.includes("worktree add")) pauseQueue(repo, true);
+    };
+    t.after(() => { app.before = null; });
+    const cx = context();
+    enqueue(repo, source, [issue(6)]);
+    followQueue(cx);
+    await cx.settle();
+    assert.equal(queueFor(repo).paused, true);
+    assert.equal(app.started.length, 0);
+    app.before = null;
+    if (mode === "new work") writeFileSync(join(dir, "trees/a/issue-6-issue-6/first"), "keep");
+    pauseQueue(repo, false);
+    followQueue(cx);
+    await cx.settle();
+    assert.equal(queueFor(repo).items.length, 0);
+    if (mode === "new work") {
+      assert.equal(app.started.length, 0);
+      assert.match(shared("command-chair.log")[0].note, /worktree/);
+    } else {
+      assert.equal(app.started.length, 1);
+      assert.ok(app.started[0][1].argv.includes("prepare"));
+    }
+  });
+}
