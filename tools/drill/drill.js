@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, InputState, TextareaState } from "gpui-base";
-import { appHome, exec, readTextFile } from "herdr";
+import { appHome, exec, props, readTextFile } from "herdr";
 import { isDemo } from "./demoswitch.js";
 
 const ORDERS = () => `${appHome()}/data/command-chair/drill`;
@@ -47,6 +47,7 @@ export function hook() {
 }
 
 export function listen(cx) {
+  if (props()?.overlay) return; // A dialog that listened would press what opened it, again and again.
   cx.timer.every(150, (cx) => {
     cx.spawn(async (cx) => {
       const text = await readTextFile(`${ORDERS()}/order.json`).catch(() => null);
