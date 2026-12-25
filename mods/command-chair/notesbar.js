@@ -4,9 +4,12 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { setShared, shared } from "herdr";
+import { post } from "./outbox.js";
 import { parseDiff } from "./difftext.js";
 import { diffKey, keepNote, readRows, refusal, spotOf, twins } from "./diffnotes.js";
-import { agentOn } from "./handoff.js";
+import { isDemoRoot } from "./demorepo.js";
+import { isDemo } from "./demoswitch.js";
+import { agentOn, candidatesFor } from "./handoff.js";
 import { MONO, field, textButton } from "./kit.js";
 import { sendNotes } from "./notesend.js";
 import { checkoutKey, readDiff, readStatus } from "./repo.js";
@@ -22,6 +25,7 @@ export class NotesBar {
   /** `run(cx, action)` does the action and reads the diff again; `jump(row)` scrolls to one. */
   constructor(repo, what, { run, jump }) {
     Object.assign(this, { repo, what, run, jump });
+    this.demo = isDemo() || isDemoRoot(repo.main);
     this.draft = null; // The note in the box.
     this.shown = []; // [{ note, at, line }] for this diff. `at` and `line` are null if the line changed.
     this.marks = new Set(); // Rows of the diff with a comment.
@@ -166,17 +170,23 @@ export class NotesBar {
   }
 
   send(cx) {
-    const items = this.shown;
+    if (this.sending) return;
+    const { repo, what, branch, shown: items } = this;
     this.sending = true;
     this.said = null;
+    const candidates = candidatesFor(repo, branch);
+    const done = post({
+      owner: this, demo: this.demo, to: candidates.map(a => a.address), key: JSON.stringify(this.key),
+      work: last => sendNotes(repo, what, branch, items, candidates, last),
+      onDone: (error) => {
+        if (!error) this.drop(items);
+      },
+    });
     this.run(cx, async () => {
-      try {
-        await sendNotes(this.repo, this.what, this.branch, items.map(({ note, line }) => ({ note, line })));
-        this.drop(items);
-        this.said = "Sent.";
-      } finally {
-        this.sending = false;
-      }
+      const error = await done;
+      this.sending = false;
+      if (error) throw new Error(error);
+      this.said = "Sent.";
     });
     cx.notify();
   }
@@ -187,6 +197,7 @@ export class NotesBar {
   }
 
   close() {
+    this.closed = true;
     if (!this.draft) return;
     const { key, ...note } = this.draft;
     if (!this.isDirty()) return this.forget(key);

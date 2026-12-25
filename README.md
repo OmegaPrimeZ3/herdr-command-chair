@@ -35,7 +35,12 @@ The map expanded, with `command-chair.expand`:
   worktree. Templates start independently with their instructions followed by your task.
   The box remembers your choices and keeps the draft until you start.
 - **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
-  says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
+  says who got it and who didn't. An agent waiting for an answer can't be sent one.
+- **You can close the box after pressing Send.** The map finishes messages, diff comments, review findings
+  and requests from Git and Issues in order for each agent. If a send fails after you close the
+  box, a notice says why. A successful send clears only the draft or comments you sent.
+  Reopen a message while it's sending to follow it. You can edit it again if it fails.
+  After 90 seconds without a result, a notice asks you to check the agent. Nothing retries by itself.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
   pull, push and merge, read any diff, send an agent comments on its lines, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
@@ -85,7 +90,7 @@ These are in the title bar and the command palette (search "Command Chair"):
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
 | `command-chair.launch` | Starts an agent or template here or in a new worktree, with **Saved** for reusable instructions |
-| `command-chair.message` | Opens the message box with the selected agent ticked and **Saved** beside the draft |
+| `command-chair.message` | Opens the message box with the selected agent ticked and **Saved** beside the draft. Sending continues after you close it |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
 | `command-chair.git` | Shows or hides Git, including local checks and merge warnings under the branch |
@@ -734,6 +739,7 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `pipelineview.js` | The line about a run, its settings, and the note where agents start |
 | `reviewers.js` | Which terminals hold reviewers, so none is given work |
 | `fingerprint.js` | A checkout's commit, branch and uncommitted work, to tell whether it has moved |
+| `outbox.js` | The map's queue of sends to each agent and notices for failures after closing |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |

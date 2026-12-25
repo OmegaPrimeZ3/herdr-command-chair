@@ -9,7 +9,7 @@ import { elapsed } from "./fleet.js";
 import { agentOn } from "./handoff.js";
 import { MONO, checkbox, choiceRow, dot, emptyNote, field, iconButton, notice, textButton } from "./kit.js";
 import { menu } from "./launcher.js";
-import { changedPaths, readNow, reviewFor, reviewable, sendFindings, startReview, tabOf } from "./review.js";
+import { changedPaths, postFindings, readNow, reviewFor, reviewable, startReview, tabOf } from "./review.js";
 import { findingCount, isOld, reviewLine, suggest } from "./reviewmodel.js";
 import { reviewerAt } from "./reviewers.js";
 import { readStatus } from "./repo.js";
@@ -57,6 +57,7 @@ export class ReviewRole {
   }
 
   close() {
+    this.closed = true;
     if (this.job) this.job.closed = true;
   }
 
@@ -119,18 +120,18 @@ export class ReviewRole {
   }
 
   send(review, picked, to, cx) {
+    if (this.sending) return;
     this.sending = true;
     this.said = null;
     this.error = null;
     const shown = this.read.now; // Before a reload can change it.
     cx.notify();
+    const done = postFindings(this, this.repo, review, picked, shown, to);
     cx.spawn(async (cx) => {
-      try {
-        await sendFindings(this.repo, review, picked, shown, to);
-        this.said = "Sent.";
-      } catch (e) {
-        this.error = message(e);
-      }
+      const error = await done;
+      if (this.closed) return;
+      this.error = error;
+      if (!error) this.said = "Sent.";
       this.sending = false;
       this.load(cx);
       cx.notify();
@@ -238,6 +239,7 @@ export class ReviewRole {
       : `Being reviewed by ${review.name}. This fills in when it's done.`;
     const body = v_flex().id("review-result").flex_1().min_h(0).overflow_y_scrollbar().py(8).gap(2)
       .child(line(`${review.name} · ${about} · ${elapsed(review.ended ?? review.at, Date.now())}`))
+      .children(review.deliveryUnknown ? [notice(t, "Delivery unknown. Check the agent before sending again.", "blocked")] : [])
       .children(read?.old ? [line(review.what === "branch" ? "Old: the branch has moved since this review." : "Old: the work has changed since this review.", t.blocked)] : [])
       .children(review.state === "open" ? [emptyNote(open)] : [])
       .children(review.state === "failed" ? [notice(t, review.problem, "blocked")] : [])

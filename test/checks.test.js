@@ -209,7 +209,7 @@ test("the failure goes only to the same agent on unchanged files, without force"
   app.panes = [{ terminal: "t3", cwd: repo.root, branch }];
   const calls = [];
   app.hc = args => { calls.push(args); return { code: 0 }; };
-  const panel = { repo, act: (_cx, _label, go) => go() };
+  const panel = { repo, send: (_cx, _label, _to, go) => go() };
   const ask = byId(checkRows({}, panel, { branch }), "checks-ask");
   await ask.press({});
   assert.deepEqual(calls, [["send", "--", "t3", fixTask(run)]]);

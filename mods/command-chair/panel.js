@@ -2,6 +2,8 @@
 // repository, saying what went wrong, and dropping answers about one no longer shown.
 
 import { notify } from "herdr";
+import { post, UNKNOWN } from "./outbox.js";
+import { isDemoRoot } from "./demorepo.js";
 import { checkoutKey } from "./repo.js";
 
 export class RepoPanel {
@@ -88,9 +90,10 @@ export class RepoPanel {
       } catch (e) {
         problem = message(e);
       }
+      if (this.closed) return;
       this.running.delete(this.keyOf(repo));
       if (!this.shows(repo)) {
-        if (problem) notify({ title: `${repo.name}: ${label} didn't work`, body: problem, level: "error" });
+        if (problem && problem !== UNKNOWN) notify({ title: `${repo.name}: ${label} didn't work`, body: problem, level: "error" });
         return;
       }
       this.error = problem;
@@ -98,6 +101,18 @@ export class RepoPanel {
       else done?.(cx);
       this.reload(cx);
       cx.notify();
+    });
+  }
+
+  /** Queue before act spawns the panel's (cancellable) wait for the result. */
+  send(cx, label, to, action, request = label, onDone) {
+    if (this.busy) return;
+    const { repo } = this;
+    const key = JSON.stringify([this.keyOf(repo), Array.isArray(to) ? to[0] : to, request]);
+    const result = post({ owner: this, to, key, onDone, demo: isDemoRoot(repo.main), work: last => action(repo, last) });
+    this.act(cx, label, async () => {
+      const error = await result;
+      if (error) throw new Error(error);
     });
   }
 

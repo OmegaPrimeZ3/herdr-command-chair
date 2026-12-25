@@ -11,6 +11,7 @@ import { collisions, readCollisions } from "./collisions.js";
 import { runCommand } from "./commands.js";
 import { STEP_MS } from "./demo.js";
 import { demoStep, isDemo, setDemoStep } from "./demoswitch.js";
+import { runOutbox } from "./outbox.js";
 import { collisionLabel, diffFleet, tripFor } from "./fleet.js";
 import { runPending } from "./launcher.js";
 import { currentLook, tint } from "./looks.js";
@@ -104,6 +105,7 @@ export class MapRole {
 
   watch(cx) {
     runPending(cx);
+    runOutbox(cx);
     const fleet = currentFleet();
     this.fit(fleet);
     this.welcome.watch(cx, fleet);

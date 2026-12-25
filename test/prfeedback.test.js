@@ -9,8 +9,10 @@ import { join } from "node:path";
 const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
 register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
+const { runOutbox } = await import("../mods/command-chair/outbox.js");
 const { app } = await import("./app-stub.js");
 const { byId, textOf } = await import("./gpui-stub.js");
+const { PanelFrame } = await import("../mods/command-chair/panelframe.js");
 const { RepoPanel } = await import("../mods/command-chair/panel.js");
 const { PrFeedback } = await import("../mods/command-chair/prfeedback.js");
 const { github } = await import("../mods/command-chair/forges/github.js");
@@ -21,6 +23,7 @@ function context() {
     notify() {},
     spawn(work) { tasks.push(work(cx)); },
     async settle() {
+      runOutbox(cx);
       while (tasks.length) await Promise.all(tasks.splice(0));
     },
   };
@@ -176,4 +179,49 @@ test("nothing is sent once a check has been run again on the same commit", async
 test("a list that was cut says so, also when nothing open is in what was read", async (t) => {
   const { draw } = await card(t, pr, { data: { comments: [], checks: [], cut: "The first 100 threads were looked at." } });
   assert.match(textOf(draw()), /first 100 threads/);
+});
+
+test("a failed send after the panel closes gives one notice", async t => {
+  const { panel, press, draw } = await card(t);
+  await press("git-pr-feedback");
+  await press("git-pr-tick-comment-0");
+  byId(draw(), "git-pr-send").press({ notify() {}, spawn() {} });
+  new PanelFrame("git", "Git", panel).close();
+  app.sendFails = "Waiting";
+  const map = context();
+  runOutbox(map);
+  await map.settle();
+  app.sendFails = null;
+  assert.deepEqual(app.notices.map(n => n.body), ["Waiting"]);
+});
+
+test("a closed panel clears just the feedback that was sent", async t => {
+  const { panel, press, draw, feedback } = await card(t);
+  await press("git-pr-feedback");
+  await press("git-pr-tick-comment-0");
+  byId(draw(), "git-pr-send").press({ notify() {}, spawn() {} });
+  feedback.ticked.add("new");
+  new PanelFrame("git", "Git", panel).close();
+  const map = context();
+  await map.settle();
+  assert.equal(app.sent.length, 1);
+  assert.deepEqual([...feedback.ticked], ["new"]);
+});
+
+test("a simulation switch during delivery keeps successful feedback sent", async t => {
+  const { setDemoStep } = await import("../mods/command-chair/demoswitch.js");
+  const { panel, feedback, press } = await card(t);
+  t.after(() => { app.launch = null; setDemoStep(null); });
+  app.launch = { hc: async args => {
+    app.sent.push(args.slice(2));
+    setDemoStep(0);
+    return { code: 0 };
+  } };
+  await press("git-pr-feedback");
+  await press("git-pr-tick-comment-0");
+  await press("git-pr-send");
+  assert.equal(app.sent.length, 1);
+  assert.equal(panel.error, null);
+  assert.equal(feedback.ticked.size, 0);
+  assert.deepEqual(app.notices, []);
 });

@@ -9,6 +9,7 @@ import { join } from "node:path";
 const at = (file) => new URL(file, import.meta.url).href;
 const stubs = JSON.stringify({ herdr: at("./app-stub.js"), "gpui-kit": at("./gpui-stub.js"), "gpui-base": at("./gpui-stub.js") });
 register(`data:text/javascript,const stubs = ${encodeURIComponent(stubs)}; export const resolve = (name, at, next) => stubs[name] ? { url: stubs[name], shortCircuit: true } : next(name, at);`);
+const { runOutbox } = await import("../mods/command-chair/outbox.js");
 const { app, setShared, shared } = await import("./app-stub.js");
 const { byId, textOf } = await import("./gpui-stub.js");
 const { DiffRole } = await import("../mods/command-chair/diff.js");
@@ -23,6 +24,7 @@ function context() {
     stop_propagation() {},
     spawn(work) { tasks.push(work(cx)); },
     async settle() {
+      runOutbox(cx);
       while (tasks.length) await Promise.all(tasks.splice(0));
     },
   };
@@ -330,10 +332,47 @@ test("a read that fails halfway leaves the comments with their own branch", asyn
   assert.deepEqual([app.sent.length, notes().length], [0, 1]);
 });
 
+test("closing the diff immediately still clears only unchanged comments and reports failures", async t => {
+  const { open } = setup(t);
+  app.notices = [];
+  const press = d => {
+    byId(d.draw(), "diffnotes-send").press({ ...d.cx, spawn() {} });
+    d.role.close();
+  };
+  const map = context();
+  const d = await open();
+  d.comment("+TWO", "Fix");
+  d.comment(" one", "Also");
+  press(d);
+  setShared(KEPT, [notes()[0], { ...notes()[1], comment: "Newer" }]);
+  await map.settle();
+  assert.equal(app.sent.length, 1);
+  assert.deepEqual(notes().map(n => n.comment), ["Newer"]);
+  app.sendFails = "Busy";
+  press(await open());
+  await map.settle();
+  assert.equal(notes().length, 1);
+  assert.deepEqual(app.notices.map(n => n.body), ["Busy"]);
+});
+
 test("a comment from the simulation never starts anything once it's over", async (t) => {
   setup(t);
   const { demoRoot } = await import("../mods/command-chair/demorepo.js");
   const { assign } = await import("../mods/command-chair/handoff.js");
   await assert.rejects(assign({ root: demoRoot(), main: demoRoot(), on: null }, "main", "x", "y"), /simulation is over/);
   assert.deepEqual([app.sent, app.started], [[], []]);
+});
+
+test("queued diff comments stay with the agent selected at the press", async t => {
+  const { open, root } = setup(t);
+  app.agents.push({ address: "t2", status: "idle" });
+  app.panes.push({ terminal: "t2", cwd: root, branch: "main" });
+  app.focused = { terminal: "t2" };
+  const d = await open();
+  d.comment("+TWO", "Fix");
+  byId(d.draw(), "diffnotes-send").press({ ...d.cx, spawn() {} });
+  d.role.close();
+  app.focused = { terminal: "t1" };
+  await context().settle();
+  assert.deepEqual(app.sent.map(([id]) => id), ["t2"]);
 });
