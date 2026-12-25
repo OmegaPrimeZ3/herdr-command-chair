@@ -33,7 +33,7 @@ export const window = () => ({ active: app.active, visible: app.visible });
 export const notify = (notice) => { app.notices.push(notice); };
 export const home = () => app.launch?.home ?? "/home/nobody";
 export const checking = () => app.checking;
-export const closeOverlay = () => {};
+export const closeOverlay = (id) => app.launch?.closeOverlay?.(id);
 export const layout = () => app.layout;
 export const terminals = () => app.coreTerminals ?? [];
 export const theme = () => ({});

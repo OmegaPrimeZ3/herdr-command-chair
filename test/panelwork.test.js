@@ -310,18 +310,25 @@ test("an issue action that ends late leaves other drafts and views alone", async
   assert.equal(panel.at.view, "list");
 });
 
-test("following a remote no tracker knows goes to the settings", async (t) => {
+test("with no tracker the panel offers to set one up, and takes it up once saved", async (t) => {
   const repo = await makeRepo(folder(t), "a").found();
-  saveSource(repo, { tracker: github, config: { project: "some/a" } });
+  const opened = [];
+  app.launch = { openOverlay: (spec) => opened.push(spec) };
+  t.after(() => { app.launch = null; });
   const { cx, panel } = await issuesPanel(t, repo);
-  assert.equal(panel.at.view, "list");
-  saveSource(repo, null);
-  panel.setup.onSaved(cx);
+  assert.equal(panel.at.view, "none");
+  byId(panel.render(), "issues-set-up").press(cx);
+  assert.deepEqual([opened[0].props.section, opened[0].props.repo.root], ["tracker", repo.root]);
+  saveSource(repo, { tracker: github, config: { project: "some/a" } });
+  panel.tick(cx);
   await cx.settle();
-  assert.deepEqual([panel.at.view, panel.readError], ["setup", null]);
-  panel.open(cx, { view: "list" });
-  assert.equal(panel.at.view, "setup");
-  panel.render();
+  assert.deepEqual([panel.at.view, panel.issues], ["list", []]);
+  byId(panel.render(), "issues-setup").press(cx);
+  assert.equal(opened[1].props.section, "tracker");
+  saveSource(repo, null);
+  panel.tick(cx);
+  await cx.settle();
+  assert.deepEqual([panel.at.view, panel.readError], ["none", null]);
 });
 
 test("a terminal in a dialog doesn't move the panels", async (t) => {

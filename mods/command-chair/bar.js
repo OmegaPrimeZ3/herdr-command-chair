@@ -8,7 +8,7 @@ import { art, iconButton, own, stateMark } from "./kit.js";
 import { CLEAR } from "./looks.js";
 import { restoreLook } from "./looksmenu.js";
 import { shownView, showView, wakeMap } from "./stage.js";
-import { currentFleet, panelShows, isExpanded, motionOn, openKeys, openLaunch, openReply, togglePanel, toggleExpanded, toggleMotion } from "./state.js";
+import { currentFleet, panelShows, isExpanded, openKeys, openLaunch, openReply, openSettings, togglePanel, toggleExpanded } from "./state.js";
 
 const VIEWS = [["map", "map", "Map"], ["board", "board", "Board"], ["timeline", "timeline", "Timeline"], ["wall", "wall", "Wall"]];
 
@@ -48,9 +48,9 @@ export class BarRole {
       .child(iconButton("command-chair-launch", art("launch"), "Start an agent", false, openLaunch))
       .child(iconButton("command-chair-git", art("branch"), "Git", panelShows("git"), () => togglePanel("git")))
       .child(iconButton("command-chair-issues", art("issue"), "Issues", panelShows("issues"), () => togglePanel("issues")))
-      .child(iconButton("command-chair-motion", art(motionOn() ? "pause" : "play"), motionOn() ? "Turn motion off" : "Turn motion on", false, toggleMotion))
       .child(iconButton("command-chair-expand", art(isExpanded() ? "shrink" : "expand"),
         isExpanded() ? "Show terminals" : "Expand the map", isExpanded(), toggleExpanded))
+      .child(iconButton("command-chair-settings", art("gear"), "Settings", false, () => openSettings()))
       .child(iconButton("command-chair-help", art("help"), "Commands and keys", false, openKeys));
   }
 

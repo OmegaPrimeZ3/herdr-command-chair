@@ -23,7 +23,7 @@ async function connect({ remote }) {
 
 async function connectToWrite(repo) {
   const api = await connect(repo);
-  if (!api.token) throw new Error(`This needs a GitLab token. Press the sliders in Issues, choose GitLab and save one for ${api.host}. Nothing was sent.`);
+  if (!api.token) throw new Error(`This needs a GitLab token. Open Settings, then Issues and tracker, choose GitLab and save one for ${api.host}. Nothing was sent.`);
   return api;
 }
 

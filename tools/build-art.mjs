@@ -52,8 +52,6 @@ save("reticle", mask(128, `<g stroke="#000" stroke-width="3.5" stroke-linecap="r
 const icon = (body) => mask(24, `<g stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</g>`);
 save("expand", icon(`<path d="M14 4h6v6M20 4l-7 7M10 20H4v-6M4 20l7-7"/>`));
 save("shrink", icon(`<path d="M20 10h-6V4M14 10l7-7M4 14h6v6M10 14l-7 7"/>`));
-save("pause", icon(`<path d="M9 5v14M15 5v14"/>`));
-save("play", icon(`<path d="M7 5l12 7-12 7z"/>`));
 save("logo", icon(`<circle cx="12" cy="12" r="2.5"/><ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-30 12 12)"/>`));
 save("branch", icon(`<circle cx="6" cy="5" r="2.5"/><circle cx="6" cy="19" r="2.5"/><circle cx="18" cy="8" r="2.5"/><path d="M6 7.5v9M18 10.5c0 4-6 3.5-11 6"/>`));
 save("issue", icon(`<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="1.5"/>`));
@@ -65,6 +63,7 @@ save("launch", icon(`<circle cx="12" cy="12" r="9"/><path d="M7 12h10M12 7v10"/>
 save("message", icon(`<path d="M4 5h16v11H10l-5 4v-4H4z"/>`));
 save("refresh", icon(`<path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/>`));
 save("tune", icon(`<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>`));
+save("gear", icon(`<circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="7"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9 7 7M17 17l2.1 2.1M19.1 4.9 17 7M7 17l-2.1 2.1"/>`));
 save("person", icon(`<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-7 8-7s8 2.5 8 7"/>`));
 save("down", icon(`<path d="M12 5v14M6 13l6 6 6-6"/>`));
 save("up", icon(`<path d="M12 19V5M6 11l6-6 6 6"/>`));

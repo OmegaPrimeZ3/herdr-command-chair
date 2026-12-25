@@ -21,7 +21,18 @@ export class CheckSetup {
     const { command, auto } = settingsFor(repo);
     this.input.set_value(command);
     this.auto = auto;
+    this.stored = { command, auto };
     this.saved = false;
+  }
+
+  draft() {
+    const typed = { command: this.input.value(), auto: this.auto };
+    return typed.command === this.stored.command && typed.auto === this.stored.auto ? null : typed;
+  }
+
+  restore({ command, auto }) {
+    this.input.set_value(command);
+    this.auto = auto;
   }
 
   changed(cx) {
@@ -32,13 +43,13 @@ export class CheckSetup {
   save(cx) {
     const command = this.input.value().trim();
     saveSetting(CHECK_SETTINGS, this.repo, { command, auto: this.auto });
+    this.stored = { command: this.input.value(), auto: this.auto };
     this.saved = true;
     cx.notify();
   }
 
   render(t) {
-    const box = v_flex().px(12).pb(12).gap(8)
-      .child(div().text_size(14).font_semibold().text_color(t.foreground).child("Checks"));
+    const box = v_flex().flex_none().px(12).pb(12).gap(8);
     const note = (s) => div().text_size(12).text_color(t.dim).child(s);
     if (this.repo.on) return box.child(note("Open a checkout on this computer to run checks."));
     return box.child(note(isDemo() ? "Simulated. No command will run." : "Runs on this computer, even if you quit the app. Use only trusted code."))

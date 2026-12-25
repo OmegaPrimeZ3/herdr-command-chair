@@ -42,22 +42,38 @@ export class WorktreeSetup {
     const { command, copy } = setupFor(repo);
     this.command.set_value(command);
     this.copy.set_value(copy.join(", "));
+    this.stored = this.typed();
+  }
+
+  typed() {
+    return { command: this.command.value(), copy: this.copy.value() };
+  }
+
+  draft() {
+    const typed = this.typed();
+    return JSON.stringify(typed) === JSON.stringify(this.stored) ? null : typed;
+  }
+
+  restore({ command, copy }) {
+    this.command.set_value(command);
+    this.copy.set_value(copy);
   }
 
   save(cx) {
     const { repo } = this;
-    const command = this.command.value().trim();
-    const typed = this.copy.value();
+    const sent = this.typed();
+    const command = sent.command.trim();
     cx.spawn(async (cx) => {
       let said = { text: "Saved.", color: "done" };
       try {
-        const copy = parsePaths(typed);
+        const copy = parsePaths(sent.copy);
         await checkIgnored(repo, copy);
         saveSetting(SAVED, repo, { command, copy });
       } catch (e) {
         said = { text: String(e?.message ?? e), color: "blocked" };
       }
       if (repo !== this.repo) return;
+      if (said.color === "done") this.stored = sent;
       this.said = said;
       cx.notify();
     });
@@ -67,10 +83,8 @@ export class WorktreeSetup {
     const row = (label, id, input) => v_flex().gap(4)
       .child(div().text_size(11).text_color(t.muted).child(label))
       .child(h_flex().child(field(t, id, Input.new(input))));
-    return v_flex().px(12).pb(12).gap(12)
-      .child(v_flex().gap(4)
-        .child(div().text_size(14).font_semibold().text_color(t.foreground).child("New worktrees"))
-        .child(div().text_size(12).text_color(t.dim).child("What Start an agent does in a new worktree before the agent starts.")))
+    return v_flex().flex_none().px(12).pb(12).gap(12)
+      .child(div().text_size(12).text_color(t.dim).child("What Start an agent does in a new worktree before the agent starts."))
       .child(row(this.repo.bare ? "Copy from the default branch's worktree" : "Copy from the main checkout", "setup-copy", this.copy))
       .child(row("Then run", "setup-command", this.command))
       .children(this.said ? [notice(t, this.said.text, this.said.color)] : [])
