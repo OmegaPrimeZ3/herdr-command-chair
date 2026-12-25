@@ -172,6 +172,11 @@ export function openReply(body) {
   });
 }
 
+/** The list of commands and their keys. */
+export function openKeys() {
+  openOverlay({ mod: "command-chair", kind: "dialog", width: 620, height: 520, props: { role: "keys" } });
+}
+
 /** The message box, with this agent ticked if it can be sent one. */
 export function openMessage(id) {
   openOverlay({
