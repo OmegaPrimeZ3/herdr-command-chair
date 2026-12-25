@@ -3,6 +3,7 @@
 
 import { STASH_FORMAT, parseStashes } from "./gitmodel.js";
 import { HOOKS_MS, READ, git, must } from "./repo.js";
+import { unmerged } from "./staging.js";
 
 // Not through git(): its --literal-pathspecs makes stash leave new files behind.
 const change = (repo, ...args) => must("git", ["stash", ...args], { cwd: repo.root, on: repo.on, timeout: HOOKS_MS });
@@ -22,11 +23,12 @@ async function numberOf(repo, hash) {
 
 /** Brings one back and takes it off the list, unless it conflicts: then Git keeps it. */
 export async function restoreStash(repo, hash) {
+  if ((await unmerged(repo)).length) throw new Error("Nothing was restored. Fix the files under Conflicts first, then restore this stash.");
   const entry = await numberOf(repo, hash);
   try {
     await change(repo, "pop", entry);
   } catch (e) {
-    if (await git(repo, ["ls-files", "--unmerged"])) {
+    if ((await unmerged(repo)).length) {
       throw new Error("Restored with conflicts. Fix the files under Conflicts. The stash is still in the list until you delete it.");
     }
     throw e;

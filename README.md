@@ -110,7 +110,7 @@ to both and is kept for the space. Click its name to pick another.
   one that follows it.
 - **Stash changes** puts everything uncommitted aside, new files too, under the name typed in
   the message box. A **Stashes** tab then lists them, to read, **Restore** or **Delete**. A
-  repository's worktrees share them. Edits come back unstaged.
+  repository's worktrees share them. Edits come back unstaged. None is restored while there are conflicts.
 - Pull only fast-forwards. When you and the remote both have new commits, it opens a merge.
 - Nothing force-pushes. Only aborting a merge and deleting a stash discard anything, and both
   ask first.
@@ -138,6 +138,10 @@ to both and is kept for the space. Click its name to pick another.
   the file, or it's an image or other binary.
 - Single conflicts can't be saved in a repository on another machine, or in a file that isn't UTF-8 or is over 1 MB.
 - For files fixed in a terminal, press **+** on each. One that still has conflict markers can't be marked resolved.
+- What a merge staged can't be unstaged until it's finished or aborted, since finishing would leave the other branch's
+  work out. Files you staged that it didn't touch can. If a file was unstaged in a terminal, **Finish merge** says
+  which. Until then no file with conflict markers can be staged. The same goes for a rebase, cherry-pick or revert.
+- If a hook refuses the merge, you see what it said. **Finish merge** runs the hooks again.
 
 ### One worktree per issue
 
@@ -262,6 +266,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `trackersetup.js` | The tracker settings |
 | `handoff.js`, `handofftext.js` | Giving an agent an issue or a job |
 | `repo.js`, `github.js` | `git` commands; `gh` and pull requests |
+| `staging.js` | Staging and unstaging, and what can't be while conflicts or a merge are open |
+| `operation.js` | Whether a merge, rebase, cherry-pick or revert is under way, and what to call its sides |
 | `merge.js`, `mergeform.js` | Merging, and its form |
 | `conflict.js`, `conflictfile.js` | The dialog for a conflicted file; reading and settling one |
 | `conflicttext.js` | Finds the conflicts in a text, and puts it back together. Pure |
