@@ -52,7 +52,7 @@ test("a merge lists the commits since the split, then only those since the last 
   me.save("x.txt", "1", "Add x");
   me.save("x.txt", "2", "#7 Change x");
   me.git("switch", "-q", "main");
-  let preview = await previewMerge(repo, await find(repo, "feat/x"));
+  let preview = await previewMerge(repo, await find(repo, "feat/x"), "main");
   await merge(repo, preview, written(preview, "main"));
   const [first, second] = preview.commits.map((c) => c.hash);
   assert.equal(me.git("log", "-1", "--format=%B"), `Merge feat/x into main\n\n- Add x (${first})\n- #7 Change x (${second})`);
@@ -62,11 +62,11 @@ test("a merge lists the commits since the split, then only those since the last 
   me.git("switch", "-q", "feat/x");
   me.save("x.txt", "3", "Finish x");
   me.git("switch", "-q", "main");
-  preview = await previewMerge(repo, await find(repo, "feat/x"));
+  preview = await previewMerge(repo, await find(repo, "feat/x"), "main");
   assert.deepEqual(preview.commits.map((c) => c.subject), ["Finish x"]);
   await merge(repo, preview, "");
   assert.equal(me.git("log", "-1", "--format=%s"), "Merge feat/x");
-  assert.deepEqual((await previewMerge(repo, await find(repo, "feat/x"))).commits, []);
+  assert.deepEqual((await previewMerge(repo, await find(repo, "feat/x"), "main")).commits, []);
 });
 
 test("a merge refuses when there is work to lose or something moved", async (t) => {
@@ -74,12 +74,12 @@ test("a merge refuses when there is work to lose or something moved", async (t) 
   me.git("switch", "-qc", "x");
   me.save("x.txt", "1", "Add x");
   me.git("switch", "-q", "main");
-  const preview = await previewMerge(repo, await find(repo, "x"));
+  const preview = await previewMerge(repo, await find(repo, "x"), "main");
   appendFileSync(join(me.cwd, "a.txt"), "edit\n");
   await assert.rejects(merge(repo, preview, "m"), /Commit or stash your changes first/);
   me.git("commit", "-qam", "Edit");
   await assert.rejects(merge(repo, preview, "m"), /new commits since/);
-  const again = await previewMerge(repo, await find(repo, "x"));
+  const again = await previewMerge(repo, await find(repo, "x"), "main");
   me.git("switch", "-qc", "elsewhere");
   await assert.rejects(merge(repo, again, "m"), /new commits since/);
 });
@@ -92,7 +92,7 @@ test("conflicts: can't resolve with markers left, then finish or abort", async (
   me.save("a.txt", "ours\n", "Ours");
   const before = me.git("rev-parse", "HEAD");
   const start = async () => {
-    const preview = await previewMerge(repo, await find(repo, "x"));
+    const preview = await previewMerge(repo, await find(repo, "x"), "main");
     await merge(repo, preview, `${written(preview, "main")}\n# kept`);
     return readMerge(repo);
   };
@@ -145,7 +145,7 @@ test("pull fast-forwards; with commits on both sides it says to merge", async (t
   // Merging a remote's branch fetches first, so this later commit is in it.
   mate.save("b.txt", "3", "Latest from mate");
   mate.git("push", "-q");
-  const preview = await previewMerge(repo, await find(repo, upstream));
+  const preview = await previewMerge(repo, await find(repo, upstream), "main");
   assert.deepEqual(preview.commits.map((c) => c.subject), ["More from mate", "Latest from mate"]);
   await merge(repo, preview, "Merge origin/main into main");
   await repoGit.push(repo, "main");
@@ -249,8 +249,51 @@ test("the simulation's repository has something to show in every tab, and a remo
   assert.equal((await readStashes(repo)).length, 1);
   assert.equal((await forgeFor(repo).branchPr(repo, "feat/checkout")).number, 140);
   const trees = await readWorktrees(repo, await listWorktrees(repo));
-  assert.deepEqual(trees.map((w) => [w.branch, w.main, w.progress]), [["feat/checkout", true, "open"], ["issue/117/refund-to-the-cent", false, "merged"]]);
-  await repoGit.commit(repo, "More");
+  assert.deepEqual(trees.map((w) => [w.branch, w.main, w.progress]), [["feat/checkout", true, "open"], ["issue/117/refund-to-the-cent", false, "merged"], ["issue/126/show-tax-before-the-last-step", false, "open"]]);
+  await repoGit.commit(repo, "feat/checkout", "More");
   await repoGit.push(repo, status.branch);
   assert.equal((await repoGit.readRepo(repo)).ahead, 0);
+});
+
+test("a merge is only for the branch the form named, and so is a commit", async (t) => {
+  const { me, repo } = setup(t);
+  me.git("branch", "x");
+  me.git("switch", "-qc", "other");
+  await assert.rejects(previewMerge(repo, await find(repo, "x"), "main"), /main isn't checked out any more/);
+  writeFileSync(join(me.cwd, "n.txt"), "n");
+  me.git("add", ".");
+  await assert.rejects(repoGit.commit(repo, "main", "N"), /other is checked out now, not main\. Nothing was committed/);
+  me.git("switch", "-q", "--detach");
+  await repoGit.commit(repo, null, "N");
+  assert.equal(me.git("log", "-1", "--format=%s"), "N");
+});
+
+test("a branch is pushed where Git is set to push it, not where it's pulled from", async (t) => {
+  const { me, repo } = setup(t);
+  const fork = join(me.cwd, "..", "fork.git");
+  execFileSync("git", ["clone", "-q", "--bare", join(me.cwd, "..", "origin.git"), fork]);
+  me.git("remote", "add", "fork", fork);
+  const at = (where) => me.git("ls-remote", where, "refs/heads/main").slice(0, 40);
+  const before = at("origin");
+  me.git("config", "remote.pushDefault", "fork");
+  me.save("p.txt", "1", "One");
+  await repoGit.push(repo, "main");
+  assert.deepEqual([at("origin"), at("fork")], [before, me.git("rev-parse", "HEAD")]);
+  me.git("config", "branch.main.pushRemote", "origin");
+  me.save("p.txt", "2", "Two");
+  await repoGit.push(repo, "main");
+  assert.equal(at("origin"), me.git("rev-parse", "HEAD"));
+  assert.equal(me.git("rev-parse", "--abbrev-ref", "main@{upstream}"), "origin/main");
+});
+
+test("a branch checked out while the other one is fetched isn't merged into", async (t) => {
+  const { me, repo } = setup(t);
+  me.git("push", "-q", "origin", "main:topic");
+  me.git("fetch", "-q");
+  const branch = await find(repo, "origin/topic");
+  me.git("branch", "other");
+  // Git runs this in place of its own side of the fetch.
+  me.git("config", "remote.origin.uploadpack", `git -C '${me.cwd}' switch -q other; git-upload-pack`);
+  await assert.rejects(previewMerge(repo, branch, "main"), /main isn't checked out any more/);
+  assert.equal(me.git("branch", "--show-current"), "other");
 });

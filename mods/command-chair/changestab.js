@@ -9,7 +9,7 @@ import { art, counted, emptyNote, field, fileLabel, heading, iconButton, textBut
 import { abortMerge, finishMerge } from "./merge.js";
 import { readSides } from "./operation.js";
 import { checkoutKey, commit, push } from "./repo.js";
-import { stage, unstage } from "./staging.js";
+import { stage, stageShown, unstage } from "./staging.js";
 
 const MAX_ROWS = 200;
 export const conflictsIn = (status) => status.unstaged.filter((f) => f.mark === "U");
@@ -50,7 +50,7 @@ export class ChangesTab {
     const { branch } = panel.status;
     const sent = this.drafts.sending();
     panel.act(cx, thenPush ? "Committing and pushing" : "Committing", async (repo) => {
-      await commit(repo, text);
+      await commit(repo, branch, text);
       sent();
       if (thenPush) await push(repo, branch).catch((e) => { throw new Error(`Committed, but not pushed: ${e.message}`); });
     });
@@ -116,9 +116,10 @@ export class ChangesTab {
     if (!files.length) return [];
     const { panel } = this;
     const verb = staged ? "Unstage" : "Stage";
-    const moveAll = (repo) => (staged ? unstage(repo, files.map((f) => f.path)) : stage(repo, ["."]));
+    // Only those listed here: "." would settle conflicts that have no markers, such as in a picture.
+    const moveAll = (repo) => (staged ? unstage : stageShown)(repo, files.map((f) => f.path));
     const all = staged && panel.held.length ? [] : [textButton(t, `git-all-${staged}`, `${verb} all`, (_e, cx) => panel.act(cx, verb, moveAll), { quiet: true, disabled: Boolean(panel.busy) })];
-    return [heading(t, counted(t, title, files.length), ...all), ...this.rows(t, files, staged, staged ? unstage : stage, verb)];
+    return [heading(t, counted(t, title, files.length), ...all), ...this.rows(t, files, staged, staged ? unstage : stageShown, verb)];
   }
 
   rows(t, files, staged, move, verb) {

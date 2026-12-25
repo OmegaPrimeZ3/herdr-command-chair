@@ -15,15 +15,22 @@ The map expanded, with `command-chair.expand`:
   beacon, hit an error is red without the beacon, finished is green, idle is grey.
 - **Light means something happened.** A pulse travels out when an agent launches a
   helper and back when the helper finishes or exits. Nothing else makes one.
+- **A board in place of the map** shows the work: each issue moves from To do to Merged by itself.
 - **Status panes beside the map:** the agent roster, a log, and the selected agent.
 - **Come back to a summary.** After 3 minutes or more in another app, the log says who needs you, who hit
   an error, who finished and who exited meanwhile. Click a line to go there.
 - **Answer from the map.** Click a red beacon, or the alert in the title bar, and that agent's
   live terminal opens over whatever you're doing. It closes once the agent has its answer.
+- **Start an agent** with the circled plus in the title bar. Search installed agents and
+  `hc` templates, enter a task, and choose a new tab here or a new space with its own
+  worktree. The branch takes its name from the task, such as `task/fix-login`, with a
+  number if needed. It starts from the same base and gets the same setup as an issue
+  worktree. Templates start independently with their instructions followed by your task.
+  The box remembers your choices and keeps the draft until you start.
 - **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
   says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
-  pull, push and merge, read any diff, and follow the branch's pull request from its checks to its merge.
+  pull, push and merge, read any diff, send an agent comments on its lines, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **A red line joins two agents changing the same files.** Point at its label to see which.
@@ -56,8 +63,10 @@ These are in the title bar and the command palette (search "Command Chair"):
 | Command | What it does |
 |---|---|
 | `command-chair.expand` | Fills the window with the map, or brings the terminals back |
+| `command-chair.board` | Shows the board in place of the map, or the map again |
 | `command-chair.reply` | Opens the agent that has waited longest, to answer it |
 | `command-chair.keys` | Gives the map the keyboard. Expanding the map does too |
+| `command-chair.launch` | Starts an agent or template on a task here or in a new worktree |
 | `command-chair.message` | Opens the message box with the selected agent ticked |
 | `command-chair.half` | Splits the height evenly between the map and the terminals |
 | `command-chair.fit` | Keeps the map only as tall as its agents need |
@@ -88,6 +97,30 @@ the map is expanded.
 - **Agents** are listed by who needs you: blocked, hit an error, finished, working, then idle.
 - **The log** has one row per agent. The number on the right opens what it did before.
 
+## The board
+
+The columns icon in the title bar, or `command-chair.board`, shows the board where the map was.
+The choice is kept over restarts, and making room works the same for both. It's about the same
+repository as Git and Issues. Each open issue is a card, in the first column that fits:
+
+| Column | A card is here when | Clicking it |
+|---|---|---|
+| Merged | Its worktree or pull request is merged | Opens Herdr's **Remove worktree** dialog |
+| In review | It has an open pull request | Opens its page |
+| Needs you | Its agent is waiting for an answer or hit an error | Opens the agent to answer it |
+| Working | Its agent is working, or was started under a minute ago | Goes to the agent |
+| Ready to review | Its worktree has commits or uncommitted changes | Shows everything changed since the default branch |
+| To do | None of those | Starts an agent, or goes to the one it has |
+
+- A card shows its key, title, labels, its agent and what that is doing, changed files and commits, and its
+  pull request. Click the title to read the issue in Issues. Nothing is dragged or stored.
+- Worktrees that aren't for a listed issue have cards too: an issue's branch always, any other
+  once it has an agent or changes. So a merged one stays until you remove it.
+- A diff to review doesn't list files Git doesn't track yet.
+- The board is read only while it's shown and the window is active: issues every minute,
+  worktrees every 15 seconds. A column draws 100 cards at most. A tracker lists 50 issues at most,
+  Shortcut 25, and To do says when the list was cut.
+
 ## Git and issues
 
 Git and Issues are separate panels, one above the other on the right. Drag the line between
@@ -109,6 +142,20 @@ there later shows up within about 10 seconds. Answering an agent in its window d
 - In the diff of a changed file, click a hunk's `@@` line to **Stage** or **Unstage** just that
   hunk. If the file has changed since, nothing is staged and the new diff is shown. New files Git
   doesn't track yet, conflicted files, binary files and changed permissions only go as a whole.
+- To say what's wrong with a line, click it in any diff, type, and press Enter. Escape drops it.
+  Lines with a comment are marked, and the comments are listed below the diff, each with
+  **Jump**, **Edit** and **Remove**. **Send** gives them all to the agent on the branch checked
+  out, or to a new one, with each file, line number, the line and your words. It's told to
+  commit nothing for uncommitted changes or a stash, and otherwise to commit but not push.
+- Comments stay until they're sent, also through a restart. Each checkout keeps its own, for each
+  file's changes (staged and unstaged apart) and branch comparison on each branch, and each commit
+  and stash, and sends only those of the diff you're looking at. A comment over 2,000 characters,
+  or a 201st waiting one, is refused and stays typed. Text left in the box is put back when you
+  open that diff again, for the latest 20 diffs.
+- A comment whose line has changed says so, as does one that moved if its file has another line
+  like it with the same neighbours. If the diff or the branch has changed since you read
+  it, nothing is sent and you see how it is now. Combined diffs, as of conflicts, take no
+  comments on removed lines, and lines past the first 5,000 none at all.
 - Authors' pictures come from GitHub, for repositories there, by asking which account wrote
   each commit. No email is sent anywhere. Everyone else gets a plain icon.
 - Click the branch to switch, find one or create one. Picking a remote's branch makes a local
@@ -117,8 +164,9 @@ there later shows up within about 10 seconds. Answering an agent in its window d
   the message box. A **Stashes** tab then lists them, to read, **Restore** or **Delete**. A
   repository's worktrees share them. Edits come back unstaged. None is restored while there are conflicts.
 - Pull only fast-forwards. When you and the remote both have new commits, it opens a merge.
-- A branch is only ever pushed to its own name, whatever `push.default` says. It goes to the remote
-  it follows, else to `remote.pushDefault`, else to `origin`. One made from `origin/main` still pulls
+- A branch is only ever pushed to its own name, whatever `push.default` says. It goes where
+  Git is set to push (`branch.<name>.pushRemote`, then `remote.pushDefault`), else to the remote it
+  follows, else to `origin`. One made from `origin/main` still pulls
   from there, and the up arrow publishes it under its own name.
 - Nothing force-pushes. Only aborting a merge and deleting a stash discard anything, and both
   ask first.
@@ -188,7 +236,9 @@ other's files or yours.
 - At most 3 agents run at once this way. The sliders icon in Issues has **Agents at once**, from 1
   to 10 for every repository. It counts agents working or waiting in the repository's issue
   worktrees. Issues there's no room for stay ticked, to start later. **Start an agent** on a
-  single issue always starts one.
+  single issue doesn't count them.
+- No issue gets a second agent this way: one that has an agent, or had one started under a
+  minute ago, is refused.
 - Starting again on the same issue goes back to its worktree. If you removed the worktree,
   its branch is still there and is checked out again, even if the issue has been renamed. If it's
   only on `origin`, it's fetched from there.
@@ -293,13 +343,21 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `state.js` | Reads Herdr and runs its commands for every pane |
 | `mapkeys.js` | The map's keyboard |
 | `map.js`, `roster.js`, `vitals.js`, `log.js`, `bar.js` | One pane each |
-| `panelframe.js` | The frame around Git and around Issues: finds the repository |
+| `panelframe.js` | The frame around Git and around Issues |
+| `repofinder.js` | Which repository the panels and the board are about |
+| `board.js`, `boardread.js` | The board; reading its worktrees |
+| `boardmodel.js` | Which column each card is in. Pure |
+| `stage.js` | Whether the map or the board is shown |
+| `commands.js` | The commands both of those answer |
+| `issuefocus.js` | The issue the board asks Issues to show |
 | `gitpanel.js`, `issuespanel.js`, `panel.js` | Git, issues, and what they share |
 | `folding.js`, `layouttree.js` | Folding panels |
 | `awaycard.js`, `away.js` | What happened while you were away: its card in the log; what to say. The second is pure |
 | `logbook.js`, `issuesearch.js` | What the log keeps; narrowing issues. Pure |
 | `diff.js`, `stagehunk.js` | The diff dialog; staging one hunk |
 | `difftext.js` | Reads a diff, writes a patch of one hunk. Pure |
+| `notesbar.js`, `notesend.js` | Comments on a diff's lines: writing and listing them; checking and sending them |
+| `diffnotes.js` | Which line a comment is on, finding it again, and what the agent is told. Pure |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |
 | `checks.js`, `checkview.js` | Running and following local checks, their settings, controls and output |
@@ -325,9 +383,12 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |
 | `startplan.js` | Which issues can start now, and what to say about it. Pure |
 | `worktreesetup.js`, `setupscript.js` | What a new worktree gets |
-| `worktrees.js`, `issuebranch.js` | A worktree and branch per issue |
+| `worktrees.js`, `issuebranch.js` | Worktrees for tasks and issues, and issue branch names |
 | `worktreeoverview.js`, `worktreestate.js` | The list of worktrees; reading how each stands |
 | `worktreemodel.js` | Telling merged branches from new ones; the order of worktrees. Pure |
+| `prlookup.js` | Pull requests of worktree branches, not asked for too often |
+| `launch.js`, `launcher.js` | The Start an agent dialog and opening its tab or space |
+| `launchplan.js` | Agent and template choices, task branches, checks and preview. Pure |
 | `message.js`, `messaging.js` | The message box; who can be sent one and who got it. The second is pure |
 | `reply.js` | The bar over a waiting agent's terminal |
 | `gitmodel.js` | Reads what they print. Pure |
