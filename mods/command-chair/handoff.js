@@ -43,9 +43,14 @@ export function refuseInDemo() {
 }
 
 /** Nothing real starts in the simulation, nor on its repository once it's over. */
+/** What a window opened in the simulation is about isn't real, also once the simulation is over. */
+function refuseLeftover(repo) {
+  if (isDemoRoot(repo.main)) throw new Error("The simulation is over, so nothing was started or sent.");
+}
+
 function checkMayStart(repo) {
   refuseInDemo();
-  if (isDemoRoot(repo.main)) throw new Error("The simulation is over, so nothing was started.");
+  refuseLeftover(repo);
 }
 
 /** How to run the agent picked most often. */
@@ -96,7 +101,7 @@ export async function startAgent(source, repo, issue, { background = false, base
   const space = spaceAt(path, repo.on);
   // Getting here takes a while. Nothing is awaited between these checks and the launch.
   checkMayStart(repo);
-  if (agentsOn({ ...repo, root: path }, branch).length) throw new Error("It already has an agent.");
+  if (writersOn({ ...repo, root: path }, branch).length) throw new Error("It already has an agent.");
   if (startedOn(repo).has(issue.key)) throw new Error("An agent was just started on it. Give it a minute.");
   if (space) run("tab.new", { space: space.id, folder: path, name, ...first });
   else newSpace(path, repo.on, { name, tab: name, ...first });
@@ -140,13 +145,13 @@ export function agentsOn(repo, branch) {
   });
 }
 
+/** Those who may be given work: a reviewer isn't the issue's agent. */
+export const writersOn = (repo, branch) => agentsOn(repo, branch).filter((a) => !isReviewer(a));
+
 /** Those in the repository's issue `worktrees`, as [{ key, status }]. */
 export function issueAgents(repo, worktrees) {
-  return worktrees.flatMap(({ key, path, branch }) => agentsOn({ ...repo, root: path }, branch).map(({ status }) => ({ key, status })));
+  return worktrees.flatMap(({ key, path, branch }) => writersOn({ ...repo, root: path }, branch).map(({ status }) => ({ key, status })));
 }
-
-/** Those who may be given work. */
-const writersOn = (repo, branch) => agentsOn(repo, branch).filter((a) => !isReviewer(a));
 
 /** The one working on `branch` in this checkout: the selected one if it is, else the first. */
 export function agentOn(repo, branch) {
@@ -168,6 +173,7 @@ export async function worksIn(repo, { address }, cwd = panes().find((p) => p.ter
  * nothing awaited between it and the typing. `ifIdle` is send()'s.
  */
 export async function assign(repo, branch, name, task, { to, check, last, ifIdle } = {}) {
+  if (!isDemo()) refuseLeftover(repo);
   const first = agentOn(repo, branch);
   let agent = null;
   for (const a of first ? new Set([first, ...writersOn(repo, branch)]) : []) {
