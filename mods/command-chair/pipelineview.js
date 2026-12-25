@@ -5,7 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { settingsFor } from "./checks.js";
 import { isDemo } from "./demoswitch.js";
-import { art, checkbox, choiceRow, dot, iconButton, textButton } from "./kit.js";
+import { art, checkbox, choiceRow, iconButton, statusLine, textButton } from "./kit.js";
 import { menu } from "./launcher.js";
 import { asRounds, planText, refusal, runLabel, runNote } from "./pipelinemodel.js";
 import { SETTINGS, carries, clearRun, pause, pipelineSettings, resume, runFor, runOfAgent, stopRun } from "./pipelineruns.js";
@@ -38,13 +38,9 @@ function lines(t, run) {
 export function pipelineRows(t, repo) {
   const run = runFor({ root: repo.root });
   if (!run) return [];
-  const tone = color(t, run);
   const note = runNote(run);
   return [v_flex().id("git-pipeline").flex_none().pb(6)
-    .child(h_flex().pl(16).pr(8).items_center().gap(2)
-      .child(dot(tone, 6))
-      .child(div().flex_1().min_w(0).truncate().pl(6).text_size(12).text_color(tone).tooltip(runLabel(run)).child(runLabel(run)))
-      .children(buttons(t, "pipeline", "", run, [24, 7])))
+    .child(statusLine(color(t, run), runLabel(run), { tooltip: runLabel(run), buttons: buttons(t, "pipeline", "", run, [24, 7]) }))
     .children(note ? [div().pl(30).pr(8).whitespace_normal().max_h(48).overflow_hidden().text_size(11).text_color(t.muted).tooltip(note).child(note)] : [])];
 }
 
