@@ -23,6 +23,7 @@ import { RosterRole } from "./roster.js";
 import { SummaryRole } from "./summary.js";
 import { TimelineRole } from "./timeline.js";
 import { VitalsRole } from "./vitals.js";
+import { WallRole } from "./wall.js";
 
 const ROLES = {
   bar: () => new BarRole(),
@@ -45,6 +46,7 @@ const ROLES = {
   summary: () => new SummaryRole(),
   timeline: () => new TimelineRole(),
   vitals: () => new VitalsRole(),
+  wall: () => new WallRole(),
 };
 
 export default class CommandChair extends View {

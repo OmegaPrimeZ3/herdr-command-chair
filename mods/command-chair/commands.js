@@ -9,7 +9,7 @@ import { currentFleet, focusedId, openKeys, openLaunch, openLooks, openMessage, 
 
 export function runCommand(name) {
   if (name === "expand") toggleExpanded();
-  if (name === "board" || name === "timeline") toggleView(name);
+  if (["board", "timeline", "wall"].includes(name)) toggleView(name);
   if (name === "reply") {
     const [first] = waiting(currentFleet());
     if (first) openReply(first);
