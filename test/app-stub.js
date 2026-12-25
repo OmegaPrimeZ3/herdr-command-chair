@@ -31,7 +31,7 @@ export const panes = () => app.panes;
 export const spaces = () => app.spaces;
 export const focused = () => app.focused;
 export const props = () => app.props;
-export const window = () => ({ active: app.active, visible: app.visible });
+export const window = () => ({ active: app.active, visible: app.visible, ...app.window });
 export const notify = (notice) => { app.notices.push(notice); };
 export const home = () => app.launch?.home ?? "/home/nobody";
 export const checking = () => app.checking;
