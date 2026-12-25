@@ -4,7 +4,7 @@
 
 import { Background, PathBuilder, div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { nextCommand, settings, theme, window as win } from "herdr";
+import { nextCommand, theme, window as win } from "herdr";
 import { LABEL_AT, chart, clashLeft, fitHeight } from "./chart.js";
 import { CheckWatcher, onFinished } from "./checks.js";
 import { collisions, readCollisions } from "./collisions.js";
@@ -16,16 +16,18 @@ import { collisionLabel, diffFleet, tripFor } from "./fleet.js";
 import { runPending } from "./launcher.js";
 import { currentLook, tint } from "./looks.js";
 import { MapKeys } from "./mapkeys.js";
+import { measured } from "./measured.js";
 import { followQueue, releaseOwned } from "./queue.js";
 import { followRuns } from "./pipeline.js";
 import { followReviews } from "./review.js";
-import { MONO, art, programIcon, stateMark, statusColor } from "./kit.js";
+import { HEADER_PX, MONO, art, programIcon, stateMark, statusColor } from "./kit.js";
 import { shownView, takeAsked } from "./stage.js";
 import {
   currentFleet, currentSpaces, fitMap, focusedId, isExpanded, motionOn, openBody, openMessage, openReply,
   openSpace, panelShows, record, startFitting,
 } from "./state.js";
 import { timelineLog } from "./timelinelog.js";
+import { viewHeader } from "./viewheader.js";
 import { Welcome } from "./welcome.js";
 
 const WATCH_MS = 300;
@@ -89,14 +91,19 @@ export class MapRole {
   command(name) {
     if (name === "keys") this.keys.start(currentFleet());
     else if (name === "fit") {
-      if (this.size) startFitting(fitHeight(currentSpaces(), currentFleet(), this.size.w));
+      if (this.size) startFitting(this.heightFor(currentFleet()));
     } else runCommand(name);
+  }
+
+  /** The view's height for these agents, its header included. */
+  heightFor(fleet) {
+    return fitHeight(currentSpaces(), fleet, this.size.w) + HEADER_PX;
   }
 
   /** Sizes the map to its agents, if it's being fitted to them. */
   fit(fleet) {
     if (!this.size) return;
-    const px = fitHeight(currentSpaces(), fleet, this.size.w);
+    const px = this.heightFor(fleet);
     if (px >= this.fitted || !this.fitted) this.roomyAt = Date.now();
     if (px < this.fitted && Date.now() - this.roomyAt < SHRINK_MS) return;
     this.fitted = px;
@@ -163,17 +170,11 @@ export class MapRole {
   render() {
     const t = theme();
     this.look = currentLook(t);
-    const root = div()
-      .id("command-chair-map")
-      .relative()
-      .size_full()
-      .overflow_hidden()
-      .on_size_change((size, cx) => {
-        const zoom = Number(settings()?.zoom) || 1;
-        this.size = { w: size.width / zoom, h: size.height / zoom };
-        cx.notify();
-      });
-    if (!this.size) return root;
+    const root = v_flex().size_full().overflow_hidden()
+      .child(viewHeader(t, { view: "map", width: this.size?.w }).border_b(1).border_color(t.border));
+    // Measured below the header, so the chart has this to itself.
+    const area = measured(div().id("command-chair-map").relative().flex_1().min_h(0).overflow_hidden(), (size) => { this.size = size; });
+    if (!this.size) return root.child(area);
 
     const { w, h } = this.size;
     const fleet = currentFleet();
@@ -183,7 +184,7 @@ export class MapRole {
     const here = focusedId(fleet);
     const selected = this.keys.selected();
     const greeting = this.welcome.shows(fleet);
-    return root
+    return root.child(area
       .track_focus(this.keys.handle)
       .on_key_down((e, cx) => this.keys.press(e, cx, currentFleet(), places))
       .child(image(art(this.look.sky.art)).absolute().left((w - SKY.w) / 2).top((h - SKY.h) / 2).w(SKY.w).h(SKY.h))
@@ -193,8 +194,7 @@ export class MapRole {
       .children(collisions().flatMap((c) => this.collision(t, c, places, w, h)))
       .children(fleet.map((b) => this.body(t, b, places.get(b.id), b.id === here, b.id === selected)).filter(Boolean))
       .children(this.flights.flatMap((f) => this.flight(t, f, places)))
-      .children(isDemo() ? [this.demoBadge(t)] : [])
-      .children(selected ? [this.keyHint(t, fleet.find((b) => b.id === selected))] : []);
+      .children(selected ? [this.keyHint(t, fleet.find((b) => b.id === selected))] : []));
   }
 
   keyHint(t, body) {
@@ -357,10 +357,5 @@ export class MapRole {
         .transition("left", policy)
         .transition("top", policy);
     });
-  }
-
-  demoBadge(t) {
-    return div().absolute().right(14).top(12).px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11)
-      .font_family(MONO).text_color(t.solid_foreground ?? t.background).child("Simulation");
   }
 }

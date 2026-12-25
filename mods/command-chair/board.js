@@ -4,6 +4,7 @@
 import { div } from "gpui-kit";
 import { Input, InputState, h_flex, v_flex } from "gpui-base";
 import { checking, nextCommand, openOverlay, setShared, shared, theme } from "herdr";
+import { boardWraps, headerSize } from "./barfit.js";
 import { cards, factsText, narrow } from "./boardmodel.js";
 import { readBoardTrees } from "./boardread.js";
 import { runAwayFromMap } from "./commands.js";
@@ -26,6 +27,7 @@ import { RepoFinder } from "./repofinder.js";
 import { boardShown } from "./stage.js";
 import { currentFleet, openBody, openReply, openSettings, openWorktree, showIssue } from "./state.js";
 import { clientFor, sourceFor } from "./trackers/index.js";
+import { viewHeader } from "./viewheader.js";
 import { issueWorktrees, removeWorktree } from "./worktrees.js";
 
 const ACTIVE = "command-chair.board-active";
@@ -207,15 +209,16 @@ export class BoardRole extends RepoPanel {
   render() {
     const t = theme();
     const root = v_flex().id("command-chair-board").size_full().overflow_hidden();
-    if (!this.repo) return root.child(this.finder.noRepo(t));
-    if (!this.inMode) return root.child(emptyNote("Looking for a repository…"));
+    // Without the switcher there's no way off the board.
+    if (!this.repo) return root.child(this.header(t)).child(this.finder.noRepo(t));
+    if (!this.inMode) return root.child(this.header(t)).child(emptyNote("Looking for a repository…"));
     const queue = queueFor(this.repo);
     const problem = this.error ?? this.readError ?? this.listed.readError;
     const all = this.columns(queue);
     const active = Boolean(shared(ACTIVE));
     const { columns, hidden } = all ? narrow(all, { words: this.find.value(), active }) : {};
     return root
-      .child(this.header(t, active, hidden))
+      .child(this.header(t, { active, hidden }))
       .children(queue.paused && queue.items.length ? [notice(t, "Queue paused. Press Resume in To do to start again.")] : [])
       .children(problem ? [notice(t, problem, "blocked")] : [])
       .children(this.prs.problem ? [notice(t, `Can't read ${forgeFor(this.repo)?.noun ?? "pull request"}s. ${this.prs.problem}`)] : [])
@@ -227,20 +230,31 @@ export class BoardRole extends RepoPanel {
         : this.readError ? div() : emptyNote("Reading…"));
   }
 
-  header(t, active, hidden) {
-    return h_flex().flex_none().h(HEADER_PX).px(8).gap(6).items_center()
-      .child(div().text_size(12).font_semibold().text_color(t.muted).child("Board"))
-      .child(this.finder.name(t).min_w(0))
-      .child(h_flex().flex_none().w(180).child(field(t, "board-find", Input.new(this.find))))
-      .child(checkbox(t, "board-active", "Only with work", active, () => setShared(ACTIVE, !active)))
-      .children(hidden ? [lineButton(t, "board-show-needs", `${hidden} more need${hidden === 1 ? "s" : ""} you`, (_e, cx) => {
+  /** `cards` is { active, hidden }, or nothing while there are none to narrow. */
+  header(t, cards) {
+    const onWidth = (width) => { this.width = width; };
+    const wraps = boardWraps(this.width);
+    const filters = cards ? this.filters(t, cards, wraps) : [];
+    const busy = this.busy ? [div().min_w(0).truncate().text_size(11).text_color(t.working).child(`${this.busy}…`)] : [];
+    const tools = [...(wraps ? [] : filters), div().flex_1(), ...busy];
+    return v_flex().flex_none()
+      .child(viewHeader(t, { view: "board", width: this.width, onWidth, tools }))
+      .children(wraps && filters.length ? [h_flex().h(HEADER_PX).px(8).gap(6).items_center().children(filters)] : []);
+  }
+
+  /** What needs you comes first, so it's never what runs out of room. */
+  filters(t, { active, hidden }, wraps) {
+    const tight = headerSize(this.width) === "menu"; // Git says which repository it is too.
+    const find = h_flex().min_w(0).child(field(t, "board-find", Input.new(this.find)));
+    return [
+      ...(hidden ? [lineButton(t, "board-show-needs", `${hidden}${tight ? "" : " more"} need${hidden === 1 ? "s" : ""} you`, (_e, cx) => {
         this.find.set_value("");
         cx.notify();
-      }).text_color(t.blocked)] : [])
-      .child(div().flex_1())
-      .children(this.busy ? [div().min_w(0).truncate().text_size(11).text_color(t.working).child(`${this.busy}…`)] : [])
-      .children(isDemo() ? [div().flex_none().px(8).py(3).rounded(5).bg(t.solid ?? t.accent).text_size(11).font_family(MONO)
-        .text_color(t.solid_foreground ?? t.background).child("Simulation")] : []);
+      }).text_color(t.blocked)] : []),
+      ...(tight ? [] : [this.finder.name(t).min_w(0)]),
+      wraps ? find.flex_1() : find.w(tight ? 90 : 180).min_w(40),
+      checkbox(t, "board-active", "Only with work", active, () => setShared(ACTIVE, !active)),
+    ];
   }
 
   column(t, { id, title, count, cards: all }, { paused, items }) {

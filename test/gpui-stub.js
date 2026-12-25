@@ -6,10 +6,19 @@ function element() {
   const kids = [];
   const known = {
     kids,
+    // Set ones only; without these the proxy would answer with a function.
+    minWidth: undefined,
+    maxWidth: undefined,
+    fixed: undefined,
     child: (kid) => (kids.push(kid), self),
     children: (more) => (kids.push(...more), self),
     id: (id) => ((known.name = id), self),
     hover: (style) => ((known.hovered = style), self),
+    min_w: (width) => ((known.minWidth = width), self),
+    max_w: (width) => ((known.maxWidth = width), self),
+    flex_none: () => ((known.fixed = true), self),
+    tooltip: (text) => ((known.hint = text), self),
+    on_size_change: (go) => ((known.resize = (size, cx) => go(size, cx)), self),
     on_click: (go) => ((known.press = (cx) => go(null, cx)), self),
     on_key_down: (go) => ((known.pressKey = (key, cx) => go({ key }, cx)), self),
     on_item_click: (go) => ((known.clickRow = (row, cx) => go(String(row), cx)), self),
@@ -54,3 +63,6 @@ const all = (el) => (Array.isArray(el) ? el : [el, ...(el.kids ?? [])]).flatMap(
 /** Every word in an element or a list of them. */
 export const textOf = (el) => all(el).filter((part) => typeof part === "string").join(" ");
 export const byId = (el, id) => all(el).find((part) => part.name === id);
+/** The map's lines. Nothing draws them in a test. */
+export const Background = { solid: () => element() };
+export const PathBuilder = { stroke: () => element() };

@@ -4,6 +4,16 @@
 // A span is { id, name, parent, program, status, from, to }. `to` is null while
 // it goes on. `cut` marks one that ended only because nothing was watching.
 
+export const RANGES = [
+  { id: "15m", label: "15 min", ms: 15 * 60000 },
+  { id: "1h", label: "1 h", ms: 3600000 },
+  { id: "4h", label: "4 h", ms: 4 * 3600000 },
+  { id: "24h", label: "24 h", ms: 24 * 3600000 },
+];
+/** The shared key the picked range is kept under. */
+export const RANGE_KEY = "command-chair.timeline-range";
+export const rangeOf = (id) => RANGES.find((range) => range.id === id) ?? RANGES[1];
+
 export const DAY_MS = 86400000;
 export const MOST_SPANS = 2000;
 
