@@ -376,3 +376,12 @@ test("queued diff comments stay with the agent selected at the press", async t =
   await context().settle();
   assert.deepEqual(app.sent.map(([id]) => id), ["t2"]);
 });
+
+test("the simulation's comments are kept apart from real ones", async (t) => {
+  setup(t);
+  const { NotesBar } = await import("../mods/command-chair/notesbar.js");
+  const { DEMO_NOTES, REAL_NOTES } = await import("../mods/command-chair/diffnotes.js");
+  const { demoRoot } = await import("../mods/command-chair/demorepo.js");
+  const at = (main) => new NotesBar({ root: main, main, on: null }, { hash: "a" }, {}).keys;
+  assert.deepEqual([at(demoRoot()), at("/elsewhere")], [DEMO_NOTES, REAL_NOTES]);
+});

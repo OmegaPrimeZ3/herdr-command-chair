@@ -3,7 +3,7 @@
 import { InstructionPicker } from "./instructionpicker.js";
 import { div } from "gpui-kit";
 import { Textarea, TextareaState, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, props, setShared, shared, theme } from "herdr";
+import { closeOverlay, notify, props, setShared, shared, theme } from "herdr";
 import { post } from "./outbox.js";
 import { isDemo } from "./demoswitch.js";
 import { findRepo } from "./repo.js";
@@ -91,15 +91,22 @@ export class MessageRole {
       if (shared(DRAFT) == null) setShared(DRAFT, text);
     }
     batch.done = deliver(to, id => sendNow(id, text), job => post({
-      ...job, owner: batch, demo, key: JSON.stringify([job.to, text]),
+      ...job, demo, key: JSON.stringify([job.to, text]),
     }), results => {
       if (demo) return;
       pending.delete(batch);
+      const failed = missed(results);
+      // Someone who closed the box can't see who didn't get it. The outbox tells of what isn't known.
+      const known = failed.filter((r) => !r.unknown);
+      if (batch.closed && known.length) {
+        notify({ title: `Couldn't send to ${known.map((r) => r.body.name).join(", ")}`, body: known[0].error, level: "error" });
+      }
+      if (failed.length) for (const other of pending) if (other.text === text) other.keepDraft = true;
       if (draftOwner !== batch) return;
       // The draft stays while it's still on its way to someone else.
       draftOwner = [...pending].find((other) => other.text === text) ?? null;
       if (draftOwner) return;
-      if (!missed(results).length && shared(DRAFT) === text) setShared(DRAFT, null);
+      if (!failed.length && !batch.keepDraft && shared(DRAFT) === text) setShared(DRAFT, null);
     });
     this.follow(batch, cx, false);
     cx.notify();
