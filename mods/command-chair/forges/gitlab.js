@@ -1,6 +1,8 @@
 // GitLab's merge requests, on gitlab.com or a company's own host, with the token
 // saved for its issues.
 
+import { cleanLog } from "../feedbackmodel.js";
+import { failedChecks } from "../prmodel.js";
 import { gitlab as tracker, projectApi } from "../trackers/gitlab.js";
 import { query } from "../trackers/http.js";
 import { gitlabHosts } from "../trackers/index.js";
@@ -87,13 +89,46 @@ async function prOf(call, token, mr) {
     : [[], { missing: false, reviews: [] }];
   return {
     number: mr.iid, title: mr.title, url: mr.web_url, state: STATE[mr.state] ?? "OPEN", headRefOid: mr.sha, baseRefName: mr.target_branch,
-    closedAt: mr.merged_at ?? mr.closed_at, isDraft: mr.draft,
+    closedAt: mr.merged_at ?? mr.closed_at, updatedAt: mr.updated_at, isDraft: mr.draft,
     mergeable: undecided ? "UNKNOWN" : status === "conflict" ? "CONFLICTING" : "MERGEABLE",
     mergeStateStatus: undecided ? "UNKNOWN" : MERGE_STATE[status] ?? "BLOCKED",
     // Without a token nobody can merge: asking to is what explains that.
     blockedBy: BLOCKED_BY[status] ?? (token && mr.user?.can_merge === false ? `Your GitLab account can't merge into ${mr.target_branch}.` : null),
     reviewDecision: decisionOf(status, missing, reviews), statusCheckRollup: checks, reviews,
   };
+}
+
+const PAGE = 100;
+const MAX_PAGES = 5;
+
+/** As { all, cut }. The system's own notes are discussions too, which is why one page can be too few. */
+async function discussionsOf(call, number) {
+  const all = [];
+  for (let page = 1; page <= MAX_PAGES; page += 1) {
+    const some = await call("GET", `/merge_requests/${number}/discussions?${query({ per_page: PAGE, page })}`);
+    all.push(...some);
+    if (some.length < PAGE) return { all, cut: null };
+  }
+  return { all, cut: `The first ${all.length} discussions were looked at. Open the page for the rest.` };
+}
+
+const isOpen = ({ notes: [first, ...rest] }) => !first.system && [first, ...rest].some((n) => n.resolvable && !n.resolved);
+
+function commentOf({ remote }, { number, url }, { id, notes: [first, ...replies] }) {
+  const at = first.position;
+  const project = encodeURIComponent(remote.path);
+  return {
+    id, author: first.author.username, path: at?.new_line ? at.new_path : at?.old_path ?? at?.new_path ?? null,
+    line: at?.new_line ?? at?.old_line ?? null, url: `${url}#note_${first.id}`, resolved: false,
+    text: [first.body, ...replies.map((reply) => `Reply by ${reply.author.username}:\n${reply.body}`)].join("\n\n"),
+    read: /^\w+$/.test(id) ? `glab api --hostname ${gitlabHost(remote)} "projects/${project}/merge_requests/${number}/discussions/${id}"` : null,
+  };
+}
+
+/** A job has its number in its page's address. The pipeline itself has no log. */
+function failedCheck({ remote }, { name, url }) {
+  const id = /\/-\/jobs\/(\d+)$/.exec(url ?? "")?.[1] ?? null;
+  return { id, name, url, read: id && `glab ci trace ${id} -R https://${gitlabHost(remote)}/${remote.path}` };
 }
 
 export const gitlab = {
@@ -129,6 +164,19 @@ export const gitlab = {
   async mergePr(repo, { number, headRefOid }, way) {
     const { call } = await connectToWrite(repo);
     await call("PUT", `/merge_requests/${number}/merge`, { sha: headRefOid, squash: way === "squash", should_remove_source_branch: false });
+  },
+  async feedback(repo, pr) {
+    const { call, token } = await connect(repo);
+    const { all, cut } = token ? await discussionsOf(call, pr.number) : { all: [], cut: null }; // Comments take a token.
+    return {
+      cut,
+      comments: all.filter(isOpen).map((discussion) => commentOf(repo, pr, discussion)),
+      checks: failedChecks(pr).map((check) => failedCheck(repo, check)),
+    };
+  },
+  async checkLog(repo, { id }) {
+    const { call } = await connect(repo);
+    return cleanLog(await call("GET", `/jobs/${id}/trace`, undefined, String));
   },
   howToRead({ remote }, { number, url }) {
     const project = `https://${gitlabHost(remote)}/${remote.path}`;

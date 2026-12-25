@@ -5,6 +5,7 @@ import { props } from "herdr";
 import { BarRole } from "./bar.js";
 import { ConflictRole } from "./conflict.js";
 import { DiffRole } from "./diff.js";
+import { FeedbackRole } from "./feedbackdialog.js";
 import { GitPanel } from "./gitpanel.js";
 import { IssuesPanel } from "./issuespanel.js";
 import { LogRole } from "./log.js";
@@ -19,6 +20,7 @@ const ROLES = {
   bar: () => new BarRole(),
   conflict: () => new ConflictRole(),
   diff: () => new DiffRole(),
+  feedback: () => new FeedbackRole(),
   git: () => new PanelFrame("git", "Git", new GitPanel()),
   issues: () => new PanelFrame("issues", "Issues", new IssuesPanel()),
   log: () => new LogRole(),

@@ -7,6 +7,8 @@ export const app = {
   ran: [], // Every program started, as one line each.
   saved: [], // The keys given to setShared().
   notices: [],
+  sent: [], // The arguments of each call to hc().
+  started: [], // The arguments of each call to run().
   before: null, // (line) => a promise to wait for before that program runs.
 };
 export async function exec(command, args, options) {
@@ -21,6 +23,9 @@ export const setShared = (key, value) => {
   app.saved.push(key);
   stub.setShared(key, value);
 };
+export const hc = async (args) => (app.sent.push(args), { code: 0, stdout: "", stderr: "" });
+export const knownAgents = async () => [{ installed: true, run: ["agent"] }];
+export const run = (...args) => { app.started.push(args); };
 export const agents = () => app.agents;
 export const panes = () => app.panes;
 export const spaces = () => app.spaces;
@@ -35,4 +40,4 @@ export const layout = () => ({});
 export const terminals = () => [];
 export const theme = () => ({});
 const unused = () => { throw new Error("Not in tests."); };
-export { unused as hc, unused as knownAgents, unused as nextCommand, unused as openOverlay, unused as run, unused as settings, unused as watchFolder };
+export { unused as nextCommand, unused as openOverlay, unused as settings, unused as watchFolder };

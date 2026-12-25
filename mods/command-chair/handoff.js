@@ -92,9 +92,20 @@ export function agentOn(repo, branch) {
   return here.find((a) => a.address === focused()?.terminal) ?? here[0] ?? null;
 }
 
-/** Gives a job to that agent, or to a new one in a tab named `name`. */
-export async function assign(repo, branch, name, task) {
-  const agent = agentOn(repo, branch);
+/**
+ * Gives a job to that agent, or to a new one in a tab named `name`. With `to`, an
+ * address or null for a new one, only if that's still who would get it.
+ */
+export async function assign(repo, branch, name, task, { to } = {}) {
+  let agent = agentOn(repo, branch);
+  const argv = agent ? null : await usualAgent(repo.on);
+  if (to !== undefined) {
+    // Looked up after the last wait, so nothing can change before it's sent.
+    agent = agentOn(repo, branch);
+    if ((agent?.address ?? null) !== to) {
+      throw new Error("The agent on this branch isn't the one the button named. Nothing was sent. Look again, then send.");
+    }
+  }
   if (agent) await send(agent.address, task);
-  else run("tab.new", { name, folder: repo.root, argv: await usualAgent(repo.on), task });
+  else run("tab.new", { name, folder: repo.root, argv, task });
 }

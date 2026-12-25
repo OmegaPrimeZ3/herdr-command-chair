@@ -207,6 +207,17 @@ and the age of its last commit.
   no button and the opened card says why, such as conflicts, a required check or a missing review.
   If someone has pushed since the card was read, nothing is merged. No rule is ever bypassed, and
   the branch isn't deleted unless GitHub is set to do that.
+- The opened card also has a line such as "3 comments, 1 failed check": the unresolved review comments
+  and the failed checks. Click it to list them. A comment opens in full, and a failed check shows the
+  last 200 lines of its log. Tick what you want dealt with and press **Send 2 to its agent**. The agent is
+  told where to read each one, not sent what it says. If another branch is checked out by then, or the
+  pull request has changed, or a different agent would get it than the button named, nothing is sent.
+- On GitHub the first 100 threads are looked at, and 50 comments of each. On GitLab, the first 500
+  discussions. The card says when there were more.
+- On GitLab the comments need the token. A check from outside GitHub Actions or GitLab's jobs has no log
+  here, so clicking it opens its page.
+- They're read when you open the card, and again only when the pull request's updated time or checks change.
+  A thread resolved on the site can stay listed until then.
 - When checks fail or a reviewer comments, **Ask its agent to fix** tells the agent on that
   branch what failed and where to read it. If there is none, it starts one. The agent commits
   but doesn't push.
@@ -296,6 +307,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `gitreader.js` | Reads what the Git panel shows, with few processes |
 | `propose.js` | What goes into a new one, and creating it |
 | `prmodel.js` | What a pull request's fields mean, and what blocks it. Pure |
+| `prfeedback.js`, `feedbackdialog.js` | Its review comments and failed checks in the card; the dialog for one |
+| `feedbackmodel.js` | What the card says of them, what an agent is told, the end of a log. Pure |
 | `avatars.js` | Authors' pictures |
 | `collisions.js` | Agents changing the same files |
 | `startseveral.js`, `agentlimit.js` | Ticking issues to start agents on; how many may run at once |

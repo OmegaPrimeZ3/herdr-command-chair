@@ -1,8 +1,10 @@
 // GitHub's pull requests, through the person's own `gh` login.
 
+import { cleanLog } from "../feedbackmodel.js";
 import { gh, ghJson } from "../github.js";
+import { failedChecks } from "../prmodel.js";
 
-const FIELDS = "number,title,url,state,headRefOid,baseRefName,closedAt,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviews";
+const FIELDS = "number,title,url,state,headRefOid,baseRefName,closedAt,isDraft,mergeable,mergeStateStatus,reviewDecision,statusCheckRollup,reviews,updatedAt";
 
 const REQUIRED = `query($owner: String!, $name: String!, $number: Int!) {
   repository(owner: $owner, name: $name) { pullRequest(number: $number) { commits(last: 1) { nodes { commit { statusCheckRollup { contexts(first: 100) { nodes {
@@ -12,11 +14,49 @@ const REQUIRED = `query($owner: String!, $name: String!, $number: Int!) {
 }`;
 
 /** The names of the checks that must pass. */
-async function requiredChecks({ remote }, number) {
-  const [owner, name] = remote.path.split("/");
-  const { data } = await ghJson(["api", "graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`, "-f", `query=${REQUIRED}`]);
-  const checks = data.repository.pullRequest.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
+async function requiredChecks(repo, number) {
+  const pr = await askAbout(repo, number, REQUIRED);
+  const checks = pr.commits.nodes[0]?.commit.statusCheckRollup?.contexts.nodes ?? [];
   return new Set(checks.filter((c) => c.isRequired).map((c) => c.name));
+}
+
+const THREADS = `query($owner: String!, $name: String!, $number: Int!) {
+  repository(owner: $owner, name: $name) { pullRequest(number: $number) { reviewThreads(first: 100) { pageInfo { hasNextPage } nodes {
+    isResolved path line originalLine comments(first: 50) { pageInfo { hasNextPage } nodes { databaseId author { login } body url } }
+  } } } }
+}`;
+
+/** A query about one pull request, giving what it asked of it. */
+async function askAbout({ remote }, number, query) {
+  const [owner, name] = remote.path.split("/");
+  const { data } = await ghJson(["api", "graphql", "-f", `owner=${owner}`, "-f", `name=${name}`, "-F", `number=${number}`, "-f", `query=${query}`]);
+  return data.repository.pullRequest;
+}
+
+const author = (comment) => comment.author?.login ?? "ghost"; // GitHub's name for a deleted account.
+
+function commentOf({ remote }, number, { path, line, originalLine, comments: { nodes: [first, ...replies] } }) {
+  const id = Number(first.databaseId);
+  const whole = `.[] | select(.id == ${id} or .in_reply_to_id == ${id}) | {by: .user.login, path, line, body}`;
+  return {
+    id: String(id), author: author(first), path, line: line ?? originalLine ?? null, url: first.url, resolved: false,
+    text: [first.body, ...replies.map((reply) => `Reply by ${author(reply)}:\n${reply.body}`)].join("\n\n"),
+    read: `gh api repos/${remote.path}/pulls/${number}/comments --paginate --jq '${whole}'`,
+  };
+}
+
+/** A check run by GitHub Actions has its job's number in its page's address. Others have no log here. */
+function failedCheck({ remote }, { name, url }) {
+  const id = /^https:\/\/github\.com\/[^/]+\/[^/]+\/actions\/runs\/\d+\/job\/(\d+)/.exec(url ?? "")?.[1] ?? null;
+  return { id, name, url, read: id && `gh run view --job ${id} --repo ${remote.path} --log-failed` };
+}
+
+/** What the query left behind, in a sentence or two, or null. */
+function cutOf({ pageInfo }, open) {
+  return [
+    pageInfo?.hasNextPage && "The first 100 threads were looked at.",
+    open.some((thread) => thread.comments.pageInfo?.hasNextPage) && "Only the first 50 comments of a long thread are shown.",
+  ].filter(Boolean).map((text) => `${text} Open the page for the rest.`).join(" ") || null;
 }
 
 export const WAYS = {
@@ -58,6 +98,18 @@ export const github = {
   },
   mergePr: ({ remote }, { number, headRefOid }, way) =>
     gh(["pr", "merge", String(number), "--repo", remote.path, `--${way}`, "--match-head-commit", headRefOid]),
+  async feedback(repo, pr) {
+    const { reviewThreads } = await askAbout(repo, pr.number, THREADS);
+    const open = reviewThreads.nodes.filter((thread) => !thread.isResolved && thread.comments.nodes.length);
+    return {
+      comments: open.map((thread) => commentOf(repo, pr.number, thread)),
+      checks: failedChecks(pr).map((check) => failedCheck(repo, check)),
+      cut: cutOf(reviewThreads, open),
+    };
+  },
+  async checkLog({ remote }, { id }) {
+    return cleanLog(await gh(["run", "view", "--job", id, "--repo", remote.path, "--log-failed"], { tail: 200 }));
+  },
   howToRead({ remote }, { number }) {
     const at = `${number} --repo ${remote.path}`;
     return {

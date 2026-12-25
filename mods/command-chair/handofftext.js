@@ -1,7 +1,7 @@
 // What an agent is told about a job. Pure.
 
 /** A file's name in quotes, without anything that could start a line of its own. */
-const quoted = (path) => JSON.stringify(path.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ""));
+export const quoted = (path) => JSON.stringify(path.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ""));
 
 /** The first argument is readSides()'. */
 export function conflictTask({ kind, doing, ours, theirs }, files) {
