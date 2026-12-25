@@ -23,7 +23,7 @@ The map expanded, with `command-chair.expand`:
 - **Message one agent or several.** Right-click a body, or press the bubble on an agent's row. The box
   says who got it and who didn't, and keeps your draft. An agent waiting for an answer can't be sent one.
 - **Git beside the terminals.** Stage, commit, stash, switch or create a branch, fetch,
-  pull, push and merge, read any diff, and follow the branch's pull request from its checks to its merge.
+  pull, push and merge, read any diff, send an agent comments on its lines, and follow the branch's pull request from its checks to its merge.
 - **Issues beside the terminals,** from GitHub, GitLab, Jira or Shortcut. Read, write, comment, close, and start an agent
   on one in its own worktree, or send it to the selected agent. The map shows each agent's issue.
 - **A red line joins two agents changing the same files.** Point at its label to see which.
@@ -109,6 +109,17 @@ there later shows up within about 10 seconds. Answering an agent in its window d
 - In the diff of a changed file, click a hunk's `@@` line to **Stage** or **Unstage** just that
   hunk. If the file has changed since, nothing is staged and the new diff is shown. New files Git
   doesn't track yet, conflicted files, binary files and changed permissions only go as a whole.
+- To say what's wrong with a line, click it in any diff, type, and press Enter. Escape drops it.
+  Lines with a comment are marked, and the comments are listed below the diff, each with
+  **Jump**, **Edit** and **Remove**. **Send** gives them all to the agent on the branch checked
+  out, or to a new one, with each file, line number, the line and your words. It's told to
+  commit nothing for uncommitted changes or a stash, and otherwise to commit but not push.
+- Comments stay until they're sent, also through a restart. Each checkout keeps its own, for each
+  file's changes (staged and unstaged apart), commit, stash and branch comparison, and sends
+  only those of the diff you're looking at. The newest 200 are kept.
+- A comment whose line has changed says so. If the diff or the branch has changed since you read
+  it, nothing is sent and you see how it is now. Combined diffs, as of conflicts, take no
+  comments on removed lines, and lines past the first 5,000 none at all.
 - Authors' pictures come from GitHub, for repositories there, by asking which account wrote
   each commit. No email is sent anywhere. Everyone else gets a plain icon.
 - Click the branch to switch, find one or create one. Picking a remote's branch makes a local
@@ -277,6 +288,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `logbook.js`, `issuesearch.js` | What the log keeps; narrowing issues. Pure |
 | `diff.js`, `stagehunk.js` | The diff dialog; staging one hunk |
 | `difftext.js` | Reads a diff, writes a patch of one hunk. Pure |
+| `notesbar.js`, `notesend.js` | Comments on a diff's lines: writing and listing them; checking and sending them |
+| `diffnotes.js` | Which line a comment is on, finding it again, and what the agent is told. Pure |
 | `trackers/` | One module per issue tracker. `index.js` says what one must have |
 | `trackersetup.js` | The tracker settings |
 | `reposettings.js` | Keeping a setting for each repository |
