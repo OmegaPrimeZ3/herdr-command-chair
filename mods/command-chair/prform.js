@@ -7,7 +7,7 @@ import { prMessage } from "./gitmodel.js";
 import { issueKeyOf } from "./issuebranch.js";
 import { emptyNote, heading, notice, textButton } from "./kit.js";
 import { MessageFields } from "./messagefields.js";
-import { commitsSince } from "./repo.js";
+import { checkoutKey, commitsSince } from "./repo.js";
 import { sourceFor } from "./trackers/index.js";
 
 export class PrForm {
@@ -31,7 +31,7 @@ export class PrForm {
       }
       if (turn !== this.turn) return;
       Object.assign(this, { commits, error });
-      if (commits) this.fields.set(prMessage(status.branch, commits, this.closes(repo, status.branch)));
+      if (commits) this.fields.show(JSON.stringify([checkoutKey(repo), status.branch, status.trunk.name]), prMessage(status.branch, commits, this.closes(repo, status.branch)));
       cx.notify();
     });
   }
@@ -49,7 +49,10 @@ export class PrForm {
 
   render(t, busy) {
     const { branch, trunk, staged, unstaged } = this.status;
-    const cancel = textButton(t, "pr-cancel", "Cancel", (_e, cx) => this.onCancel(cx), { quiet: true });
+    const cancel = textButton(t, "pr-cancel", "Cancel", (_e, cx) => {
+      if (this.commits) this.fields.drop();
+      this.onCancel(cx);
+    }, { quiet: true });
     const form = v_flex().id("pr-form").flex_1().min_h(0).overflow_y_scrollbar().pb(8)
       .child(heading(t, `New ${this.noun} into ${trunk.name}`, cancel));
     if (this.error) return form.child(notice(t, this.error, "blocked"));

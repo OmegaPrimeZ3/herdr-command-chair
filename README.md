@@ -93,8 +93,13 @@ the map is expanded.
 Git and Issues are separate panels, one above the other on the right. Drag the line between
 them to resize, or hide either one. Both follow the focused terminal's repository. When that
 terminal isn't in one, they list the repositories under its folder; the one you pick applies
-to both and is kept for the space. Click its name to pick another.
+to both and is kept for the space. Click its name to pick another. A repository made or cloned
+there later shows up within about 10 seconds. Answering an agent in its window doesn't move them.
 
+- What you've typed and not sent stays when you go to another repository, and is there when you're
+  back: commit, merge and pull request messages, new issues and comments. **Cancel** drops a merge
+  or pull request message. The commits listed in one are brought up to date when you open it again.
+- An action goes on when you leave its repository. If it fails there, a notification says so.
 - The arrows beside the branch pull and push. The **…** menu has the rest: fetch, merge,
   review, pull request, worktrees and stash.
 - The tabs are **Changes**, to stage and commit, and **History**, the last 100 commits
@@ -196,7 +201,8 @@ and the age of its last commit.
 
 ### Agents in each other's way
 
-Every 10 seconds the map compares agents working in one repository. Two in different
+Every 10 seconds the map compares agents working in one repository. With more than four
+worktrees they take turns, four at a time. Two in different
 worktrees are joined by a red line when both their branches change a file. Two in the same
 checkout are joined while both are working, since there's no telling whose change is whose.
 Only agents with a pane count, and only by the folder their terminal is in.
@@ -269,6 +275,8 @@ npm run art    # redraws mods/command-chair/art from tools/build-art.mjs
 | `branchpicker.js` | The list of branches to switch to or merge |
 | `pullrequest.js`, `prmerge.js` | The branch's pull request with its checks; merging it |
 | `prform.js`, `messagefields.js` | The form for a new one |
+| `drafts.js` | Text typed and not sent yet, and bringing its commits up to date. Pure |
+| `gitreader.js` | Reads what the Git panel shows, with few processes |
 | `prmodel.js` | What a pull request's fields mean, and what blocks it. Pure |
 | `avatars.js` | Authors' pictures |
 | `collisions.js` | Agents changing the same files |
